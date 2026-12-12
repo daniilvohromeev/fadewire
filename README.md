@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.5.0-alpha.8"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.5.1-alpha.9"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -45,7 +45,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.5.0-alpha.8/Fadewire-0.5.0-alpha.8-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.5.1-alpha.9/Fadewire-0.5.1-alpha.9-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Private alpha.** Cross-compiled for Windows. Installation, latency, operating system trust and hardware playback still need a Windows test. The app and outer installer are unsigned. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -60,6 +60,10 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 ![Settings opened from the gear in the title bar](docs/settings.png)
 
 </details>
+
+## Audio continuity in alpha 9
+
+The playback, microphone and stream queues now absorb delayed blocks and fade at real interruptions. See the [synthetic regression and latency trade-off](docs/ENGINE.md#audio-continuity) for the comparison with alpha 8.
 
 ## How audio travels
 
@@ -79,7 +83,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.5.0-alpha.8-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.5.1-alpha.9-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

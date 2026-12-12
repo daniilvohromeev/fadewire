@@ -47,6 +47,20 @@ fn request(s: &mut TcpStream, token: &str, slot: u32) -> io::Result<()> {
     reply[317..].copy_from_slice(&[1, 1, 2]);
     s.write_all(&reply)
 }
+// One scratch area per endpoint. No PCM allocation on the deadline path.
+struct Scratch {
+    samples: Vec<f32>,
+    bytes: Vec<u8>,
+}
+const MAX_PACKETS: usize = 256;
+impl Scratch {
+    fn new() -> Self {
+        Self {
+            samples: vec![0.; MAX_PACKETS * PACKET / 2],
+            bytes: vec![0; MAX_PACKETS * PACKET],
+        }
+    }
+}
 struct Urb {
     header: [u8; 48],
     bytes: Vec<u8>,
@@ -74,7 +88,7 @@ impl Urb {
             n => n as usize,
         };
         let size = word(&h, 24) as usize;
-        if n > 256 || size > 65536 || word(&h, 12) > 1 || word(&h, 16) > 1 {
+        if n > MAX_PACKETS || size > 65536 || word(&h, 12) > 1 || word(&h, 16) > 1 {
             return Err(bad());
         }
         if word(&h, 12) == 0 {
@@ -107,7 +121,13 @@ impl Urb {
         w.write_all(&self.packets)?;
         w.flush()
     }
-    fn complete(mut self, w: &mut impl Write, dev: &Device, port: &Port) -> io::Result<()> {
+    fn complete(
+        mut self,
+        w: &mut impl Write,
+        dev: &Device,
+        port: &Port,
+        scratch: &mut Scratch,
+    ) -> io::Result<()> {
         let incoming = capture(port.slot);
         if (word(&self.header, 12) == 1) != incoming || self.packets.is_empty() {
             return self.reply(w, -32, 0, &[]);
@@ -127,7 +147,10 @@ impl Urb {
         if total > limit {
             return Err(bad());
         }
-        let mut samples = vec![0f32; total / 2];
+        let samples = &mut scratch.samples[..total / 2];
+        if incoming {
+            samples.fill(0.);
+        }
         let gain = dev.gain();
         if dev.active {
             if !incoming {
@@ -142,14 +165,14 @@ impl Urb {
                     }
                 }
             }
-            port.process(&mut samples);
+            port.process(samples);
         }
         if incoming {
-            let mut out = Vec::with_capacity(total);
-            for s in samples {
-                out.extend(crate::bridge::pcm(s * gain).to_le_bytes());
+            let out = &mut scratch.bytes[..total];
+            for (dst, s) in out.chunks_exact_mut(2).zip(samples.iter()) {
+                dst.copy_from_slice(&crate::bridge::pcm(*s * gain).to_le_bytes());
             }
-            self.reply(w, 0, total, &out)
+            self.reply(w, 0, total, out)
         } else {
             self.reply(w, 0, total, &[])
         }
@@ -182,14 +205,18 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
     });
     let mut dev = Device::new(port.slot);
     let mut writer = io::BufWriter::with_capacity(16384, stream);
-    let mut pending = VecDeque::<Urb>::new();
+    let mut pending = VecDeque::<Urb>::with_capacity(64);
+    let mut cadence = super::timing::Cadence::default();
+    let mut scratch = Scratch::new();
+    #[cfg(windows)]
+    let mut scheduling = None;
     let result = (|| -> io::Result<()> {
         while port.online.load(Acquire) {
             if pending.front().is_some_and(|job| job.due <= Instant::now()) {
                 pending
                     .pop_front()
                     .unwrap()
-                    .complete(&mut writer, &dev, &port)?;
+                    .complete(&mut writer, &dev, &port, &mut scratch)?;
                 continue;
             }
             let wait = pending
@@ -198,7 +225,13 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
                 .unwrap_or(Duration::from_millis(250));
             let mut job = match rx.recv_timeout(wait) {
                 Ok(job) => job,
-                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    #[cfg(windows)]
+                    if pending.is_empty() {
+                        scheduling.take();
+                    }
+                    continue;
+                }
                 Err(_) => break,
             };
             if word(&job.header, 0) == 2 {
@@ -206,6 +239,9 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
                 let found = pending.iter().position(|u| u.seq() == target);
                 if let Some(i) = found {
                     pending.remove(i);
+                    if i == pending.len() {
+                        cadence.truncate(pending.back().map(|u| u.due));
+                    }
                 }
                 job.reply(&mut writer, if found.is_some() { -104 } else { 0 }, 0, &[])?;
             } else if word(&job.header, 16) == 0 {
@@ -225,12 +261,9 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
                 if pending.len() >= 64 {
                     return Err(bad());
                 }
-                let base = pending
-                    .back()
-                    .map(|u| u.due)
-                    .unwrap_or_else(Instant::now)
-                    .max(Instant::now());
-                job.due = base + Duration::from_millis((job.packets.len() / 16) as u64);
+                job.due = cadence.reserve(Instant::now(), job.packets.len() / 16);
+                #[cfg(windows)]
+                scheduling.get_or_insert_with(super::timing::AudioScheduling::enter);
                 pending.push_back(job);
             }
         }
@@ -359,6 +392,27 @@ mod tests {
         drop(mic);
         g.join().unwrap().unwrap();
         m.join().unwrap().unwrap();
+    }
+    #[test]
+    fn usb_capture_does_not_repeat_previous_pcm_during_silence() {
+        let mut first = true;
+        let (mut mic, worker) = client(5, move |x| {
+            if first {
+                for s in x.chunks_exact_mut(2) {
+                    s.copy_from_slice(&[0.5, -0.5]);
+                }
+                first = false;
+            }
+        });
+        for seq in 5..=6 {
+            mic.write_all(&audio_frame(5, seq, &[])).unwrap();
+            let mut response = [0u8; 2128];
+            mic.read_exact(&mut response).unwrap();
+            let expected = if seq == 5 { [0, 64, 0, 192] } else { [0; 4] };
+            assert!(response[48..1968].chunks_exact(4).all(|s| s == expected));
+        }
+        drop(mic);
+        worker.join().unwrap().unwrap();
     }
     #[test]
     fn rejects_unknown_import_and_bounds_requests() {

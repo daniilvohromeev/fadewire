@@ -84,8 +84,13 @@ fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
     Ok((dev, c.config()))
 }
 
-// One consumer per output clock. Linear interpolation handles different sample
-// rates. Small feedback around the desired queue depth absorbs clock drift.
+// The USB transport, hardware and OBS can have different periods and clocks.
+// Keep one extra 10 ms source block, plus interpolation lookahead. Only the
+// mixer uses this policy: the echo reference has its own explicit delay.
+const QUEUE_FRAMES: usize = 16384;
+const RESERVE: usize = 480;
+const TAIL: usize = 96;
+const STALE_FRAMES: usize = 48000 / 10;
 struct Tap {
     index: usize,
     rx: Consumer<Frame>,
@@ -96,6 +101,9 @@ struct Tap {
     ready: bool,
     target: usize,
     gain: f32,
+    fill_error: f64,
+    waiting: usize,
+    last_fill: usize,
 }
 impl Tap {
     fn new(index: usize, rx: Consumer<Frame>, ratio: f64, target: usize) -> Self {
@@ -109,17 +117,65 @@ impl Tap {
             b: [0.; 2],
             ready: false,
             gain: 0.,
+            fill_error: 0.,
+            waiting: 0,
+            last_fill: 0,
         }
+    }
+    fn reset(&mut self) {
+        self.ready = false;
+        self.gain = 0.;
+        self.fill_error = 0.;
+        self.waiting = 0;
+        self.last_fill = 0;
+    }
+    fn prime(&mut self) {
+        // Only this consumer removes frames. Both callers check for >= 2.
+        self.a = self.rx.pop().unwrap();
+        self.b = self.rx.pop().unwrap();
+        self.phase = 0.;
+        self.ready = true;
+    }
+    // Snapshot once per callback. Never start, starve and restart in the
+    // middle of a hardware block just because the producer ran concurrently.
+    fn prepare(&mut self, frames: usize) -> Option<(f64, usize)> {
+        if frames == 0 {
+            return None;
+        }
+        let needed = (frames as f64 * self.ratio).ceil() as usize;
+        let fill = self.rx.slots();
+        if !self.ready {
+            // Let short sounds finish even if no further USB requests arrive.
+            self.waiting = if fill == self.last_fill && fill > 0 {
+                self.waiting.saturating_add(needed)
+            } else {
+                0
+            };
+            self.last_fill = fill;
+            let prefill =
+                (needed.max(self.target) + self.target + 2).min(self.rx.buffer().capacity());
+            if fill < 2 || (fill < prefill && self.waiting < 2 * self.target) {
+                return None;
+            }
+            self.prime();
+        }
+        // Ignore packet-sized fluctuations. Correct only a sustained clock
+        // mismatch, and leave an exactly matched 48 kHz stream untouched.
+        let error = fill as f64 - (needed + 2 * self.target) as f64;
+        let alpha = (needed as f64 / 24000.).min(1.);
+        self.fill_error += alpha * (error - self.fill_error);
+        let excess = (self.fill_error.abs() - self.target as f64 / 2.).max(0.);
+        let adjust = self.fill_error.signum() * (excess / 480000.).min(0.002);
+        let ratio = self.ratio * (1. + adjust);
+        let available = ((self.rx.slots() as f64 + 1. - self.phase) / ratio).ceil() as usize;
+        Some((ratio, available))
     }
     fn next(&mut self, ratio: f64) -> Frame {
         if !self.ready {
-            if self.rx.slots() < self.target {
+            if self.rx.slots() < self.target.max(2) {
                 return [0.; 2];
             }
-            self.a = self.rx.pop().unwrap();
-            self.b = self.rx.pop().unwrap();
-            self.phase = 0.;
-            self.ready = true;
+            self.prime();
         }
         while self.phase >= 1. {
             let Ok(x) = self.rx.pop() else {
@@ -151,36 +207,44 @@ fn mixer(
         let levels = &control.gain[if bus == 2 { 0 } else { bus }];
         // USB capture only pulls when a client is listening. Discard history
         // after a gap so a new call cannot hear buffered speech from a previous one.
-        if bus == 2 || bus == 1 && reference.is_none() {
+        if bus == 2 || bus == 1 {
             let now = std::time::Instant::now();
             if previous
                 .is_some_and(|p| now.duration_since(p) > std::time::Duration::from_millis(100))
-                || previous.is_none() && taps.iter().any(|t| t.rx.slots() >= 8192)
+                || previous.is_none() && taps.iter().any(|t| t.rx.slots() > STALE_FRAMES)
             {
                 for t in &mut taps {
                     for _ in 0..t.rx.slots() {
                         let _ = t.rx.pop();
                     }
-                    t.ready = false;
-                    t.gain = 0.;
+                    t.reset();
                 }
             }
             previous = Some(now);
         }
         peaks.fill(0.);
         data.fill(0.);
+        let frames = data.len() / channels;
         for t in &mut taps {
             let n = t.index;
             let target = levels[n];
-            let drift = (t.rx.slots() as f64 / t.target as f64 - 1.5).clamp(-1., 1.);
-            let ratio = t.ratio * (1. + 0.0005 * drift);
-            for frame in data.chunks_exact_mut(channels) {
+            let Some((ratio, available)) = t.prepare(frames) else {
+                continue;
+            };
+            let fade = (TAIL as f64 / ratio).ceil() as usize;
+            for (j, frame) in data.chunks_exact_mut(channels).take(available).enumerate() {
                 let x = t.next(ratio);
                 t.gain = if target == 0. {
                     0.
                 } else {
                     t.gain + (target - t.gain) * 0.008
                 };
+                // On an actual interruption, taper the last 2 ms of real
+                // samples and re-prime on a block boundary instead of clicking.
+                let left = available - j - 1;
+                if left < fade {
+                    t.gain = t.gain.min(target * left as f32 / fade as f32);
+                }
                 for k in 0..2 {
                     let sample = x[k] * t.gain;
                     peaks[2 * n + k] = peaks[2 * n + k].max(sample.abs());
@@ -190,6 +254,9 @@ fn mixer(
                         frame[k] += sample;
                     }
                 }
+            }
+            if available <= frames {
+                t.reset();
             }
         }
         for frame in data.chunks_exact_mut(channels) {
@@ -418,13 +485,13 @@ impl Engine {
             let mut taps = vec![];
             for (j, (i, _, _, _)) in sources.iter().enumerate() {
                 if indices.contains(i) {
-                    let (tx, rx) = RingBuffer::new(8192);
+                    let (tx, rx) = RingBuffer::new(QUEUE_FRAMES);
                     sinks[j].push(Sink {
                         queue: tx,
                         on_demand: bus != 0 && name != bridge::ENDPOINT,
                         broadcast: bus == 1,
                     });
-                    taps.push(Tap::new(*i, rx, 48000. / rate as f64, 480));
+                    taps.push(Tap::new(*i, rx, 48000. / rate as f64, RESERVE));
                 }
             }
             let reference = if bus == 0 && name == r.monitor && r.echo {
@@ -785,20 +852,213 @@ mod tests {
         for n in 0..4 {
             tx.push([n as f32; 2]).unwrap();
         }
-        let mut t = Tap {
-            index: 0,
-            rx,
-            ratio: 0.5,
-            phase: 0.,
-            a: [0.; 2],
-            b: [0.; 2],
-            ready: false,
-            target: 3,
-            gain: 0.,
-        };
+        let mut t = Tap::new(0, rx, 0.5, 3);
         for n in 0..6 {
             assert_eq!(t.next(0.5), [n as f32 * 0.5; 2]);
         }
         assert_eq!(t.next(0.5), [0.; 2]);
+    }
+    // Exercise the same 10 ms handoff for a USB game, a physical microphone
+    // and a broadcast sink. The sine is deliberately nonzero at block edges.
+    #[test]
+    fn continuous_tone_across_equal_blocks() {
+        for (bus, channel) in [(0, 0), (2, 4), (1, 0)] {
+            let (mut tx, rx) = RingBuffer::new(8192);
+            let mut render = mixer(
+                2,
+                bus,
+                vec![Tap::new(channel, rx, 1., RESERVE)],
+                state(),
+                None,
+            );
+            let mut out = [0f32; 960];
+            let mut missing = 0;
+            let mut worst = 0f32;
+            let mut last = 0f32;
+            for k in 0..110 {
+                for j in 0..480 {
+                    let v = 0.25
+                        * (std::f64::consts::TAU * 1000. * ((k * 480 + j) as f64) / 48000.).cos()
+                            as f32;
+                    tx.push([v, -v]).unwrap();
+                }
+                render(&mut out);
+                for frame in out.chunks_exact(2) {
+                    if k >= 10 {
+                        worst = worst.max((frame[0] - last).abs());
+                        if frame[0].abs() < 0.00001 && last.abs() > 0.1 {
+                            missing += 1;
+                        }
+                        assert_eq!(frame[0], -frame[1]);
+                    }
+                    last = frame[0];
+                }
+            }
+            eprintln!("bus {bus}: {missing} unexpected zero steps/s, peak step {worst:.5}");
+            assert!((0.031..0.035).contains(&worst) && missing == 0);
+        }
+    }
+    #[test]
+    fn delayed_usb_and_wasapi_callbacks() {
+        let mut errors = 0;
+        for (bus, channel) in [(0, 0), (2, 4), (1, 0)] {
+            let (mut tx, rx) = RingBuffer::new(8192);
+            let mut render = mixer(
+                2,
+                bus,
+                vec![Tap::new(channel, rx, 1., RESERVE)],
+                state(),
+                None,
+            );
+            let mut out = [0f32; 960];
+            let mut gaps = 0;
+            let mut worst = 0f32;
+            let mut last = 0f32;
+            let mut sent = 0;
+            for k in 0..600 {
+                // A 10 ms block sometimes finishes after the next output request.
+                let chunks = match k % 11 {
+                    4 => 0,
+                    5 => 2,
+                    _ => 1,
+                };
+                for _ in 0..chunks * 480 {
+                    let v =
+                        0.25 * (std::f64::consts::TAU * 997. * sent as f64 / 48000.).cos() as f32;
+                    tx.push([v, -v]).unwrap();
+                    sent += 1;
+                }
+                render(&mut out);
+                if k >= 5 {
+                    let rms = (out.iter().map(|v| v * v).sum::<f32>() / out.len() as f32).sqrt();
+                    assert!(
+                        (0.17..0.185).contains(&rms),
+                        "bus {bus}, block {k}, RMS {rms}"
+                    );
+                }
+                for frame in out.chunks_exact(2) {
+                    if k >= 4 {
+                        let step = (frame[0] - last).abs();
+                        worst = worst.max(step);
+                        if step > 0.04 {
+                            gaps += 1;
+                        }
+                    }
+                    last = frame[0];
+                }
+            }
+            eprintln!("bus {bus}: {gaps} discontinuities, peak step {worst:.5}");
+            errors += gaps;
+        }
+        assert_eq!(errors, 0);
+    }
+    #[test]
+    fn separate_clocks_preserve_tone_and_silence() {
+        for (src_rate, dst_rate) in [
+            (44100, 48000),
+            (48000, 44100),
+            (96000, 48000),
+            (48000, 96000),
+        ] {
+            let shared = state();
+            let (queue, rx) = RingBuffer::new(QUEUE_FRAMES);
+            let mut input = ChannelInput {
+                i: 0,
+                tx: vec![Sink {
+                    queue,
+                    on_demand: false,
+                    broadcast: false,
+                }],
+                shared: shared.clone(),
+                proc: Processor::default(),
+                voice: None,
+                echo: None,
+                renderer: Renderer::new(2, 0., 30),
+                step: src_rate as f64 / 48000.,
+                phase: 0.,
+                last: [0.; 8],
+            };
+            let mut render = mixer(
+                2,
+                0,
+                vec![Tap::new(0, rx, 48000. / dst_rate as f64, RESERVE)],
+                shared.clone(),
+                None,
+            );
+            let mut out = vec![0f32; 2 * dst_rate / 100];
+            let mut source = vec![0f32; 2 * src_rate / 100];
+            let mut last = 0f32;
+            for k in 0..160 {
+                for (j, pair) in source.chunks_exact_mut(2).enumerate() {
+                    let t = (k * src_rate / 100 + j) as f64 / src_rate as f64;
+                    pair[0] = if (10..130).contains(&k) {
+                        (0.25 * (std::f64::consts::TAU * 997. * t).sin()) as f32
+                    } else {
+                        0.
+                    };
+                    pair[1] = -pair[0];
+                }
+                input.feed(&source, 2);
+                render(&mut out);
+                if !(10..=140).contains(&k) {
+                    assert!(out.iter().all(|v| *v == 0.));
+                }
+                if (20..125).contains(&k) {
+                    let mut sum = 0.;
+                    for pair in out.chunks_exact(2) {
+                        if k > 20 {
+                            assert!((pair[0] - last).abs() < 0.04);
+                        }
+                        last = pair[0];
+                        assert_eq!(pair[0], -pair[1]);
+                        sum += pair[0] * pair[0];
+                    }
+                    let rms = (sum / (out.len() / 2) as f32).sqrt();
+                    assert!(
+                        (0.17..0.185).contains(&rms),
+                        "{src_rate}->{dst_rate}: {rms}"
+                    );
+                }
+            }
+            assert_eq!(shared.drops.load(Relaxed), 0);
+        }
+    }
+
+    #[test]
+    fn starvation_releases_smoothly_and_short_clips_finish() {
+        let (mut tx, rx) = RingBuffer::new(QUEUE_FRAMES);
+        let mut render = mixer(2, 0, vec![Tap::new(0, rx, 1., RESERVE)], state(), None);
+        let mut out = [0f32; 960];
+        let mut last = 0f32;
+        // A 60 ms tone, a long pause, and a 5 ms notification.
+        let mut resumed = false;
+        for k in 0..30 {
+            for _ in 0..match k {
+                0..=5 => 480,
+                20 => 240,
+                _ => 0,
+            } {
+                tx.push([0.3; 2]).unwrap();
+            }
+            render(&mut out);
+            if k == 4 {
+                assert!(out[900] > 0.29);
+            }
+            if k > 20 && out.iter().any(|v| *v > 0.05) {
+                resumed = true;
+            }
+            if (10..20).contains(&k) || k > 25 {
+                assert!(out.iter().all(|v| *v == 0.));
+            }
+            for frame in out.chunks_exact(2) {
+                assert!(
+                    (frame[0] - last).abs() < 0.004,
+                    "step from {last} to {} in {k}",
+                    frame[0]
+                );
+                last = frame[0];
+            }
+        }
+        assert!(resumed);
     }
 }

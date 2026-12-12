@@ -2,6 +2,7 @@
 //! No process loopback, virtual pair loop or external network listener.
 mod device;
 mod protocol;
+mod timing;
 use std::{
     collections::{BTreeMap, BTreeSet},
     net::{Shutdown, TcpListener, TcpStream},

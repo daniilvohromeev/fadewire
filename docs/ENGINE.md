@@ -21,7 +21,25 @@ flowchart LR
 - Each active slot uses one USB 2.0 port, a unique product ID and a stable descriptor serial. Game, Chat, Media, Aux and additional mixes expose playback only. Mic and optional Stream expose recording only. The full-speed UAC1 format is stereo PCM16 at 48 kHz with 192 bytes per millisecond. The experimental local IDs are not allocated hardware vendor IDs.
 - The app listens only on 127.0.0.1 with an ephemeral port and random bus ID per attachment. It requests a one-time import via the bundled provider's installed CLI. Fadewire exports no physical devices. Closing a slot closes its own TCP connection. Quitting releases the ports. Stopping audio leaves the endpoints available and silent.
 - [Device enumeration](../src/endpoints.rs) matches the adapter or topology path, checks direction and rejects duplicate IDs. [Route validation](../src/routes.rs) requires an endpoint for every configured slot and groups channels once per physical output. Missing virtual channels block playback. The session list contains endpoint and process metadata, session activity and a signal-present flag. The application key is a hash of the case-normalized executable path with a PID fallback if the path is inaccessible. The webview displays one representative per key, favoring a session with signal, then an active session. Ties favor a requested destination, prior output and Windows default, in that order. Unassigned tiles remain separate from the audio graph. Dragging a tile requests a Windows output assignment through an undocumented Windows 11 interface. Apps with their own device selection may need an in-app change.
-- Real devices may use different clocks. [The mixer](../src/audio.rs) uses per-destination bounded queues, linear interpolation and a small drift correction. A physical output drives its own render callback. Mic and Stream are pulled by recording clients. Full idle capture queues are discarded on first pull. The OBS WAV alternative serves an ephemeral local URL. Keep that URL private.
+- Real devices may use different clocks. [The mixer](../src/audio.rs) uses per-destination bounded queues, linear interpolation and a small drift correction. A physical output drives its own render callback. Mic and Stream are pulled by recording clients. The first pull discards stale capture queues over 100 ms. The OBS WAV alternative serves an ephemeral local URL. Keep that URL private.
+
+## Audio continuity
+
+The USB worker schedules full-speed packets against successive millisecond deadlines. A short gap between a reply and the next request preserves the running clock. Idle periods rebase the clock. Each endpoint reuses its PCM buffers and clears the capture buffer before filling it. On Windows the worker requests [MMCSS audio scheduling](https://learn.microsoft.com/en-us/windows/win32/api/avrt/nf-avrt-avsetmmthreadcharacteristicsw) and a [1 ms timer period](https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod) during transfers. These are best-effort requests. The guard releases them on an idle timeout or worker exit.
+
+Each output waits for a complete block, at least 480 more source frames and interpolation lookahead. With 480-frame blocks at 48 kHz, output starts on the third callback, adding about 20 ms of buffering in the test. Actual end-to-end delay depends on hardware, USB scheduling and the host application. The echo reference keeps its own delay. Drift correction responds to sustained queue errors. A real shortage tapers the last 2 ms and the next block restarts after buffering. Short sounds can finish without another input packet.
+
+### Repeatable regression
+
+Run `cargo test --locked delayed_usb_and_wasapi_callbacks -- --nocapture`. Feed a 997 Hz stereo tone at 0.25 peak through each output for six seconds. Delay one 10 ms block by one callback every 11 blocks and deliver two blocks on the next callback. After startup, count adjacent sample jumps above 0.04 on the left channel. The corresponding peak step for a continuous tone is approximately 0.0326. The test also checks RMS to rule out silent output.
+
+| Render path | Alpha 8 jumps | Alpha 9 jumps |
+| --- | ---: | ---: |
+| Headphones | 100 | 0 |
+| Virtual microphone | 100 | 0 |
+| Stream | 100 | 0 |
+
+These are synthetic Rust mixer measurements. USB/IP loopback tests check packet contents separately. Native Windows capture, hardware playback and loopback latency still need measurement.
 
 ## Level model
 
