@@ -138,7 +138,7 @@ function settingsBody(keepDraft = false) {
   }
   <div id="stream-extra"></div></section>
   <section id="prefs-keys" role="tabpanel" aria-labelledby="tab-keys"><div id="keys">
-  <div class="key-filter"><input type="search" id="find-key" aria-label="${tr("findAction")}" placeholder="${tr("findAction")}"><label><input id="assigned" type="checkbox">${tr("assignedOnly")}</label></div>
+  <div class="key-filter"><input type="search" id="find-key" aria-label="${tr("findAction")}" placeholder="${tr("findAction")}"><label><input id="assigned" type="checkbox" class="toggle">${tr("assignedOnly")}</label></div>
   <p id="no-keys" hidden>${tr("noBindings")}</p><div id="key-editor"></div></div></section>
   <section id="prefs-look" role="tabpanel" aria-labelledby="tab-look">
  <label class="field">${tr("language")}<select id="locale"><option value="auto">${tr("windowsDefault")}</option><option lang="ru" value="ru">Русский</option><option lang="en" value="en">English</option></select></label>

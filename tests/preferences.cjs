@@ -16,8 +16,21 @@ module.exports = async function checkPreferences({ page, click, snap }) {
   await page.fill("#find-key", "микрофон");
   assert.ok((await page.locator("#keys .key-row:visible").count()) > 0);
   await click("#tab-look");
+  const validateSwitches = async () => {
+    const switches = page.locator("#prefs-look input.toggle");
+    const sizes = await switches.evaluateAll((els) =>
+      els.map((el) => [el.offsetWidth, el.offsetHeight]),
+    );
+    assert.deepEqual(sizes, [
+      [34, 20],
+      [34, 20],
+      [34, 20],
+    ]);
+  };
+  await validateSwitches();
   await page.check("#reduce-motion");
   await page.check("#prefer-rows");
+  await validateSwitches();
   assert.ok(
     await page.evaluate(() =>
       document.querySelector(".desk").classList.contains("rows"),
@@ -88,6 +101,7 @@ module.exports = async function checkPreferences({ page, click, snap }) {
     if (width === 480) await snap("settings-small-en");
     for (const tab of ["stream", "keys", "look", "app", "health"]) {
       await click("#tab-" + tab);
+      if (tab === "look") await validateSwitches();
       assert.ok(
         await page
           .locator("#pref-scroll")

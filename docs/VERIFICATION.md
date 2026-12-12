@@ -1,6 +1,6 @@
-# Verification · 0.12.0-alpha.22
+# Verification · 0.12.1-alpha.23
 
-Versions 0.9 to 0.12 are cumulative. One signed preview update delivers them together. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The signed 0.12.1 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Versions 0.9 to 0.12 are cumulative. One signed preview update delivers them tog
 
 ## Interface
 
-The test bridge supplies deterministic devices, levels, sessions and faults. The console suite covers both themes and six palettes, caption hit targets, drag and drop, EQ, independent sends and master controls. The layout suite uses Chromium display factors 1, 1.25, 1.5 and 2, both languages, five key viewport sizes, a ten-channel desk and a 35% text expansion. The separate exploratory sweep covered 344 viewport sizes per language, including the 1150 px and 610 px transitions. Emulated factors cannot verify native Windows scaling.
+The test bridge supplies deterministic devices, levels, sessions and faults. The console suite covers both themes and six palettes, caption hit targets, drag and drop, EQ, independent sends and master controls. The preferences suite checks 34 × 20 px switch geometry at multiple viewport widths. The layout suite uses Chromium display factors 1, 1.25, 1.5 and 2, both languages, five key viewport sizes, a ten-channel desk and a 35% text expansion. The separate exploratory sweep covered 344 viewport sizes per language, including the 1150 px and 610 px transitions. Emulated factors cannot verify native Windows scaling.
 
 ## Performance
 

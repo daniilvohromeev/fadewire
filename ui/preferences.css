@@ -257,10 +257,6 @@
   }
 }
 
-#reduce-motion {
-  justify-self: end;
-  width: 34px;
-}
 .reduce-motion *,
 .reduce-motion *::before,
 .reduce-motion *::after {
@@ -323,6 +319,7 @@ select:focus-visible {
   padding-inline: 10px;
 }
 #preferences [type="checkbox"].toggle {
+  width: 34px;
   flex-shrink: 0;
 }
 #preferences [type="checkbox"].toggle:focus-visible {
