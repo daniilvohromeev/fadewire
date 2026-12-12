@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fadewire</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><svg viewBox="0 0 56 48" width="38" height="34" aria-hidden="true"><path d="M6 24v7m11-17v26M28 6v26M39 8v16M50 8v5" stroke="currentColor" fill="none" stroke-width="7" stroke-linecap="round"/></svg>Fadewire</div>
+    <nav aria-label="Разделы"></nav>
+    <div class="profiles"><select id="profile" aria-label="Профиль"></select><button id="manage" title="Профили"></button></div>
+  </header>
+  <div id="transport"></div>
+  <main></main>
+  <footer></footer>
+  <div role="alert" hidden id="notice"></div>
+  <dialog>
+    <form method="dialog"><h2>Профили</h2><button aria-label="Закрыть" id="close"></button></form>
+    <p>Профиль хранит оба микса, эффекты и маршруты на этом компьютере. Изменения сохраняются автоматически.</p>
+    <input id="name" maxlength="32" aria-label="Название профиля" placeholder="Название профиля">
+    <div class="actions"><button id="copy" class="primary">Создать копию</button><button id="rename">Переименовать</button><button id="delete">Удалить</button></div>
+    <div class="actions"><button id="export">Экспорт JSON</button><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json" hidden></div>
+    <p id="issue" role="alert"></p>
+  </dialog>
+</body></html>

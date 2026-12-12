@@ -1,0 +1,10 @@
+/target
+/gen
+.DS_Store
+*.wav
+.env*
+*.pfx
+*.pem
+*.key
+node_modules/
+.impeccable/
