@@ -4,9 +4,24 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub struct Session {
     pub active: bool,
+    pub has_signal: bool,
+    pub app_id: String,
     pub endpoint: String,
     pub pid: u32,
     pub name: String,
+}
+
+// Group helper processes of the same executable without sending local paths
+// to the webview. This opaque ID is used only for the current app session.
+#[cfg(any(windows, test))]
+fn executable_identity(path: &str) -> (String, String) {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hash = DefaultHasher::new();
+    path.to_lowercase().hash(&mut hash);
+    (
+        format!("exe-{:016x}", hash.finish()),
+        path.rsplit('\\').next().unwrap_or(path).to_owned(),
+    )
 }
 #[cfg(not(windows))]
 pub fn sessions() -> Result<Vec<Session>, String> {
@@ -22,7 +37,7 @@ pub fn sessions() -> Result<Vec<Session>, String> {
         },
         core::*,
     };
-    fn label(pid: u32) -> Option<String> {
+    fn identity(pid: u32) -> Option<(String, String)> {
         let mut path = [0u16; 1024];
         let mut len = path.len() as u32;
         // SAFETY: the handle is closed exactly once, and the buffer spans len UTF-16 units.
@@ -38,7 +53,7 @@ pub fn sessions() -> Result<Vec<Session>, String> {
             result.ok()?;
         }
         let path = String::from_utf16_lossy(&path[..len as usize]);
-        Some(path.rsplit('\\').next()?.to_string())
+        Some(executable_identity(&path))
     }
     // SAFETY: each call executes on a dedicated thread, and all interfaces
     // are dropped within the COM apartment before CoUninitialize.
@@ -50,6 +65,7 @@ pub fn sessions() -> Result<Vec<Session>, String> {
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let devices = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
             let mut list = Vec::<Session>::new();
+            let mut identities = std::collections::HashMap::new();
             for index in 0..devices.GetCount()? {
                 let Ok(dev) = devices.Item(index) else {
                     continue;
@@ -87,17 +103,31 @@ pub fn sessions() -> Result<Vec<Session>, String> {
                         continue;
                     }
                     let active = state == AudioSessionStateActive;
+                    // A client may keep several silent outputs open. A failed
+                    // meter query must not hide a valid session.
+                    let has_signal = active
+                        && session
+                            .cast::<Endpoints::IAudioMeterInformation>()
+                            .and_then(|meter| meter.GetPeakValue())
+                            .is_ok_and(|peak| peak > 0.00001);
                     if let Some(existing) = list
                         .iter_mut()
                         .find(|x| x.pid == id && x.endpoint == endpoint)
                     {
                         existing.active |= active;
+                        existing.has_signal |= has_signal;
                     } else {
+                        let (app_id, name) = identities.entry(id).or_insert_with(|| {
+                            identity(id)
+                                .unwrap_or_else(|| (format!("pid-{id}"), format!("PID {id}")))
+                        });
                         list.push(Session {
                             pid: id,
                             endpoint: endpoint.clone(),
                             active,
-                            name: label(id).unwrap_or_else(|| format!("PID {id}")),
+                            name: name.clone(),
+                            app_id: app_id.clone(),
+                            has_signal,
                         });
                     }
                 }
@@ -110,4 +140,17 @@ pub fn sessions() -> Result<Vec<Session>, String> {
     })
     .join()
     .map_err(|_| "Ошибка аудиосеанса".to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tile_identity_groups_processes_but_distinguishes_installations() {
+        let (key, label) = executable_identity(r"C:\Apps\Browser.exe");
+        assert_eq!(label, "Browser.exe");
+        assert_eq!(key, executable_identity(r"c:\APPS\browser.exe").0);
+        assert_ne!(key, executable_identity(r"C:\Other\Browser.exe").0);
+        assert!(!key.contains("Apps"));
+    }
 }

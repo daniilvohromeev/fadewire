@@ -461,11 +461,12 @@ async function refreshApps() {
   try {
     const snapshot = await invoke("apps");
     if (request !== appRevision) return;
-    apps = snapshot;
+    sessionSnapshot = snapshot;
+    apps = selectSessions(snapshot, apps);
     devices.programs = [...new Set(apps.map((a) => a.name))];
-  } catch (e) {
-    if (request !== appRevision) return;
-    apps = [];
+  } catch {
+    // Keep the last confirmed assignment through a transient enumeration failure.
+    return;
   }
   renderTiles();
 }

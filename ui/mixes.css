@@ -533,7 +533,7 @@ legend {
 .bank .strip.master .console-body {
   flex-direction: column;
   gap: 16px;
-  margin: 46px 0 25px;
+  margin: 12px 0 13px;
 }
 .bank .strip.master .fader {
   width: 53px;
@@ -541,8 +541,55 @@ legend {
   flex: 1;
 }
 .master .readout {
-  margin: 0;
-  font-size: 32px;
+  margin: 4px 0 0;
+  font-size: 27px;
+  line-height: 30px;
+  text-align: center;
+}
+/* Align the fader rails and assignment dividers even when tiles wrap. */
+@supports (grid-template-rows: subgrid) {
+  .bank {
+    grid-template-rows: auto auto 1fr auto;
+    grid-auto-flow: column;
+  }
+  .bank .strip {
+    display: grid;
+    grid-row: 1 / span 4;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.outside-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.outside .bus-title {
+  color: #a7a9b5;
+}
+.tile.unmanaged {
+  background: #282a34;
+  color: #a0a4b4;
+  border: 1px solid #ffffff0a;
+  padding-inline: 6px;
+}
+.tile.unmanaged svg {
+  color: #858895;
+  flex: none;
+}
+.tile.unmanaged:hover,
+.tile.unmanaged:focus-visible {
+  color: #e4e6f0;
+  background: #383a48;
+}
+@media (max-width: 625px) {
+  .outside .bus-title {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .tile.unmanaged {
+    gap: 2px;
+    padding-inline: 3px;
+  }
 }
 #preferences {
   width: min(580px, 95vw);
@@ -671,9 +718,6 @@ legend {
   }
   .master .readout {
     font-size: 24px;
-  }
-  .bank .strip.master .console-body {
-    margin-bottom: 20px;
   }
 }
 .pref-row {

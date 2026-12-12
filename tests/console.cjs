@@ -35,10 +35,16 @@ const { chromium } = require("playwright"),
         name: n + ".exe",
         pid: 23 + i,
         endpoint: "game",
-        volume: 0.75,
-        muted: false,
+        app_id: n.toLowerCase(),
         active: true,
       }));
+      window.sessions.push({
+        name: "Spotify.exe",
+        app_id: "spotify",
+        pid: 79,
+        endpoint: "Speakers",
+        active: true,
+      });
       window.handlers = {};
       window.captionLog = [];
       window.maximized = false;
@@ -176,11 +182,17 @@ const { chromium } = require("playwright"),
     await page.waitForSelector(".tile");
     assert.equal(await page.locator(".channel").count(), 2);
     assert.equal(await page.locator(".bank > .master:first-child").count(), 1);
-    assert.equal(await page.locator(".master button,nav,#driver").count(), 0);
+    assert.equal(
+      await page.locator(".master button:not(.tile),nav,#driver").count(),
+      0,
+    );
     assert.deepEqual(await page.evaluate(() => window.slots), [1, 5]);
     const masterFader = page.locator("#master-level");
     const levels = () =>
       page.evaluate(() => current().levels.map((v) => Math.round(v * 100)));
+    const external = page.locator(".master .tile.unmanaged");
+    assert.deepEqual(await external.allTextContents(), ["Spotify"]);
+    assert.equal(await page.locator(".channel .unmanaged").count(), 0);
     await masterFader.fill("50");
     assert.deepEqual(await levels(), [41, 43]);
     assert.deepEqual(
@@ -196,6 +208,8 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator("#master-level").count(), 1);
     assert.equal(await page.locator('[data-slot="1"] .tile').count(), 4);
     await page.evaluate(() => document.activeElement.blur());
+    assert.deepEqual(await external.allTextContents(), ["Spotify"]);
+    assert.equal(await page.evaluate(() => window.route), undefined);
     await snap("empty");
     assert.equal(
       await page.locator("#titlebar").getAttribute("data-tauri-drag-region"),
@@ -257,7 +271,7 @@ const { chromium } = require("playwright"),
     await page.waitForSelector('[data-slot="2"]');
     assert.equal(await page.locator(".channel").count(), 3);
     await page
-      .locator(".tile")
+      .locator('[data-slot="1"] .tile')
       .first()
       .dragTo(page.locator('[data-slot="2"] .assignment'));
     await page.waitForSelector('[data-slot="2"] .tile');
@@ -271,24 +285,126 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator('[data-slot="2"] .tile').count(), 1);
     await page.evaluate(() => (window.failRoute = false));
     await click("#notice");
-    // A stale virtual session must not mask a newly active hardware endpoint.
+    const discord = page.locator(".tile").filter({ hasText: "Discord" });
+    const onlyOn = async (selector) => {
+      assert.equal(await discord.count(), 1);
+      assert.equal(
+        await page
+          .locator(selector + " .tile")
+          .filter({ hasText: "Discord" })
+          .count(),
+        1,
+      );
+    };
+    const game = '[data-slot="1"]',
+      chat = '[data-slot="2"]';
+    // Multiple sessions, helper PIDs and Windows enumeration order must not create copies.
     await page.evaluate(async () => {
-      const old = window.sessions[0];
-      old.active = false;
-      window.sessions.push({ ...old, active: true, endpoint: "Speakers" });
+      const current = window.sessions[0];
+      window.sessions.push(
+        { ...current, endpoint: "game" },
+        { ...current, pid: 300, endpoint: "game" },
+      );
       await refreshApps();
     });
-    assert.equal(await page.locator('[data-slot="2"] .tile').count(), 0);
-    // One PID can legitimately play on two real, independent mix endpoints.
+    await onlyOn(chat);
+    await page.evaluate(async () => {
+      window.sessions.reverse();
+      for (const row of window.sessions)
+        if (row.app_id === "discord") row.active = false;
+      await refreshApps();
+    });
+    await onlyOn(chat);
+    await page.evaluate(async () => {
+      window.sessions.reverse();
+      const current = window.sessions[0];
+      window.sessions.push({
+        ...current,
+        pid: 400,
+        active: true,
+        endpoint: "Speakers",
+      });
+      await refreshApps();
+    });
+    await onlyOn(".master");
     await page.evaluate(async () => {
       window.sessions[0].active = true;
-      window.sessions.at(-1).endpoint = "game";
+      window.sessions[0].has_signal = true;
       await refreshApps();
     });
-    assert.equal(await page.locator('[data-slot="1"] .tile').count(), 4);
-    assert.equal(await page.locator('[data-slot="2"] .tile').count(), 1);
+    await onlyOn(chat);
     await page.evaluate(async () => {
-      window.sessions.pop();
+      window.sessions.splice(5);
+      window.sessions[0].has_signal = false;
+      await refreshApps();
+    });
+    // Taking an app into the mix uses the same verified move as other tiles.
+    await external.dragTo(page.locator(game + " .assignment"));
+    await page.waitForFunction(() => window.route?.pid === 79);
+    await page.waitForSelector(".master .outside", { state: "hidden" });
+    assert.equal(
+      await page
+        .locator(game + " .tile")
+        .filter({ hasText: "Spotify" })
+        .count(),
+      1,
+    );
+    await page.evaluate(async () => {
+      window.sessions.find((a) => a.pid === 79).endpoint = "Speakers";
+      await refreshApps();
+    });
+    await external.click();
+    assert.equal(await page.locator(".moves button:enabled").count(), 2);
+    await click('[data-dest="1"]');
+    await page.waitForFunction(
+      () => window.route?.pid === 79 && window.route.device === "chat",
+    );
+    await page.waitForSelector(".master .outside", { state: "hidden" });
+    assert.equal(
+      await page
+        .locator(chat + " .tile")
+        .filter({ hasText: "Spotify" })
+        .count(),
+      1,
+    );
+    await page.evaluate(async () => {
+      window.sessions.find((a) => a.pid === 79).endpoint = "Speakers";
+      await refreshApps();
+    });
+    await page.evaluate(() => (window.failRoute = true));
+    await external.dragTo(page.locator(chat + " .assignment"));
+    await page.waitForSelector("#notice:not([hidden])");
+    assert.deepEqual(await external.allTextContents(), ["Spotify"]);
+    await page.evaluate(() => (window.failRoute = false));
+    await click("#notice");
+    await page.evaluate(async () => {
+      const rows = window.sessions;
+      window.sessions = [
+        ...rows,
+        ...Array.from({ length: 12 }, (_, k) => ({
+          pid: k + 700,
+          app_id: "outside" + k,
+          name: "Applications with very long titles " + k + ".exe",
+          endpoint: "Speakers",
+          active: true,
+        })),
+      ];
+      await refreshApps();
+    });
+    assert.equal(await external.count(), 13);
+    assert.equal(await page.locator(".outside-count").textContent(), "13");
+    assert.ok(
+      await page
+        .locator(".outside .tiles")
+        .evaluate((el) => el.scrollHeight > el.clientHeight),
+    );
+    const dividers = await page
+      .locator(".assignment")
+      .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().top));
+    assert.ok(Math.max(...dividers) - Math.min(...dividers) < 1);
+    await snap("outside");
+    await page.evaluate(async () => {
+      window.sessions.splice(5);
       await refreshApps();
     });
     // A Windows endpoint notification refreshes the hardware list without

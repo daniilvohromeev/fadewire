@@ -26,10 +26,14 @@ function masterStrip() {
   const v = Math.round(current().scale * 100);
   return `<section class="strip master" aria-label="Мастер">
     <div class="striphead"><label for="master-level">${icon("mixer", 19)}Мастер</label></div>
+    <div class="readout"><span>${v}</span><small>%</small></div>
     <div class="console-body">
       <div class="fader"><div class="rail"><i style="height:${v}%"></i></div>
       <input id="master-level" type="range" min="0" max="100" value="${v}" aria-label="Мастер"></div>
-      <div class="readout"><span>${v}</span><small>%</small></div>
+    </div>
+    <div class="assignment outside" hidden>
+      <div class="bus-title" title="Громкость этих приложений не зависит от мастера"><i></i>Вне микса<span class="outside-count"></span></div>
+      <div class="tiles" aria-label="Приложения вне микшера"></div>
     </div>
   </section>`;
 }
@@ -151,24 +155,55 @@ function states() {
     el.querySelector(".solo").setAttribute("aria-pressed", b.solo[i]);
   });
 }
+// A Windows session belongs to an endpoint. A tile belongs to an application.
+// Keep raw sessions for safety checks, but choose only one representative for UI.
+let sessionSnapshot = [];
+const requestedOutputs = new Map();
+const appKey = (app) => app.app_id || app.name.toLowerCase();
+function selectSessions(snapshot, previous) {
+  const prior = new Map(previous.map((a) => [appKey(a), a.endpoint]));
+  const winners = new Map();
+  for (const app of snapshot) {
+    if (!app.pid || !app.endpoint || !app.name) continue;
+    const key = appKey(app);
+    // Compare the signal and activity first. A move can break a tie only
+    // after Windows reports a session on the requested device.
+    const rank =
+      (app.active ? (app.has_signal ? 2 : 1) : 0) * 8 +
+      (requestedOutputs.get(key) === app.endpoint ? 4 : 0) +
+      (prior.get(key) === app.endpoint ? 2 : 0) +
+      (devices.system_default === app.endpoint ? 1 : 0);
+    const best = winners.get(key);
+    if (
+      !best ||
+      rank > best.rank ||
+      (rank === best.rank &&
+        (app.endpoint < best.app.endpoint ||
+          (app.endpoint === best.app.endpoint && app.pid < best.app.pid)))
+    ) {
+      winners.set(key, { rank, app });
+    }
+  }
+  for (const [key, dest] of requestedOutputs) {
+    const winner = winners.get(key)?.app;
+    if (!winner || (winner.active && winner.endpoint === dest))
+      requestedOutputs.delete(key);
+  }
+  return Array.from(winners.values(), ({ app }) => app);
+}
 function sessionTiles() {
   const byChannel = profile().channels.map(() => []);
-  const seen = new Set();
-  const activePids = new Set(apps.filter((a) => a.active).map((a) => a.pid));
-  const active = [...apps].sort((a, b) => Number(b.active) - Number(a.active));
-  for (const app of active) {
-    const key = app.pid + "@" + app.endpoint;
-    if (!app.pid || seen.has(key) || (!app.active && activePids.has(app.pid)))
-      continue;
-    const index = profile().channels.findIndex(
-      (c) =>
-        c.slot !== 5 && endpoint(c.slot) && endpoint(c.slot) === app.endpoint,
-    );
-    if (index < 0) continue;
-    byChannel[index].push(app);
-    seen.add(key);
+  const outside = [];
+  const outputs = new Map();
+  profile().channels.forEach((c, i) => {
+    const id = endpoint(c.slot);
+    if (c.slot !== 5 && id) outputs.set(id, i);
+  });
+  for (const app of apps) {
+    const index = outputs.get(app.endpoint);
+    (index === undefined ? outside : byChannel[index]).push(app);
   }
-  return byChannel;
+  return { byChannel, outside };
 }
 function colorFor(name) {
   let hash = 0;
@@ -178,36 +213,49 @@ function colorFor(name) {
 }
 function renderTiles() {
   if (dragging || tileMenu || !$(".bank")) return;
-  const lists = sessionTiles();
-  $$(".tiles").forEach((box, i) => {
-    const c = profile().channels[i],
-      list = lists[i];
+  const { byChannel, outside } = sessionTiles();
+  $(".outside").hidden = outside.length === 0;
+  $$(".tiles").forEach((box) => {
+    const strip = box.closest(".strip");
+    const external = strip.classList.contains("master");
+    const i = external ? -1 : Number(strip.dataset.index);
+    const c = profile().channels[i];
+    const list = external ? outside : byChannel[i];
     const signature = JSON.stringify([
-      list,
-      readySlot(c.slot),
+      list.map((a) => [appKey(a), a.pid, a.name, a.endpoint, a.active]),
+      !external && readySlot(c.slot),
       devices.system_default,
     ]);
     if (box.dataset.signature === signature) return;
     box.dataset.signature = signature;
-    const text = !readySlot(c.slot)
-      ? "Подключить канал"
-      : i === 0 && devices.system_default !== endpoint(c.slot)
-        ? "Выбрать Game в Windows"
-        : "Перетащите приложение";
+    if (external)
+      $(".outside-count").textContent = list.length > 1 ? list.length : "";
+    const text = external
+      ? ""
+      : !readySlot(c.slot)
+        ? "Подключить канал"
+        : i === 0 && devices.system_default !== endpoint(c.slot)
+          ? "Выбрать Game в Windows"
+          : "Перетащите приложение";
     box.innerHTML =
       list
         .map((app, k) => {
           const name = esc(app.name.replace(/\.exe$/i, ""));
-          return `<button type="button" class="tile ${app.active ? "" : "idle"}" draggable="true" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}" title="${name} · PID ${app.pid} · Перетащите или нажмите для выбора микса">${icon("grip", 13)}<span>${name}</span></button>`;
+          const scope = external ? " · Вне микшера" : "";
+          const tip = external
+            ? "Громкость задаёт Windows. Перетащите в канал или нажмите для выбора."
+            : "Перетащите или нажмите для выбора микса";
+          return `<button type="button" class="tile ${external ? "unmanaged" : app.active ? "" : "idle"}" draggable="true" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}${scope}" title="${name} · PID ${app.pid} · ${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
         })
-        .join("") || `<button class="empty-tile">${text}</button>`;
+        .join("") ||
+      (text ? `<button class="empty-tile">${text}</button>` : "");
     const empty = box.querySelector(".empty-tile");
     if (empty)
       empty.onclick = () => {
         if (!readySlot(c.slot)) {
           openSettings();
         } else if (i === 0) invoke("sound_settings").catch(notify);
-        else notify("Перетащите сюда программу из игрового микса.");
+        else notify("Перетащите сюда плитку приложения.");
       };
     box.querySelectorAll(".tile").forEach((target, k) => {
       const app = list[k];
@@ -262,10 +310,9 @@ async function moveSession(app, i) {
     );
   try {
     await invoke("route_app", { pid: app.pid, name: app.name, device });
+    requestedOutputs.set(appKey(app), device);
     await refreshApps();
-    if (
-      !apps.some((x) => x.pid === app.pid && x.endpoint === device && x.active)
-    )
+    if (!apps.some((x) => appKey(x) === appKey(app) && x.endpoint === device))
       notify(
         "Windows сохранила выход. Плитка переместится после переключения аудиосеанса.",
       );
@@ -408,9 +455,16 @@ function openChannel(i) {
         e.target.textContent = "Подтвердить";
         return;
       }
-      if (sessionTiles()[i].length) {
+      if (sessionTiles().byChannel[i].length) {
         $("#sheet-error").textContent =
           "Сначала перенесите приложения в другой микс";
+        return;
+      }
+      if (
+        sessionSnapshot.some((a) => a.active && a.endpoint === endpoint(c.slot))
+      ) {
+        $("#sheet-error").textContent =
+          "Windows всё ещё использует этот выход. Переключите его в приложении перед удалением.";
         return;
       }
       dialog.close();

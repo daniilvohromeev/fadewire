@@ -170,6 +170,6 @@ The caption stays on one row at all supported widths. Keep Game and Mic visible 
 
 ## Configurable mixer
 
-Start with Game and Mic. The master is the leftmost vertical fader with just its label and percentage. It scales visible faders in proportion to their original values. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
+Start with Game and Mic. The master is the leftmost vertical fader. Show its percentage above the rail. Reserve the area beneath it for a muted list of applications outside the mix. Keep their drag and keyboard actions available. Each application appears once across the bank. It scales visible faders in proportion to their original values. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
 
 For more channels keep the touch targets intact and scroll the bank horizontally. The sound panel replaces the EQ panel temporarily and leaves the mixer visible. Show the structural loading placeholders before starting device discovery.
