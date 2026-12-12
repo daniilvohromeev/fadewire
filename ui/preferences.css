@@ -333,3 +333,7 @@ select:focus-visible {
     flex-wrap: wrap;
   }
 }
+/* UIs sample peaks at 20 Hz. Decay is applied once in JS, never after hiding. */
+.desk .channel .meter i {
+  transition: none;
+}

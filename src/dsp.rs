@@ -88,22 +88,26 @@ impl Mix {
         }
         Ok(())
     }
-    pub fn gain(&self, bus: usize, i: usize) -> f32 {
+    pub fn gain_weights(&self, bus: usize) -> Vec<f32> {
         let b = &self.buses[bus];
-        // The last strip is the mic. Ignore stale mic solo flags in older profiles.
         let mic = self.strips.len() - 1;
-        if b.muted[i]
-            || (i == mic && self.mic_off)
-            || (i != mic && !b.solo[i] && b.solo[..mic].contains(&true))
-        {
-            return 0.;
-        }
-        let weight = match i {
-            0 if self.chat.is_some() => 1. - b.balance.max(0.),
-            v if self.chat == Some(v) => 1. + b.balance.min(0.),
-            _ => 1.,
-        };
-        weight * b.levels[i]
+        let solo = b.solo[..mic].contains(&true);
+        (0..=mic)
+            .map(|i| {
+                if b.muted[i] || (i == mic && self.mic_off) || (i != mic && !b.solo[i] && solo) {
+                    return 0.;
+                }
+                match i {
+                    0 if self.chat.is_some() => 1. - b.balance.max(0.),
+                    v if self.chat == Some(v) => 1. + b.balance.min(0.),
+                    _ => 1.,
+                }
+            })
+            .collect()
+    }
+    #[cfg(test)]
+    pub fn gain(&self, bus: usize, i: usize) -> f32 {
+        self.gain_weights(bus)[i] * self.buses[bus].levels[i]
     }
 }
 

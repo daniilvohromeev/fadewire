@@ -1,6 +1,6 @@
 # Release status
 
-**0.10.0 alpha 20** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**0.11.0 alpha 21** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |

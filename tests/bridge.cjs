@@ -1,0 +1,221 @@
+// Isolated Tauri test bridge. No access to real Windows sessions or devices.
+module.exports = async (page) => {
+  await page.addInitScript(() => {
+    const devices = {
+      default_output: "Studio Headphones",
+      default_input: "In · USB Microphone",
+      system_default: "game",
+      outputs: ["Studio Headphones", "Speakers", "Auxiliary DAC"],
+      inputs: ["In · USB Microphone", "In · Webcam"],
+      labels: {
+        "In · Webcam": "Webcam",
+        "In · USB Microphone": "USB Microphone",
+        game: "Fadewire Game",
+        chat: "Fadewire Chat",
+      },
+      sockets: { 1: "game", 2: "chat", 5: "In · mic", 6: "In · stream" },
+    };
+    window.devicesFixture = devices;
+    window.sessions = ["Discord", "Music", "Browser", "Game"].map((n, i) => ({
+      name: n + ".exe",
+      pid: 23 + i,
+      endpoint: "game",
+      app_id: n.toLowerCase(),
+      active: true,
+    }));
+    window.sessions.push({
+      name: "Spotify.exe",
+      app_id: "spotify",
+      pid: 79,
+      endpoint: "Speakers",
+      active: true,
+    });
+    window.handlers = {};
+    window.captionLog = [];
+    window.maximized = false;
+    window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: "main" } },
+      transformCallback: () => 1,
+      invoke: async (cmd, args) => {
+        if (cmd === "plugin:snap-layout|update_snap_bounds") {
+          window.overlayRect = args;
+          return;
+        }
+        if (cmd.startsWith("plugin:event|")) return 1;
+        return window.captionLog.push(cmd);
+      },
+    };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+      unregisterListener: () => {},
+    };
+    const desktop = {
+      isMaximized: async () => window.maximized,
+      onResized: async (fn) => {
+        window.resizeCaption = fn;
+      },
+      minimize: async () => window.captionLog.push("minimize"),
+      close: async () => window.captionLog.push("close"),
+      toggleMaximize: async () => {
+        window.maximized = !window.maximized;
+        window.captionLog.push("toggle");
+      },
+    };
+    window.__TAURI__ = {
+      window: { getCurrentWindow: () => desktop },
+      core: {
+        invoke: async (key, args) => {
+          if (key === "tray_language") window.englishTray = args.english;
+          if (key === "interface_zoom") window.appliedZoom = args.percent;
+          if (key === "update_policy") {
+            const changed = window.updaterPolicy?.previews !== args.previews;
+            window.updaterPolicy = args;
+            if (changed)
+              window.releaseStatus = {
+                current: "0.11.0-alpha.21",
+                ready: false,
+                version: null,
+              };
+            return structuredClone(window.releaseStatus);
+          }
+          if (key === "check_update") {
+            if (window.badManifest)
+              throw Error("Подпись обновления недействительна");
+            window.releaseStatus.version = window.updaterPolicy.previews
+              ? "1.0.0-alpha.99"
+              : null;
+            return structuredClone(window.releaseStatus);
+          }
+          if (key === "download_update") {
+            window.downloads = (window.downloads || 0) + 1;
+            window.releaseStatus.ready = true;
+            return structuredClone(window.releaseStatus);
+          }
+          if (key === "install_update") {
+            window.restarted = true;
+            return;
+          }
+          if (key === "launch_mode")
+            return sessionStorage.getItem("login") || "off";
+          if (key === "startup_mode") {
+            if (args.mode) {
+              if (window.startupDenied) throw Error("registry unavailable");
+              sessionStorage.setItem("startup", args.mode);
+            }
+            return sessionStorage.getItem("startup") || "off";
+          }
+          if (key === "hide_window" || key === "show_window")
+            window.captionLog.push(key);
+          if (key === "system_menu")
+            window.captionLog.push(args.atCursor ? "cursor-menu" : "menu");
+          if (key === "connect_channels") {
+            window.connections = (window.connections || 0) + 1;
+            if (
+              sessionStorage.getItem("audioFailure") === "persistent" ||
+              (sessionStorage.getItem("audioFailure") === "once" &&
+                window.connections === 1)
+            )
+              throw Error("USB/IP unavailable");
+            window.slots = args.slots;
+            if (window.rejectStream && args.slots.includes(6))
+              throw Error("No stream port");
+            if (window.unavailable) throw Error("USB/IP unavailable");
+            if (
+              window.rejectFormat &&
+              args.formats.some((f) => f.encoding === window.rejectFormat)
+            )
+              throw Error("Format not available");
+            devices.formats = Object.fromEntries(
+              args.slots.map((slot, i) => [slot, args.formats[i]]),
+            );
+            for (const id of args.slots) devices.sockets[id] ??= "mix" + id;
+            if (!window.booted) {
+              window.booted = true;
+              await new Promise((r) => setTimeout(r, 260));
+            }
+            return structuredClone(devices);
+          }
+          if (key === "stop") window.stops = (window.stops || 0) + 1;
+          if (key === "pad") window.padBytes = args.byteLength;
+          if (key === "route_app") {
+            if (window.failRoute) throw Error("route refused");
+            window.route = args;
+            if (window.delayRoute) {
+              window.delayRoute = false;
+              await new Promise((resolve) => (window.releaseRoute = resolve));
+            }
+            if (window.ignoreRoute) return;
+
+            window.sessions.find((a) => a.pid === args.pid).endpoint =
+              args.device;
+          }
+          if (key === "midi_ports") return ["Desk"];
+          if (key === "obs_url") return "http://127.0.0.1:49731/test.wav";
+          if (key === "start") {
+            if (window.failNextStart) {
+              window.failNextStart = false;
+              throw Error("Unavailable device");
+            }
+            window.starts = (window.starts || 0) + 1;
+            window.started = structuredClone(args);
+            window.applied = structuredClone(args.mix);
+            const r = args.routes;
+            const playback = r.channels.slice(0, -1);
+            return {
+              targets: r.channels.map((c) => [...c.targets]),
+              slots: Object.fromEntries(
+                playback
+                  .filter((c) => devices.sockets[c.slot])
+                  .map((c) => [c.slot, devices.sockets[c.slot]]),
+              ),
+              stream: r.stream,
+            };
+          }
+          if (key === "apps" && window.activeApp)
+            return [{ name: window.activeApp, active: true }];
+          if (key === "devices") {
+            await new Promise((r) => setTimeout(r, 140));
+            return structuredClone(devices);
+          }
+          if (key === "apps") return structuredClone(window.sessions);
+          if (key === "shortcuts") {
+            if (args.keys.includes("Ctrl+F10")) throw Error("Занято Windows");
+            window.registered = structuredClone(args.keys);
+          }
+          if (key === "levels") {
+            window.levelCalls = (window.levelCalls || 0) + 1;
+            if (window.delayLevels) {
+              window.delayLevels = false;
+              await new Promise((r) => (window.finishLevels = r));
+            }
+            for (const [bus, index, slot, level] of args.changes) {
+              if (window.started.routes.channels[index].slot !== slot)
+                throw Error("stale channel");
+              window.applied.buses[bus].levels[index] = level;
+            }
+            window.lastLevels = args.changes;
+          }
+          if (key === "apply") {
+            window.applied = structuredClone(args.mix);
+            window.processing = structuredClone(args.processing);
+          }
+          if (key === "status")
+            return {
+              peaks: [
+                [
+                  0.56, 0.43, 0.21, 0.23, 0.13, 0.09, 0.04, 0.05, 0, 0, 0.7,
+                  0.62,
+                ],
+                Array(12).fill(0.12),
+              ],
+              drops: 0,
+            };
+        },
+      },
+      event: {
+        listen: async (name, fn) => {
+          window.handlers[name] = fn;
+        },
+      },
+    };
+  });
+};

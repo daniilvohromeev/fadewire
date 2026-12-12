@@ -93,19 +93,29 @@ impl Processing {
         Ok(())
     }
 }
+#[derive(Clone)]
 struct Compiled {
-    processing: Processing,
-    filters: Vec<Filter>,
+    processing: Arc<Processing>,
+    filters: Arc<[Filter]>,
+    weights: Arc<[Vec<f32>; 2]>,
     gain: [Vec<f32>; 2],
     mic_off: bool,
 }
 impl Compiled {
     fn new(m: &Mix) -> Self {
+        let weights = Arc::new(std::array::from_fn(|b| m.gain_weights(b)));
         Self {
             mic_off: m.mic_off,
-            processing: Processing::default(),
+            processing: Arc::default(),
             filters: m.strips.iter().map(|s| Filter::new(*s, 48000.)).collect(),
-            gain: std::array::from_fn(|b| (0..m.strips.len()).map(|i| m.gain(b, i)).collect()),
+            gain: std::array::from_fn(|b| {
+                weights[b]
+                    .iter()
+                    .zip(&m.buses[b].levels)
+                    .map(|(w, x)| w * x)
+                    .collect()
+            }),
+            weights,
         }
     }
 }
@@ -546,7 +556,7 @@ impl Engine {
         }
         let shared = Arc::new(Shared {
             mix: ArcSwap::from_pointee(Compiled {
-                processing: Processing::from(&r),
+                processing: Arc::new(Processing::from(&r)),
                 ..Compiled::new(&m)
             }),
             echo_reference: !r.microphone.is_empty()
@@ -682,10 +692,38 @@ impl Engine {
             }
 
             s.mix.store(Arc::new(Compiled {
-                processing,
+                processing: Arc::new(processing),
                 ..Compiled::new(&m)
             }));
         }
+        Ok(())
+    }
+    // One publication for a linked pair or a master gesture. Reuse the
+    // filter coefficients and the mute/solo/balance weights, including at zero.
+    pub fn levels(&self, changes: &[(usize, usize, u32, f32)]) -> Response<()> {
+        let active = self.active.lock().map_err(err)?;
+        let Some(s) = active.as_ref() else {
+            return Ok(());
+        };
+        let current = s.mix.load();
+        if changes.is_empty() || changes.len() > 2 * (s.mic + 1) {
+            return Err("fw.err_mix".into());
+        }
+        let mut next = (**current).clone();
+        for &(bus, index, slot, level) in changes {
+            if bus > 1
+                || !(0.0..=1.0).contains(&level)
+                || next
+                    .processing
+                    .channels
+                    .get(index)
+                    .is_none_or(|c| c.slot != slot)
+            {
+                return Err("fw.err_channelsChanged".into());
+            }
+            next.gain[bus][index] = level * next.weights[bus][index];
+        }
+        s.mix.store(Arc::new(next));
         Ok(())
     }
     pub fn sound(&self, pcm: &[u8]) -> Response<()> {
@@ -713,13 +751,19 @@ impl Engine {
         }
         Ok(shared.clip.take().unwrap_or_default())
     }
-    pub fn status(&self) -> Response<Status> {
+    pub fn status(&self, meters: bool) -> Response<Status> {
         let active = self.active.lock().map_err(err)?;
         let Some(s) = active.as_ref() else {
             return Ok(Status::default());
         };
         Ok(Status {
             peaks: std::array::from_fn(|b| {
+                if !meters {
+                    for peak in &s.peaks[b] {
+                        peak.store(0, Relaxed);
+                    }
+                    return Vec::new();
+                }
                 s.peaks[b]
                     .iter()
                     .map(|x| f32::from_bits(x.swap(0, Relaxed)))
@@ -1188,7 +1232,7 @@ mod tests {
         let m = crate::dsp::tests::mix();
         let shared = state();
         shared.mix.store(Arc::new(Compiled {
-            processing: fx(false, 0., 30),
+            processing: Arc::new(fx(false, 0., 30)),
             ..Compiled::new(&m)
         }));
         *engine.active.lock().unwrap() = Some(shared.clone());
@@ -1214,6 +1258,36 @@ mod tests {
             }],
         };
         (engine, source, rx)
+    }
+    #[test]
+    fn level_updates_reuse_filters_and_preserve_mix_rules() {
+        let (engine, source, _) = live_channel(0);
+        let mut m = crate::dsp::tests::mix();
+        m.buses[0].balance = 0.25;
+        m.buses[0].levels[0] = 0.;
+        m.buses[1].muted[0] = true;
+        m.buses[0].solo[0] = true;
+        m.mic_off = true;
+        engine.apply(m, fx(false, 0., 30)).unwrap();
+        let before = source.shared.mix.load_full();
+        engine
+            .levels(&[(0, 0, 1, 0.8), (1, 0, 1, 0.9), (0, 1, 2, 1.), (0, 4, 5, 1.)])
+            .unwrap();
+        let after = source.shared.mix.load_full();
+        assert!(Arc::ptr_eq(&before.filters, &after.filters));
+        assert!(Arc::ptr_eq(&before.processing, &after.processing));
+        assert_eq!(after.gain[0], vec![0.6, 0., 0., 0., 0.]);
+        assert_eq!(after.gain[1][0], 0.);
+        for bad in [
+            (0, 0, 2, 1.),
+            (2, 0, 1, 0.),
+            (0, 9, 10, 1.),
+            (0, 0, 1, f32::NAN),
+            (1, 0, 1, 1.1),
+        ] {
+            assert!(engine.levels(&[(0, 0, 1, 0.), bad]).is_err());
+            assert!(Arc::ptr_eq(&after, &source.shared.mix.load_full()));
+        }
     }
     #[test]
     fn spatial_changes_between_blocks_without_reopening_streams() {

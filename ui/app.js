@@ -153,32 +153,54 @@ function save() {
 }
 window.addEventListener("pagehide", save);
 window.addEventListener("beforeunload", save);
-async function update() {
+const pendingLevels = new Map();
+let inFlight;
+function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 180);
+}
+// Serialize commands. A full mix supersedes all earlier level deltas.
+// Keep only the latest value of each fader while IPC is in flight.
+function update(changes) {
+  scheduleSave();
   if (!running) return;
-  dirty = true;
-  if (posting) return;
+  if (!changes) dirty = true;
+  else if (!dirty)
+    for (const entry of changes)
+      pendingLevels.set(entry[0] * 256 + entry[1], entry);
+  if (!posting) inFlight = flushMix();
+  return inFlight;
+}
+async function flushMix() {
   posting = true;
   try {
-    while (dirty && running) {
+    while (running && (dirty || pendingLevels.size)) {
+      const full = dirty;
+      const changes = full ? null : [...pendingLevels.values()];
       dirty = false;
-      const { echo, echo_delay } = routes();
-      const channels = profile().channels.map(
-        ({ slot, denoise, spatial, angle }) => ({
-          slot,
-          denoise,
-          spatial,
-          angle,
-        }),
-      );
-      await invoke("apply", {
-        mix: mix(),
-        processing: { channels, echo, echo_delay },
-      });
+      pendingLevels.clear();
+      try {
+        if (!full) await invoke("levels", { changes });
+        else {
+          const { echo, echo_delay } = routes();
+          const channels = profile().channels.map(
+            ({ slot, denoise, spatial, angle }) => ({
+              slot,
+              denoise,
+              spatial,
+              angle,
+            }),
+          );
+          await invoke("apply", {
+            mix: mix(),
+            processing: { channels, echo, echo_delay },
+          });
+        }
+      } catch (error) {
+        if (!full) dirty = true;
+        else notify(error);
+      }
     }
-  } catch (e) {
-    notify(e);
   } finally {
     posting = false;
   }
@@ -519,6 +541,7 @@ async function refreshApps() {
     return;
   }
   renderTiles();
+  return sessionSnapshot;
 }
 function keyboard() {
   const row = shortcutRow;
@@ -605,6 +628,7 @@ function shortcut(i) {
 }
 async function stop() {
   clearTimeout(timer);
+  if (posting) await inFlight;
   padToken++;
   padState(null);
 
@@ -619,7 +643,7 @@ async function startPlayback() {
   if (connectionError) throw Error(connectionError);
   if (!requiredSlots().every(readySlot)) throw Error(setupStatus());
   await startGraph(chooseRoutes());
-  update();
+  scheduleSave();
   poll();
 }
 async function power() {
@@ -643,7 +667,8 @@ async function poll() {
   clearTimeout(timer);
   if (!running) return;
   try {
-    const status = await invoke("status");
+    const meters = !document.hidden && !$("dialog[open]");
+    const status = await invoke("status", { meters });
     if (!running) return;
     if (status.failed && !busy) {
       busy = true;
@@ -673,23 +698,16 @@ async function poll() {
       drops = status.drops;
       footer();
     }
-    $$(".channel .meter i").forEach((m) => {
-      const side = Number(m.dataset.bus),
-        index = Number(m.dataset.peak),
-        i = side * names.length * 2 + index;
-      const x = status.peaks[side]?.[index] || 0;
-      fade[i] = Math.max(x, (fade[i] || 0) * 0.72);
-      m.style.setProperty(
-        "--peak",
-        clamp(100 + (20 * Math.log10(fade[i] || 1e-8) * 100) / 48, 0, 100) +
-          "%",
-      );
-      m.classList.toggle("hot", x >= 1);
-    });
+    if (meters && !document.hidden && !$("dialog[open]"))
+      drawMeters(status.peaks);
   } catch (e) {
     notify(e);
   }
-  if (running) timer = setTimeout(poll, document.hidden ? 500 : 50);
+  if (running)
+    timer = setTimeout(
+      poll,
+      document.hidden ? 500 : $("dialog[open]") ? 250 : 50,
+    );
 }
 $("#profile").onchange = (e) => activate(+e.target.value).catch(notify);
 $("#manage").innerHTML = icon("edit");
@@ -838,10 +856,18 @@ async function boot() {
     .then(() => invoke("shortcuts", { keys: data.keys }))
     .catch(notify);
   const pollSessions = async () => {
-    if (!document.hidden && !dragging && !tileMenu && !sessionsBusy) {
+    if (
+      !document.hidden &&
+      !dragging &&
+      !tileMenu &&
+      !sessionsBusy &&
+      !busy &&
+      !$("dialog[open]")
+    ) {
       sessionsBusy = true;
       try {
-        await refreshApps();
+        const snapshot = await refreshApps();
+        if (snapshot) await autoCheck(snapshot);
       } finally {
         sessionsBusy = false;
       }
@@ -849,6 +875,9 @@ async function boot() {
     setTimeout(pollSessions, 1700);
   };
   pollSessions();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !busy) scheduleDevices();
+  });
 }
 // A hidden login window may not receive any animation frames.
 if (native) boot();

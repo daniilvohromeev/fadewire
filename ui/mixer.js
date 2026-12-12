@@ -244,14 +244,13 @@ function bank() {
         save();
       };
   });
+  cacheMixerControls();
   $$(".lane").forEach((el) => {
     const i = stripIndex(el),
       side = Number(el.dataset.bus);
     const input = el.querySelector("input");
     input.oninput = () => {
-      setLevel(side, i, input.value / 100);
-      showLevels();
-      update();
+      moveFader(side, i, input.value / 100);
     };
     input.ondblclick = () => {
       input.value = 100;
@@ -287,16 +286,105 @@ function stripIndex(el) {
   const index = el.closest(".strip").dataset.index;
   return index === undefined ? master() : Number(index);
 }
-function showLevels() {
-  $$(".lane").forEach((el) => {
-    const b = mix().buses[Number(el.dataset.bus)],
+let lanesByBus = [[], []],
+  meters = [];
+const visibility = new IntersectionObserver((entries) => {
+  for (const entry of entries)
+    entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
+});
+function cacheMixerControls() {
+  lanesByBus = [[], []];
+  meters = [];
+  visibility.disconnect();
+  for (const el of $$(".lane")) {
+    const side = Number(el.dataset.bus),
       i = stripIndex(el);
-    const value = Math.round(100 * (i === master() ? b.scale : b.levels[i]));
-    el.querySelector("input").value = value;
-    el.querySelector(".readout span").textContent = value;
-    el.querySelector(".rail i").style.setProperty("--level", value + "%");
-  });
+    lanesByBus[side][i] = {
+      input: el.querySelector("input"),
+      label: el.querySelector(".readout span"),
+      rail: el.querySelector(".rail i"),
+    };
+    const channel = el.closest(".channel");
+    if (!channel) continue;
+    visibility.observe(channel);
+    for (const meter of el.querySelectorAll(".meter i")) {
+      meters.push({
+        meter,
+        channel,
+        side,
+        index: Number(meter.dataset.peak),
+        lane: el,
+        last: -1,
+      });
+    }
+  }
+}
+function drawMeters(peaks) {
+  for (const item of meters) {
+    const { meter, channel, side, index, lane } = item;
+    if (
+      channel.hasAttribute("data-offscreen") ||
+      lane.classList.contains("silent")
+    )
+      continue;
+    const i = side * names.length * 2 + index,
+      x = peaks[side]?.[index] || 0;
+    fade[i] = Math.max(x, (fade[i] || 0) * 0.72);
+    const value =
+      fade[i] < 0.00398
+        ? 0
+        : Math.round(
+            clamp(100 + (20 * Math.log10(fade[i]) * 100) / 48, 0, 100) * 10,
+          ) / 10;
+    if (value !== item.last) {
+      meter.style.setProperty("--peak", value + "%");
+      item.last = value;
+    }
+    if (item.hot !== x >= 1) {
+      item.hot = x >= 1;
+      meter.classList.toggle("hot", item.hot);
+    }
+  }
+}
+function paintLevel(side, i) {
+  const el = lanesByBus[side][i];
+  if (!el) return;
+  const b = mix().buses[side],
+    value = Math.round(100 * (i === master() ? b.scale : b.levels[i]));
+  if (el.value === value) return;
+  el.value = value;
+  el.input.value = value;
+  el.label.textContent = value;
+  el.rail.style.setProperty("--level", value + "%");
+}
+function showLevels() {
+  for (const side of [0, 1])
+    lanesByBus[side].forEach((_, i) => paintLevel(side, i));
   states();
+}
+function moveFader(side, i, value) {
+  setLevel(side, i, value);
+  const changes = [];
+  function change(bus, index) {
+    paintLevel(bus, index);
+    changes.push([
+      bus,
+      index,
+      profile().channels[index].slot,
+      mix().buses[bus].levels[index],
+    ]);
+  }
+  paintLevel(side, master());
+  if (i === master()) {
+    for (let n = 0; n < mic(); n++) change(side, n);
+  } else {
+    change(side, i);
+    if (streaming() && profile().linked[i]) {
+      paintLevel(1 - side, master());
+      change(1 - side, i);
+    }
+  }
+  update(changes);
 }
 function toggleSend(side, i) {
   const b = mix().buses[side];

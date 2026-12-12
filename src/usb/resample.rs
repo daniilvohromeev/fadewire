@@ -20,9 +20,17 @@ impl Converter {
         // ultrasonic input cannot fold into the audible band.
         let cutoff = 0.94 * (dst as f64 / src as f64).min(1.);
         let taps = 64 * src.div_ceil(dst) as usize;
-        let kernels = (0..=PHASES)
+        // An integer decimation ratio only ever touches phase zero.
+        // Generate the exact reachable set for rational ratios when it fits.
+        let (mut a, mut b) = (src, dst);
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        let phases = (dst / a) as usize;
+        let count = if phases > PHASES { PHASES + 1 } else { phases };
+        let kernels = (0..count)
             .map(|phase| {
-                let center = (taps / 2) as f64 - phase as f64 / PHASES as f64;
+                let center = (taps / 2) as f64 - phase as f64 / phases.min(PHASES) as f64;
                 let mut kernel: Vec<f32> = (0..taps)
                     .map(|n| {
                         let x = std::f64::consts::PI * (n as f64 - center);
@@ -66,7 +74,12 @@ impl Converter {
     }
     fn pull(&mut self, frame: &mut [f32]) {
         self.credit -= self.src;
-        let phase = (self.credit as usize * PHASES + self.dst as usize / 2) / self.dst as usize;
+        let phase = if self.kernels.len() == 1 {
+            0
+        } else {
+            (self.credit as usize * self.kernels.len().min(PHASES) + self.dst as usize / 2)
+                / self.dst as usize
+        };
         let mut y = [0f32; 2];
         for (x, w) in self.history[self.cursor..].iter().zip(&self.kernels[phase]) {
             y[0] += x[0] * w;
@@ -141,6 +154,12 @@ pub(super) fn adapt(
 mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
+    #[test]
+    fn integer_decimation_uses_one_filter() {
+        assert_eq!(Converter::new(96000, 48000).kernels.len(), 1);
+        assert_eq!(Converter::new(48000, 96000).kernels.len(), 2);
+        assert_eq!(Converter::new(44100, 48000).kernels.len(), 160);
+    }
     #[test]
     fn both_clocks_and_stereo_survive_fractional_packets() {
         for &rate in crate::usb::format::RATES {

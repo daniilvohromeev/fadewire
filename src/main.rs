@@ -57,8 +57,12 @@ fn apply(engine: State<'_, Engine>, mix: Mix, processing: audio::Processing) -> 
     engine.apply(mix, processing)
 }
 #[tauri::command]
-fn status(engine: State<'_, Engine>) -> Result<audio::Status, String> {
-    engine.status()
+fn levels(engine: State<'_, Engine>, changes: Vec<(usize, usize, u32, f32)>) -> Result<(), String> {
+    engine.levels(&changes)
+}
+#[tauri::command]
+fn status(engine: State<'_, Engine>, meters: bool) -> Result<audio::Status, String> {
+    engine.status(meters)
 }
 #[tauri::command]
 async fn apps() -> Result<Vec<sessions::Session>, String> {
@@ -284,6 +288,7 @@ fn main() {
             start,
             stop,
             apply,
+            levels,
             validate,
             status,
             apps,

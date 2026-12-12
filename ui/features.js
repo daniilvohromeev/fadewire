@@ -312,7 +312,7 @@ async function nextDevice() {
   );
   notify(`${tr("output")} ` + display(next));
 }
-async function autoCheck() {
+async function autoCheck(snapshot) {
   if (
     !native ||
     busy ||
@@ -323,7 +323,7 @@ async function autoCheck() {
     return;
   autoBusy = true;
   try {
-    const active = await invoke("apps");
+    const active = snapshot ?? (await invoke("apps"));
     const names = active
       .filter((a) => a.active)
       .map((a) => a.name.toLowerCase());
@@ -358,9 +358,7 @@ function connectControls() {
         $(".chat input").value = current().balance * 100;
         $(".chat input").oninput();
       } else {
-        setLevel(0, i, value / 127);
-        showLevels();
-        update();
+        moveFader(0, i, value / 127);
       }
     })
     .catch(notify);
@@ -370,7 +368,9 @@ function connectControls() {
       if (data.midi) return invoke("midi", { name: data.midi });
     })
     .catch(notify);
-  setInterval(autoCheck, 3500);
+  setInterval(() => {
+    if (document.hidden) autoCheck();
+  }, 3500);
 }
 function midiSettings() {
   const labels = [...names, tr("master"), tr("gameAndChatBalance")];
