@@ -36,7 +36,7 @@ function lane(i, side) {
   const control = main
     ? `<span class="master-label">${glyph}${target}</span>`
     : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${label}" title="Включить или отключить · ${label}">${glyph}<span>${target}</span></button>
-    <button class="solo" aria-label="Соло · ${name} · ${label}" title="Оставить только выбранные каналы · ${label}">S</button>`;
+    ${input ? "" : `<button class="solo" aria-label="Соло · ${name} · ${label}" title="Оставить только выбранные каналы · ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
    <div class="readout"><span></span><small>%</small></div>
    <div class="fader"><div class="rail"><i></i></div>
@@ -78,6 +78,7 @@ function drawPanel() {
   else editor();
 }
 function bank() {
+  clearDrag();
   const x = $(".bank")?.scrollLeft || 0;
   $(".desk").style.setProperty("--count", names.length);
   $(".desk").classList.toggle("streaming", streaming());
@@ -115,7 +116,7 @@ function bank() {
         $("#voice").scrollIntoView({ block: "nearest" });
         $("#voice summary").focus({ preventScroll: true });
       };
-    else dropZone(el, i);
+
     if (q(".link"))
       q(".link").onclick = (e) => {
         profile().linked[i] = !profile().linked[i];
@@ -142,6 +143,7 @@ function bank() {
       states();
       update();
     };
+    if (i === mic()) return;
     el.querySelector(".solo").onclick = () => {
       const b = mix().buses[side];
       if (b.muted[i] && !b.solo[i]) return;
@@ -175,18 +177,22 @@ function toggleSend(side, i) {
   if (b.muted[i]) b.solo[i] = false;
 }
 function states() {
-  const solos = mix().buses.map((b) => b.solo.some(Boolean));
+  const solos = mix().buses.map((b) => b.solo.slice(0, mic()).some(Boolean));
   $$(".channel .lane").forEach((el) => {
     const side = Number(el.dataset.bus),
       b = mix().buses[side],
       i = stripIndex(el);
-    const quiet = (mix().mic_off && i === mic()) || (solos[side] && !b.solo[i]);
+    const quiet =
+      (mix().mic_off && i === mic()) ||
+      (i !== mic() && solos[side] && !b.solo[i]);
     el.classList.toggle("silent", b.muted[i] || quiet);
     const send = el.querySelector(".send"),
       solo = el.querySelector(".solo");
     send.setAttribute("aria-pressed", !b.muted[i]);
-    solo.setAttribute("aria-pressed", b.solo[i]);
-    solo.disabled = b.muted[i] && !b.solo[i];
+    if (solo) {
+      solo.setAttribute("aria-pressed", b.solo[i]);
+      solo.disabled = b.muted[i] && !b.solo[i];
+    }
     if (quiet)
       send.title =
         i === mic() && mix().mic_off
@@ -242,7 +248,14 @@ function sessionTiles() {
     const id = endpoint(c.slot);
     if (c.slot !== 5 && id) outputs.set(id, i);
   });
+  for (const [key, job] of pendingMoves) {
+    const index = outputs.get(job.device);
+    if (index !== undefined)
+      byChannel[index].push({ ...job.app, pending: true });
+  }
   for (const app of apps) {
+    const job = pendingMoves.get(appKey(app));
+    if (job && outputs.has(job.device)) continue;
     const index = outputs.get(app.endpoint);
     (index === undefined ? outside : byChannel[index]).push(app);
   }
@@ -265,7 +278,14 @@ function renderTiles() {
     const c = profile().channels[i];
     const list = external ? outside : byChannel[i];
     const signature = JSON.stringify([
-      list.map((a) => [appKey(a), a.pid, a.name, a.endpoint, a.active]),
+      list.map((a) => [
+        appKey(a),
+        a.pid,
+        a.name,
+        a.endpoint,
+        a.active,
+        a.pending,
+      ]),
       !external && readySlot(c.slot),
       devices.system_default,
     ]);
@@ -285,10 +305,12 @@ function renderTiles() {
         .map((app, k) => {
           const name = esc(app.name.replace(/\.exe$/i, ""));
           const scope = external ? " · Вне микшера" : "";
-          const tip = external
-            ? "Громкость задаёт Windows. Перетащите в канал или нажмите для выбора."
-            : "Перетащите или нажмите для выбора микса";
-          return `<button type="button" class="tile ${external ? "unmanaged" : app.active ? "" : "idle"}" draggable="true" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}${scope}" title="${name} · PID ${app.pid} · ${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
+          const tip = app.pending
+            ? "Переключаем выход в Windows…"
+            : external
+              ? "Громкость задаёт Windows. Перетащите в канал или нажмите для выбора."
+              : "Перетащите или нажмите для выбора микса";
+          return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}${scope}" title="${name} · PID ${app.pid} · ${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
         })
         .join("") ||
       (text ? `<button class="empty-tile">${text}</button>` : "");
@@ -301,66 +323,160 @@ function renderTiles() {
         else notify("Перетащите сюда плитку приложения.");
       };
     box.querySelectorAll(".tile").forEach((target, k) => {
-      const app = list[k];
-      target.onclick = () => chooseDestination(app, i);
-      target.ondragstart = (e) => {
-        dragging = { app, index: i };
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", app.name);
-        target.classList.add("moving");
-      };
-      target.ondragend = clearDrag;
+      bindTile(target, list[k], i);
     });
   });
 }
-function clearDrag() {
-  dragging = null;
-  $$(".moving,.receiving").forEach((el) =>
-    el.classList.remove("moving", "receiving"),
-  );
-  renderTiles();
-}
-function dropZone(el, i) {
-  el.ondragover = (e) => {
-    if (!dragging || dragging.index === i) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    el.classList.add("receiving");
-    const desk = $(".bank"),
-      r = desk.getBoundingClientRect();
-    if (e.clientX < r.left + 35) desk.scrollLeft -= 22;
-    if (e.clientX > r.right - 35) desk.scrollLeft += 22;
+// Pointer capture keeps motion local to the webview and avoids starting an OS
+// file drag. The real tile stays in place until the pointer is released.
+function bindTile(target, app, i) {
+  let suppressClick = false;
+  target.onclick = (e) => {
+    if (suppressClick && e.detail !== 0) return;
+    chooseDestination(app, i);
   };
-  el.ondragleave = (e) => {
-    if (!el.contains(e.relatedTarget)) el.classList.remove("receiving");
+  target.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button !== 0 || dragging) return;
+    suppressClick = false;
+    target.setPointerCapture(e.pointerId);
+    dragging = {
+      target,
+      app,
+      index: i,
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      startX: e.clientX,
+      startY: e.clientY,
+    };
   };
-  el.ondrop = (e) => {
-    if (!dragging) return;
-    e.preventDefault();
-    const { app, index } = dragging;
+  target.onpointermove = (e) => {
+    const d = dragging;
+    if (!d || d.id !== e.pointerId || d.target !== target) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    if (!d.ghost) {
+      if (Math.hypot(d.x - d.startX, d.y - d.startY) < 4) return;
+      suppressClick = true;
+      const rect = target.getBoundingClientRect();
+      d.dx = d.startX - rect.left;
+      d.dy = d.startY - rect.top;
+      d.ghost = target.cloneNode(true);
+      d.ghost.classList.add("drag-ghost");
+      d.ghost.setAttribute("aria-hidden", "true");
+      d.ghost.tabIndex = -1;
+      d.ghost.style.width = rect.width + "px";
+      document.body.append(d.ghost);
+      target.classList.add("moving");
+      d.bank = target.closest(".bank");
+      d.bounds = d.bank.getBoundingClientRect();
+    }
+    dragFrame(d);
+  };
+  target.onpointerup = (e) => {
+    const d = dragging;
+    if (!d || d.id !== e.pointerId || d.target !== target) return;
+    const dest = d.ghost && dropTarget(e.clientX, e.clientY, d.index);
     clearDrag();
-    if (i !== index) moveSession(app, i);
+    if (dest) moveSession(app, Number(dest.dataset.index));
+  };
+  target.onlostpointercapture = target.onpointercancel = (e) => {
+    if (dragging?.target === target && dragging.id === e.pointerId) clearDrag();
   };
 }
+function dropTarget(x, y, from) {
+  const el = document.elementFromPoint(x, y)?.closest(".channel");
+  if (!el) return null;
+  const i = Number(el.dataset.index);
+  return i !== from && i !== mic() && readySlot(profile().channels[i].slot)
+    ? el
+    : null;
+}
+function dragFrame(d) {
+  cancelAnimationFrame(d.frame);
+  const { x, y, bounds: r, bank } = d;
+  const dest = dropTarget(x, y, d.index);
+  if (dest !== d.over) {
+    d.over?.classList.remove("receiving");
+    dest?.classList.add("receiving");
+    d.over = dest;
+  }
+  d.ghost.style.transform = `translate3d(${x - d.dx}px,${y - d.dy}px,0)`;
+  if (y < r.top || y > r.bottom) return;
+  const scroll = x < r.left + 32 ? -12 : x > r.right - 32 ? 12 : 0;
+  if (
+    scroll &&
+    (scroll < 0
+      ? bank.scrollLeft > 0
+      : bank.scrollLeft < bank.scrollWidth - bank.clientWidth)
+  ) {
+    bank.scrollLeft += scroll;
+    d.frame = requestAnimationFrame(() => {
+      if (dragging === d) dragFrame(d);
+    });
+  }
+}
+function clearDrag() {
+  const d = dragging;
+  if (!d) return;
+  dragging = null;
+  cancelAnimationFrame(d.frame);
+  d.ghost?.remove();
+  d.target.classList.remove("moving");
+  d.over?.classList.remove("receiving");
+  if (d.target.hasPointerCapture(d.id)) d.target.releasePointerCapture(d.id);
+  if (d.ghost) renderTiles();
+}
+window.addEventListener("blur", clearDrag);
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") clearDrag();
+});
+
+// Show the destination immediately. Serialize only the OS writes for each
+// application, so a quick second drag always wins over a late first response.
+const pendingMoves = new Map();
 async function moveSession(app, i) {
   const c = profile().channels[i],
     device = endpoint(c.slot);
   if (running && activeGraph.slots[c.slot] !== device)
     return notify("Перезапустите микшер, чтобы подключить этот вход.");
-  if (!device || !readySlot(c.slot))
-    return notify(
-      "Сначала подключите виртуальное устройство " + slotLabel(c.slot),
-    );
+  if (!device || i === mic())
+    return notify("Сначала подключите виртуальный канал");
+  const key = appKey(app);
+  const previous = pendingMoves.get(key);
+  const job = { app, device };
+  pendingMoves.set(key, job);
+  requestedOutputs.delete(key);
+  renderTiles();
+  const currentJob = () => pendingMoves.get(key) === job;
+  job.write = (previous?.write || Promise.resolve())
+    .catch(() => {})
+    .then(() => {
+      if (currentJob())
+        return invoke("route_app", { pid: app.pid, name: app.name, device });
+    });
   try {
-    await invoke("route_app", { pid: app.pid, name: app.name, device });
-    requestedOutputs.set(appKey(app), device);
-    await refreshApps();
-    if (!apps.some((x) => appKey(x) === appKey(app) && x.endpoint === device))
-      notify(
-        "Windows сохранила выход. Плитка переместится после переключения аудиосеанса.",
-      );
+    await job.write;
+    if (!currentJob()) return;
+    requestedOutputs.set(key, device);
+    for (const delay of [0, 60, 120, 240, 480, 800]) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      if (!currentJob()) return;
+      await refreshApps();
+      if (!currentJob()) return;
+      if (apps.some((a) => appKey(a) === key && a.endpoint === device)) return;
+    }
+    notify(
+      "Приложение пока использует прежний выход. Проверьте устройство в его настройках.",
+    );
   } catch (e) {
-    notify(e);
+    if (currentJob()) notify(e);
+  } finally {
+    if (currentJob()) {
+      pendingMoves.delete(key);
+      requestedOutputs.delete(key);
+      renderTiles();
+    }
   }
 }
 function chooseDestination(app, i) {
@@ -381,6 +497,7 @@ function chooseDestination(app, i) {
   $$("[data-dest]").forEach(
     (b) =>
       (b.onclick = () => {
+        tileMenu = false;
         dialog.close();
         moveSession(app, +b.dataset.dest);
       }),

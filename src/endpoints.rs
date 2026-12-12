@@ -151,8 +151,8 @@ pub fn enumerate() -> Result<Devices, String> {
     let host = cpal::default_host();
     let mut result = Devices::default();
     #[cfg(windows)]
-    let paths =
-        windows_paths().map_err(|e| format!("Ошибка определения аудиоустройств Windows — {e}"))?;
+    let paths = windows_paths(None)
+        .map_err(|e| format!("Ошибка определения аудиоустройств Windows — {e}"))?;
     for capture in [true, false] {
         let list = if capture {
             host.input_devices()
@@ -213,7 +213,29 @@ pub fn take_id(ptr: windows::core::PWSTR) -> windows::core::Result<String> {
 }
 
 #[cfg(windows)]
-fn windows_paths() -> windows::core::Result<BTreeMap<String, Identity>> {
+pub fn playback_target(device: &str) -> Result<String, String> {
+    let id = device
+        .parse::<cpal::DeviceId>()
+        .map_err(|e| e.to_string())?;
+    if id.0 != cpal::platform::HostId::Wasapi {
+        return Err("Нужен выход Windows".into());
+    }
+    // Avoid re-opening every input and output via CPAL on each tile move.
+    // The target must still be a live Fadewire playback device.
+    let paths = windows_paths(Some(id.1.clone())).map_err(|e| e.to_string())?;
+    if paths
+        .get(&id.1)
+        .and_then(Identity::slot)
+        .is_none_or(usb::capture)
+    {
+        return Err("Выберите подключённый виртуальный канал Fadewire".into());
+    }
+    Ok(id.1)
+}
+#[cfg(windows)]
+fn windows_paths(
+    render_target: Option<String>,
+) -> windows::core::Result<BTreeMap<String, Identity>> {
     use windows::{
         Win32::{
             Devices::FunctionDiscovery::PKEY_Device_InstanceId,
@@ -238,11 +260,18 @@ fn windows_paths() -> windows::core::Result<BTreeMap<String, Identity>> {
     }
     // CPAL and COM initialization are per-thread. Scope the topology walk to
     // its own apartment and release the interfaces before uninitialization.
-    std::thread::spawn(|| unsafe {
+    std::thread::spawn(move || unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
         let result = (|| {
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-            let devices = en.EnumAudioEndpoints(eAll, DEVICE_STATE_ACTIVE)?;
+            let devices = en.EnumAudioEndpoints(
+                if render_target.is_some() {
+                    eRender
+                } else {
+                    eAll
+                },
+                DEVICE_STATE_ACTIVE,
+            )?;
             let mut paths = BTreeMap::new();
             for index in 0..devices.GetCount()? {
                 let Ok(dev) = devices.Item(index) else {
@@ -252,6 +281,9 @@ fn windows_paths() -> windows::core::Result<BTreeMap<String, Identity>> {
                     continue;
                 };
 
+                if render_target.as_ref().is_some_and(|target| target != &id) {
+                    continue;
+                }
                 let topology = dev
                     .Activate::<IDeviceTopology>(CLSCTX_ALL, None)
                     .and_then(|t| t.GetConnector(0))

@@ -203,9 +203,8 @@ function footer() {
     `<i class="led ${running ? "live" : ""}"></i>${!native ? "Предпросмотр" : running ? "Звук включён" : "Звук остановлен"}
     <button class="device">${backupActive ? "Резерв · " : ""}${esc(display(output) || "Выбрать выход")}</button>
     <span>${drops ? "Пропущено сэмплов · " + drops : ""}</span>
-    <button id="hide" title="Свернуть в трей">${icon("tray", 16)}</button><button class="end ${mix().mic_off ? "danger" : ""}">${icon("mic", 15)}${mix().mic_off ? "Включить микрофон" : "Отключить микрофон"}${data.keys[0] ? " · " + esc(data.keys[0]) : ""}</button>`;
+    <button class="end ${mix().mic_off ? "danger" : ""}">${icon("mic", 15)}${mix().mic_off ? "Включить микрофон" : "Отключить микрофон"}${data.keys[0] ? " · " + esc(data.keys[0]) : ""}</button>`;
   $(".device").onclick = openSettings;
-  $("#hide").onclick = () => invoke("hide_window").catch(notify);
   $("footer .end").onclick = () => shortcut(0);
   const hint = $("#setup-hint");
   if (hint) {
@@ -752,6 +751,7 @@ async function boot() {
   }
   native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
   window.addEventListener("focus", scheduleDevices);
+  const launch = invoke("launch_mode").catch(() => "off");
   const initial = connectVirtual();
   setTimeout(() => {
     if (skeleton) {
@@ -764,6 +764,10 @@ async function boot() {
   skeleton = false;
   render();
   connectControls();
+  if ((await launch) === "audio" && !running && !busy) {
+    await power();
+    if (!running) await invoke("show_window").catch(notify);
+  }
   native.event
     .listen("shortcut", (e) => shortcut(e.payload))
     .then(() => invoke("shortcuts", { keys: data.keys }))
@@ -781,4 +785,6 @@ async function boot() {
   };
   pollSessions();
 }
-requestAnimationFrame(() => requestAnimationFrame(boot));
+// A hidden login window may not receive any animation frames.
+if (native) boot();
+else requestAnimationFrame(boot);

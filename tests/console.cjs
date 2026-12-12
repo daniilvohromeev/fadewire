@@ -79,6 +79,17 @@ const { chromium } = require("playwright"),
         window: { getCurrentWindow: () => desktop },
         core: {
           invoke: async (key, args) => {
+            if (key === "launch_mode")
+              return sessionStorage.getItem("login") || "off";
+            if (key === "startup_mode") {
+              if (args.mode) {
+                if (window.startupDenied) throw Error("registry unavailable");
+                sessionStorage.setItem("startup", args.mode);
+              }
+              return sessionStorage.getItem("startup") || "off";
+            }
+            if (key === "hide_window" || key === "show_window")
+              window.captionLog.push(key);
             if (key === "system_menu")
               window.captionLog.push(args.atCursor ? "cursor-menu" : "menu");
             if (key === "connect_channels") {
@@ -98,6 +109,12 @@ const { chromium } = require("playwright"),
             if (key === "route_app") {
               if (window.failRoute) throw Error("route refused");
               window.route = args;
+              if (window.delayRoute) {
+                window.delayRoute = false;
+                await new Promise((resolve) => (window.releaseRoute = resolve));
+              }
+              if (window.ignoreRoute) return;
+
               window.sessions.find((a) => a.pid === args.pid).endpoint =
                 args.device;
             }
@@ -219,6 +236,7 @@ const { chromium } = require("playwright"),
         .first()
         .evaluate((s) => s.clientWidth);
     const initialWidth = await width();
+    assert.equal(await page.locator('[data-slot="5"] .solo').count(), 0);
     await snap("empty");
     await click('[data-slot="1"] .configure');
     assert.equal(await page.locator("#channel-sheet .target").count(), 0);
@@ -259,7 +277,7 @@ const { chromium } = require("playwright"),
       "menu",
       "cursor-menu",
       "menu",
-      "close",
+      "hide_window",
     ]);
     if (process.env.TAURI_DRAG_SCRIPT) {
       await page.locator(".drag-space").dblclick();
@@ -286,11 +304,23 @@ const { chromium } = require("playwright"),
     await click("#apply-channel");
     await page.waitForSelector('[data-slot="2"]');
     assert.equal(await page.locator(".channel").count(), 3);
+    // Before the native call finishes, show the tile at the drop point once.
+    await page.evaluate(() => (window.delayRoute = true));
     await page
       .locator('[data-slot="1"] .tile')
       .first()
       .dragTo(page.locator('[data-slot="2"] .assignment'));
-    await page.waitForSelector('[data-slot="2"] .tile');
+    await page.waitForSelector('[data-slot="2"] .tile.pending');
+    assert.equal(
+      await page.locator(".tile").filter({ hasText: "Discord" }).count(),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => window.sessions[0].endpoint),
+      "game",
+    );
+    await page.evaluate(() => window.releaseRoute());
+    await page.waitForSelector('[data-slot="2"] .tile:not(.pending)');
     assert.equal(await page.evaluate(() => window.route.device), "chat");
     assert.equal(await page.evaluate(() => window.route.pid), 23);
     await page.evaluate(() => (window.failRoute = true));
@@ -432,6 +462,46 @@ const { chromium } = require("playwright"),
       window.sessions.splice(5);
       await refreshApps();
     });
+    // A fast second drop must win even if the first write has not returned yet.
+    await page.evaluate(() => {
+      window.delayRoute = true;
+      window.releaseRoute = null;
+    });
+    await discord.dragTo(page.locator(game + " .assignment"));
+    await page.waitForFunction(() => !!window.releaseRoute);
+    await discord.dragTo(page.locator(chat + " .assignment"));
+    await onlyOn(chat);
+    await page.evaluate(() => window.releaseRoute());
+    await page.waitForFunction(() => !pendingMoves.size);
+    await onlyOn(chat);
+    assert.equal(
+      await page.evaluate(() => window.sessions[0].endpoint),
+      "chat",
+    );
+    assert.equal(await page.locator(".drag-ghost,.receiving").count(), 0);
+    const startPoint = await discord.boundingBox(),
+      endPoint = await page.locator(game + " .assignment").boundingBox();
+    await page.mouse.move(startPoint.x + 8, startPoint.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(endPoint.x + 50, endPoint.y + 40, { steps: 5 });
+    await page.waitForSelector(".drag-ghost");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await page.locator(".drag-ghost,.receiving").count(), 0);
+    await onlyOn(chat);
+    assert.equal(await page.evaluate(() => window.route.device), "chat");
+    await page.evaluate(() => (window.ignoreRoute = true));
+    await discord.dragTo(page.locator(game + " .assignment"));
+    await page.waitForSelector(game + " .tile.pending");
+    await page.waitForFunction(() => pendingMoves.size === 0, null, {
+      timeout: 4200,
+    });
+    await onlyOn(chat);
+    assert.ok(
+      (await page.locator("#notice").textContent()).includes("прежний выход"),
+    );
+    await click("#notice");
+    await page.evaluate(() => (window.ignoreRoute = false));
     // A Windows endpoint notification refreshes the hardware list without
     // opening a dialog or mutating the saved multi-output selection.
     await page.evaluate(() => {
@@ -445,7 +515,30 @@ const { chromium } = require("playwright"),
     await page.keyboard.press("Escape");
 
     await click("#preferences-btn");
+    await page.waitForSelector("#startup-mode:enabled");
+    assert.equal(await page.inputValue("#startup-mode"), "off");
+    await page.evaluate(() => {
+      document
+        .querySelectorAll("#preferences details")
+        .forEach((d) => (d.open = false));
+    });
     await snap("settings");
+    await page.selectOption("#startup-mode", "tray");
+    assert.equal(
+      await page.evaluate(() => sessionStorage.getItem("startup")),
+      "tray",
+    );
+    await page.evaluate(() => (window.startupDenied = true));
+    await page.selectOption("#startup-mode", "audio");
+    await page.waitForFunction(
+      () => document.querySelector("#startup-mode").value === "tray",
+    );
+    await page.evaluate(() => (window.startupDenied = false));
+    await page.selectOption("#startup-mode", "audio");
+    assert.ok(
+      (await page.locator("#login-hint").textContent()).includes("микрофон"),
+    );
+    await page.selectOption("#startup-mode", "off");
     await click("#win-minimize");
     assert.equal(
       await page.evaluate(() => window.captionLog.at(-1)),
@@ -658,7 +751,22 @@ const { chromium } = require("playwright"),
       [true, false],
     );
     await click(game + " .cut");
+    assert.equal(await page.locator('[data-slot="5"] .solo').count(), 0);
+    await click(game + " .personal .solo");
+    assert.equal(
+      await page.locator('[data-slot="5"] .personal.silent').count(),
+      0,
+    );
+    assert.equal(
+      await page.locator('[data-slot="2"] .personal.silent').count(),
+      1,
+    );
+    await click(game + " .personal .solo");
     await click(game + " .broadcast .solo");
+    assert.equal(
+      await page.locator('[data-slot="5"] .broadcast.silent').count(),
+      0,
+    );
     assert.deepEqual(
       await page.evaluate(() => applied.buses.map((b) => b.solo[0])),
       [false, true],
@@ -878,6 +986,28 @@ const { chromium } = require("playwright"),
         );
       }),
     );
+    await page.evaluate(() => {
+      for (const b of mix().buses) b.solo[mic()] = true;
+      syncLayout();
+    });
+    assert.ok(
+      await page.evaluate(() => mix().buses.every((b) => !b.solo[mic()])),
+    );
+    for (const mode of ["tray", "audio"]) {
+      await page.evaluate(
+        (mode) => sessionStorage.setItem("login", mode),
+        mode,
+      );
+      await page.reload();
+      await page.waitForFunction(() => !!window.handlers.shortcut && !busy);
+      assert.equal(await page.evaluate(() => running), mode === "audio");
+      await click("#win-close");
+      assert.equal(
+        await page.evaluate(() => window.captionLog.at(-1)),
+        "hide_window",
+      );
+      assert.equal(await page.evaluate(() => running), mode === "audio");
+    }
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {

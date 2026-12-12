@@ -16,6 +16,7 @@ mod usb;
 mod routes;
 mod sessions;
 mod spatial;
+mod startup;
 mod voice;
 
 use audio::{Engine, Routes};
@@ -63,7 +64,9 @@ async fn apps() -> Result<Vec<sessions::Session>, String> {
 async fn route_app(pid: u32, name: String, device: String) -> Result<(), String> {
     #[cfg(windows)]
     {
-        policy::route(pid, name, device)
+        tauri::async_runtime::spawn_blocking(move || policy::route(pid, name, device))
+            .await
+            .map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
     {
@@ -143,7 +146,41 @@ async fn connect_channels(
     .map_err(|e| e.to_string())?
 }
 fn main() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let (context, builder, launch) = {
+        let mut context = context;
+        let launch = startup::launch();
+        if launch != startup::Mode::Off {
+            for window in &mut context.config_mut().app.windows {
+                if window.label == "main" {
+                    window.visible = false;
+                }
+            }
+        }
+        let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            if !matches!(
+                argv.get(1).map(String::as_str),
+                Some("--autostart" | "--autostart-audio")
+            ) {
+                control::show_window(app.clone());
+            }
+        }));
+        (context, builder, launch)
+    };
+    #[cfg(not(windows))]
+    let launch = startup::Mode::Off;
+    builder
+        .manage(launch)
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && window.hide().is_ok()
+            {
+                api.prevent_close();
+            }
+        })
         .plugin(
             tauri_plugin_snap_layout::init()
                 .button_id("win-maximize")
@@ -168,6 +205,9 @@ fn main() {
             control::midi,
             control::midi_ports,
             control::hide_window,
+            control::show_window,
+            startup::startup_mode,
+            startup::launch_mode,
             start,
             stop,
             apply,
@@ -178,6 +218,6 @@ fn main() {
             route_app,
             shortcuts
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Fadewire startup failed");
 }

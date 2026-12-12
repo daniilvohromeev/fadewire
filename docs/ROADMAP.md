@@ -1,6 +1,6 @@
 # Release status
 
-**0.5.1 alpha 9** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**0.5.2 alpha 10** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |
@@ -8,7 +8,7 @@
 | Audio | One-way USB Audio devices, separate personal and stream levels, optional local WAV source | Native device enumeration, microphone clients, exclusivity, latency and long sessions |
 | Console | Independent program masters, side-by-side sends, fixed tile areas, profiles and window controls | Windows Snap, DPI, Narrator and WebView2 behavior |
 | Processing | Parametric EQ, dynamics, KEMAR spatial processing, noise suppression, echo filter, pads and voice test | Listening tests, headset delays and quality comparisons |
-| Controls | Hotkeys, MIDI CC and profile triggers | Physical controllers and application-specific Windows assignments |
+| Controls | Tray restore, optional sign-in launch, hotkeys, MIDI CC and profile triggers | Physical controllers and application-specific Windows assignments |
 
 ## Known limits
 

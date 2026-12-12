@@ -43,7 +43,7 @@ These are synthetic Rust mixer measurements. USB/IP loopback tests check packet 
 
 ## Level model
 
-Each bus stores a reference level per channel and one scale in profile version 3. Moving the master computes `min(1, reference × scale)` for each program fader on its own bus. The microphone is excluded, even at zero and even when its two faders are linked. Moving an individual fader updates its reference. Pulling the master to zero keeps the references. The engine receives the resulting levels and applies no additional master gain. Mute, solo, chat balance and limiting still operate independently. The physical microphone has no path to the personal speakers. The global microphone switch silences both feeds.
+Each bus stores a reference level per channel and one scale in profile version 3. Moving the master computes `min(1, reference × scale)` for each program fader on its own bus. The microphone is excluded, even at zero and even when its two faders are linked. Moving an individual fader updates its reference. Pulling the master to zero keeps the references. The engine receives the resulting levels and applies no additional master gain. Solo considers only program indices before the microphone. The engine ignores legacy solo flags on the mic. Per-bus microphone sends and global mic mute still apply. The physical microphone has no path to the personal speakers. The global microphone switch silences both feeds.
 
 Stream mode always includes virtual recording slot 6. The optional OBS bridge receives its own queue. Selecting a source twice in the recording application would duplicate the mix. Mode changes attach the extra port before stopping a live personal graph, then reopen the engine. A brief interruption during graph replacement is possible. Disabling stream mode releases slot 6.
 
@@ -51,11 +51,19 @@ The first time a profile enables streaming, audience sends start off. An existin
 
 Earlier profiles migrate by folding the previous master level into the displayed levels once. The migration discards old process capture choices and resets unsupported stream targets. Review the selected physical devices after upgrading.
 
+## Window and session lifecycle
+
+Windows sign-in is opt-in. The app reads back its own per-user registration and accepts only its current executable with a fixed tray or audio flag. Closing the main window keeps Tauri, audio and virtual ports alive. The single-instance plugin sends subsequent manual launches to the existing window. The tray exit action ends the process. Uninstall removes the login entry.
+
+Tile movement captures the pointer locally. A pending destination is drawn before the Windows call returns. Writes for one application run in order. A newer drop supersedes a pending one and only the latest request may clear the marker. Only confirmed session metadata participates in the audio graph. The native command rechecks the process and active virtual playback endpoint on a blocking worker.
+
 ## Windows verification
 
 Run on a disposable Windows 11 x64 system before deploying to a daily-use workstation. Record the OS build, USB/IP version, hardware model and sample format. No native run has been completed for this alpha.
 
 - [ ] Create a restore point, pause USB transfers and verify installer hashes. Check the embedded publisher, catalog trust and driver status on Windows. Test elevation refusal, a clean installation, reboot and a second install with USB/IP present.
+- [ ] Verify close, Alt+F4, system close, tray restore and exit during playback. Test login disabled, tray-only, tray with audio, reopening via Start, and removal on uninstall.
+- [ ] Drag between virtual channels, reverse immediately, cancel via Escape and try a program with its own device override. Solo a program and verify both Mic and Stream continue carrying voice.
 - [ ] Under a standard account, launch twice across separate sessions. Verify stable endpoint IDs, friendly names, correct directions, exclusive ownership, WebView2, system menu, keyboard and Snap Layouts.
 - [ ] Set the game to Game, Discord to Chat and headphones as the personal output. Play a single impulse. Check each hardware sink for exactly one impulse. Mute Game, then bypass it in the game and confirm Fadewire no longer receives the signal.
 - [ ] Use 80% and 60% levels. Move the master to 50%, then 0% and 100%. Verify 40% and 30%, program silence and restoration. Leave Mic live at two different levels. Neither master should change either Mic level. Check broadcast isolation and a linked individual fader.

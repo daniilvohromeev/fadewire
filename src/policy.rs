@@ -22,22 +22,8 @@ pub fn route(pid: u32, name: String, device: String) -> Result<(), String> {
     if !sessions.iter().any(|s| s.pid == pid && s.name == name) {
         return Err("Обновите список приложений".into());
     }
-    if !crate::endpoints::enumerate()?
-        .sockets
-        .iter()
-        .any(|(&slot, id)| !crate::usb::capture(slot) && id == &device)
-    {
-        return Err("Выберите виртуальный канал Fadewire".into());
-    }
     let id = {
-        use cpal::traits::{DeviceTrait, HostTrait};
-        let raw = cpal::default_host()
-            .output_devices()
-            .map_err(|e| e.to_string())?
-            .filter_map(|d| d.id().ok())
-            .find(|id| id.to_string() == device)
-            .ok_or("Устройство отключено")?
-            .1;
+        let raw = crate::endpoints::playback_target(&device)?;
         HSTRING::from(format!(
             r"\\?\SWD#MMDEVAPI#{}#{{e6327cad-dcec-4949-ae8a-991e976a79d2}}",
             raw

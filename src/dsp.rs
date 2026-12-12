@@ -90,9 +90,11 @@ impl Mix {
     }
     pub fn gain(&self, bus: usize, i: usize) -> f32 {
         let b = &self.buses[bus];
+        // The last strip is the mic. Ignore stale mic solo flags in older profiles.
+        let mic = self.strips.len() - 1;
         if b.muted[i]
-            || (i + 1 == self.strips.len() && self.mic_off)
-            || (b.solo.contains(&true) && !b.solo[i])
+            || (i == mic && self.mic_off)
+            || (i != mic && !b.solo[i] && b.solo[..mic].contains(&true))
         {
             return 0.;
         }
@@ -357,6 +359,25 @@ pub(crate) mod tests {
         m.mic_off = true;
         assert_eq!(m.gain(0, 4), 0.);
     }
+    #[test]
+    fn solo_is_restricted_to_programs_on_both_buses() {
+        let mut m = mix();
+        for bus in 0..2 {
+            m.buses[bus].solo[4] = true;
+            assert_eq!(m.gain(bus, 1), 1.);
+            m.buses[bus].solo[0] = true;
+            m.buses[bus].solo[4] = false;
+            assert_eq!(m.gain(bus, 0), 1.);
+            assert_eq!(m.gain(bus, 1), 0.);
+            assert_eq!(m.gain(bus, 4), 1.);
+            m.buses[bus].muted[4] = true;
+            assert_eq!(m.gain(bus, 4), 0.);
+            m.buses[bus].muted[4] = false;
+        }
+        m.mic_off = true;
+        assert_eq!([m.gain(0, 4), m.gain(1, 4)], [0., 0.]);
+    }
+
     #[test]
     fn master_has_no_strip_and_mic_never_becomes_chat() {
         let mut m = mix();

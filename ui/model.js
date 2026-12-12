@@ -239,6 +239,7 @@ function syncLayout() {
   names = p.channels.map((c) => esc(c.name));
   symbols = p.channels.map((c) => c.symbol);
   colors = p.channels.map((c) => c.color);
+  for (const bus of p.mix.buses) bus.solo[mic()] = false;
   const chat = p.channels.findIndex((c) => c.slot === 2);
   p.mix.chat = chat > 0 ? chat : null;
   if (!p.mix.chat) for (const b of p.mix.buses) b.balance = 0;

@@ -160,7 +160,7 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 
 ## Compact channel controls
 
-Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep the EQ type selector close to the frequency and gain controls. Use settings disclosures for spatial setup, microphone tests and device priority.
+Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep solo controls on program strips only. Keep the EQ type selector close to the frequency and gain controls. Use settings disclosures for spatial setup, microphone tests and device priority.
 
 ## Window frame
 
@@ -170,6 +170,6 @@ The caption stays on one row at all supported widths. Keep Game and Mic visible 
 
 ## Configurable mixer
 
-Start with Game and Mic. Place the master on the left. Stream mode adds a second fader to every strip including the master. The left lane controls personal audio and the right lane controls broadcast audio. Show its percentage above the rail. Reserve the area beneath it for a muted list of applications outside the mix. Keep their drag and keyboard actions available. Each application appears once across the bank. Each master scales only program levels on its own bus. Microphone levels stay independent. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
+Start with Game and Mic. Place the master on the left. Stream mode adds a second fader to every strip including the master. The left lane controls personal audio and the right lane controls broadcast audio. Show its percentage above the rail. Reserve the area beneath it for a muted list of applications outside the mix. Keep their drag and keyboard actions available. Each application appears once across the bank. Each master scales only program levels on its own bus. Microphone levels stay independent. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Preview the destination immediately. Show a dashed edge while Windows confirms the move and restore the last confirmed assignment on failure.
 
 For more channels keep the touch targets intact and scroll the bank horizontally. The sound panel replaces the EQ panel temporarily and leaves the mixer visible. Show the structural loading placeholders before starting device discovery.

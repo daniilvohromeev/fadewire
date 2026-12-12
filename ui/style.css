@@ -841,12 +841,6 @@ summary:focus-visible {
 .obs input {
   color: var(--text);
 }
-#hide {
-  margin-left: auto;
-}
-footer .end {
-  margin-left: 0;
-}
 @media (max-height: 755px) {
   .params {
     gap: 3px;

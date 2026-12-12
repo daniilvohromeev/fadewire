@@ -54,7 +54,7 @@
   document.querySelector("#win-minimize").onclick = () =>
     win.minimize().catch(report);
   document.querySelector("#win-close").onclick = () =>
-    win.close().catch(report);
+    bridge.core.invoke("hide_window").catch(report);
 
   // The native Snap overlay handles Windows pointer clicks. Keyboard activation
   // and hosts without the overlay still go through the ordinary button.

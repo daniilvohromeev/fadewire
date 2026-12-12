@@ -40,7 +40,12 @@ function settingsBody() {
      : ""
  }
  <p class="hint">${running ? "Остановите микшер, чтобы изменить устройства." : "Для голосового чата выберите Fadewire Mic в качестве входа."}</p>
+ <label class="field">Автозапуск с Windows<select id="startup-mode" disabled>
+   <option value="off">Выключен</option><option value="tray">В трее</option><option value="audio">В трее со звуком</option>
+ </select></label>
+ <p class="hint login-hint" id="login-hint"></p>
  <div id="advanced"></div><details id="keys"><summary>Горячие клавиши и MIDI</summary><div id="key-editor"></div></details><div role="status" id="settings-note"></div>`;
+  bindStartup();
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
   $("#refresh").onclick = async () => {
     await connectVirtual();
@@ -226,4 +231,37 @@ async function toggleStreaming() {
     render();
     if (running) poll();
   }
+}
+
+// This is a per-user Windows preference, never a setting imported from a profile.
+function bindStartup() {
+  const field = $("#startup-mode"),
+    note = $("#login-hint");
+  function displayMode(value) {
+    field.value = value;
+    field.disabled = false;
+    note.textContent =
+      value === "audio"
+        ? "При входе включится микшер с последним профилем, включая выбранный микрофон."
+        : value === "tray"
+          ? "При входе приложение откроется в трее. Звук включается вручную."
+          : "Крестик сворачивает окно в трей. Для полного выхода выберите «Выйти» в меню значка.";
+  }
+  const read = () =>
+    invoke("startup_mode")
+      .then(displayMode)
+      .catch((e) => {
+        field.disabled = true;
+        note.textContent = String(e);
+      });
+  field.onchange = async () => {
+    field.disabled = true;
+    try {
+      displayMode(await invoke("startup_mode", { mode: field.value }));
+    } catch (e) {
+      await read();
+      notify(e);
+    }
+  };
+  read();
 }

@@ -986,3 +986,31 @@ legend {
   overflow: hidden;
   white-space: nowrap;
 }
+.tile {
+  touch-action: none;
+}
+.tile.pending {
+  outline: 1px dashed var(--tint);
+  outline-offset: -1px;
+}
+.tile.pending svg {
+  opacity: 0.55;
+}
+.tile.drag-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  pointer-events: none;
+  will-change: transform;
+  box-shadow: 0 6px 16px #0007;
+  opacity: 0.97;
+}
+.tile.drag-ghost span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#login-hint {
+  margin: 0 0 14px;
+}
