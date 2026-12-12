@@ -1,0 +1,155 @@
+---
+name: Fadewire
+description: A low-light desktop mixing console with independent monitor and stream levels.
+colors:
+  brand: "#bba5ff"
+  game: "#b99aff"
+  chat: "#64dfbd"
+  media: "#ffbb6f"
+  aux: "#75baff"
+  mic: "#ff899f"
+  master: "#e9ebfa"
+  red: "#ff8e99"
+  bg: "#101116"
+  panel: "#191b22"
+  raised: "#252731"
+  line: "#30323e"
+  text: "#f2f2f8"
+  quiet: "#aaadbe"
+  action-ink: "#191429"
+  danger-fill: "#3a232f"
+typography:
+  readout:
+    fontFamily: "Segoe UI Variable, Segoe UI, -apple-system, system-ui, sans-serif"
+    fontSize: "30px"
+    fontWeight: 580
+    lineHeight: 1.2
+    letterSpacing: "-0.035em"
+  heading:
+    fontSize: "21px"
+    fontWeight: 610
+    letterSpacing: "-0.02em"
+  channel:
+    fontSize: "17px"
+    fontWeight: 630
+    letterSpacing: "-0.015em"
+  body:
+    fontFamily: "Segoe UI Variable, Segoe UI, -apple-system, system-ui, sans-serif"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.35
+  source:
+    fontSize: "12px"
+    fontWeight: 550
+rounded:
+  fader: "5px"
+  control: "8px"
+  group: "10px"
+  panel: "15px"
+spacing:
+  control: "8px"
+  row: "10px"
+  compact: "12px"
+  section: "16px"
+components:
+  button-primary:
+    backgroundColor: "{colors.brand}"
+    textColor: "{colors.action-ink}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+  button-default:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+  button-danger:
+    backgroundColor: "{colors.danger-fill}"
+    textColor: "{colors.red}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+  button-plain:
+    textColor: "{colors.quiet}"
+    rounded: "{rounded.control}"
+    padding: "0 8px"
+  field:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.control}"
+    typography: "{typography.body}"
+    padding: "0 12px"
+  navigation:
+    textColor: "{colors.quiet}"
+    padding: "0 8px"
+  page:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.text}"
+    rounded: "{rounded.panel}"
+    padding: "24px 28px"
+  fader-thumb:
+    width: "43px"
+    height: "18px"
+    rounded: "{rounded.fader}"
+  toggle:
+    width: "34px"
+    height: "20px"
+    rounded: "20px"
+    padding: "3px"
+---
+
+# Fadewire design system
+
+## Overview
+
+**Creative North Star: "The mixing desk"**
+
+Fadewire keeps levels aligned so players can compare channels at a glance. Pale numbers stand out against a dark, continuous work surface.
+
+Each source has a color, an icon and a name. The editor repeats these cues so the operator can tell which source a change will affect.
+
+**Key Characteristics:**
+
+- Equal-width strips with aligned scales
+- Separate monitor and stream selections
+- A shared editor in the selected channel color
+
+## Colors
+
+Lavender marks primary actions and the current page. The monitor selector uses violet and the stream selector uses mint. Both include text and an icon.
+
+**The Channel Color Rule.** Carry game violet, chat mint, media amber, AUX blue or microphone coral from the source icon through the fader, meter and EQ curve.
+
+Master uses icy white. Red signals overload, errors and stop or delete actions. Ink panels, slate controls and fine dividers separate adjacent controls. Use pale text for values and quiet gray for units and device names.
+
+## Typography
+
+Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section headings lead settings pages. Channel names sit above smaller source labels. The wordmark is a separate SVG.
+
+**The Readout Rule.** Use tabular figures and keep the percent sign smaller and quieter than the value.
+
+## Layout
+
+The six columns share a border and divide the available width equally. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
+
+At widths up to 1040px, tighten navigation and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep all six strips visible.
+
+## Elevation & Depth
+
+**The Flat Panel Rule.** Separate fixed panels with tone and borders. Use inset shadow for the fader track and cast shadows for movable handles and temporary notices.
+
+## Shapes
+
+Round the outside of each panel and keep internal dividers straight. Repeat the smaller control radius across buttons and fields. Circular EQ handles have an extended pointer target.
+
+## Components
+
+- **Navigation** pairs line icons with labels. A lavender underline marks the current page.
+- **Buttons and fields** share a 34px minimum height by default. Primary actions use dark text on lavender. Plain tabs recede until selected. Keyboard focus draws a 2px accent outline with a 3px gap.
+- **Channel strips** show selection with a top line and a tinted background. Mute desaturates the fader and dims its value. Solo fills the pressed button with channel color.
+- **EQ and switches** use the local accent for the active band and enabled switch. Bypassing EQ dims the graph. Reduced motion disables transitions.
+
+## Do's and Don'ts
+
+- Do pair source colors with names and icons.
+- Do keep the monitor and stream controls visible together.
+- Don't wrap a long device name across rows. Truncate it with an ellipsis.
+- Don't add a separate shadow or rounded frame around each strip.

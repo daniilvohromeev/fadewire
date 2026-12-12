@@ -1,0 +1,26 @@
+# Working on Fadewire
+
+Use one branch per change. Keep the Rust audio callback independent of UI refresh and disk access. Document changes to profile fields and defaults. For any signal-path change, include a deterministic test and a hardware test plan.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+node --check ui/app.js
+```
+
+## Browser fixtures
+
+Install Playwright locally for UI checks only. The test substitutes a device inventory, sessions, control bridge and stereo levels. It checks both window sizes, EQ dragging, bus isolation, profiles and microphone mute. It writes captures to the ignored review directory. Never use these fixtures as evidence of Windows audio performance.
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+node tests/console.cjs
+```
+
+The console screenshots in `docs/` are captures from this test. The app icons are rasterizations of `icons/mark.svg`. The console lettering and banner are original SVG paths.
+
+## Portable build
+
+Build with `cargo build --release --locked` on Windows. Include the executable, [quick start](docs/START-RU.md) and generated dependency notices in the archive. From the project root run `python scripts/notices.py > THIRD-PARTY-NOTICES.txt`. Verify the SHA-256 digest and archive contents before sharing within the private repository. Do not commit recordings, local profile exports or signing keys.
