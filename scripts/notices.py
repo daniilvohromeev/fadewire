@@ -8,8 +8,12 @@ from pathlib import Path
 if len(sys.argv)>1:
     sys.stdout = open(sys.argv[1], "w", encoding="utf-8")
 print(Path("assets/NOTICE.txt").read_text())
-print("FadewireBus, adapted from Cableloom, commit 58f72a6abc0aec3672561c4c81c6618344f64643")
-print(Path("drivers/windows/LICENSE").read_text())
+print("USB/IP for Windows 0.9.8.1, original installer by Vadym Hrynchyshyn")
+print("https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1")
+print(Path("licenses/usbip-win2.txt").read_text())
+print("UAC1 and protocol reference, Virtual Cables (Tarek Wasfy, 8a819c29971d30a73955178ac8a3aac00b1a5230)")
+print("https://github.com/tarekwasfy01/Virtual-Cables")
+print(Path("licenses/virtual-cables.txt").read_text())
 metadata = json.loads(subprocess.check_output([
     "cargo", "metadata", "--locked", "--format-version", "1",
     "--filter-platform", "x86_64-pc-windows-msvc",

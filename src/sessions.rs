@@ -1,5 +1,4 @@
-//! Per-application session volume across active render endpoints.
-//! Windows owns these settings. Reading sessions never changes their levels.
+//! Read session metadata for channel tiles. Windows owns session volume.
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -8,19 +7,13 @@ pub struct Session {
     pub endpoint: String,
     pub pid: u32,
     pub name: String,
-    volume: f32,
-    muted: bool,
 }
 #[cfg(not(windows))]
-pub fn sessions(_: Option<u32>, _: Option<f32>, _: Option<bool>) -> Result<Vec<Session>, String> {
+pub fn sessions() -> Result<Vec<Session>, String> {
     Err("Управление приложениями доступно в Windows".into())
 }
 #[cfg(windows)]
-pub fn sessions(
-    pid: Option<u32>,
-    volume: Option<f32>,
-    muted: Option<bool>,
-) -> Result<Vec<Session>, String> {
+pub fn sessions() -> Result<Vec<Session>, String> {
     use windows::{
         Win32::{
             Foundation::CloseHandle,
@@ -94,35 +87,17 @@ pub fn sessions(
                         continue;
                     }
                     let active = state == AudioSessionStateActive;
-                    let Ok(v) = session.cast::<ISimpleAudioVolume>() else {
-                        continue;
-                    };
-                    if pid == Some(id) {
-                        if let Some(value) = volume {
-                            v.SetMasterVolume(value.clamp(0., 1.), std::ptr::null())?;
-                        }
-                        if let Some(flag) = muted {
-                            v.SetMute(flag, std::ptr::null())?;
-                        }
-                    }
                     if let Some(existing) = list
                         .iter_mut()
                         .find(|x| x.pid == id && x.endpoint == endpoint)
                     {
                         existing.active |= active;
                     } else {
-                        // A process can exit between enumeration and volume lookup.
-                        // A stale row should not blank every other app tile.
-                        let (Ok(volume), Ok(muted)) = (v.GetMasterVolume(), v.GetMute()) else {
-                            continue;
-                        };
                         list.push(Session {
                             pid: id,
                             endpoint: endpoint.clone(),
                             active,
                             name: label(id).unwrap_or_else(|| format!("PID {id}")),
-                            volume,
-                            muted: muted.as_bool(),
                         });
                     }
                 }
@@ -135,13 +110,4 @@ pub fn sessions(
     })
     .join()
     .map_err(|_| "Ошибка аудиосеанса".to_string())?
-}
-
-#[cfg(windows)]
-pub fn capture_sources() -> Result<Vec<(String, u32)>, String> {
-    let list = sessions(None, None, None)?;
-    Ok(list
-        .iter()
-        .map(|s| (format!("App · {}", s.name), s.pid))
-        .collect())
 }

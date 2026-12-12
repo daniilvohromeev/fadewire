@@ -11,7 +11,7 @@ colors:
   media: "#ffbb6f"
   aux: "#75baff"
   mic: "#ff899f"
-  master: "#e9ebfa"
+  master: "#cab9ff"
   red: "#ff8e99"
   bg: "#101116"
   panel: "#191b22"
@@ -132,9 +132,9 @@ Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section he
 
 ## Layout
 
-The channel columns share a border and divide the available width equally. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
+The master uses a narrower column. Other channels divide the remaining width equally. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
 
-At widths up to 1040px, tighten navigation and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep the two starting strips visible.
+At widths up to 1040px, tighten the toolbar and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep the two starting strips visible.
 
 ## Elevation & Depth
 
@@ -146,7 +146,7 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 
 ## Components
 
-- **Navigation** pairs line icons with labels. A lavender underline marks the current page.
+- **Settings** open from the gear beside the profile selector. Keep inputs and outputs visible and group advanced controls in disclosures.
 - **Buttons and fields** share a 34px minimum height by default. Primary actions use dark text on lavender. Plain tabs recede until selected. Keyboard focus draws a 2px accent outline with a 3px gap.
 - **Channel strips** show selection with a top line and a tinted background. Mute desaturates the fader and dims its value. Solo fills the pressed button with channel color.
 - **EQ and switches** use the local accent for the active band and enabled switch. Bypassing EQ dims the graph. Reduced motion disables transitions.
@@ -160,16 +160,16 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 
 ## Compact channel controls
 
-Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep the EQ type selector close to the frequency and gain controls. Use the routing disclosures for infrequent tasks such as virtual devices, groups, spatial setup, microphone tests and device priority.
+Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep the EQ type selector close to the frequency and gain controls. Use settings disclosures for spatial setup, microphone tests and device priority.
 
 ## Window frame
 
-Keep the brand, navigation, profile selector and three caption buttons in the same fixed header. The 60 px header compresses to 52 px in short windows. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
+Keep the brand, settings gear, profile selector and three caption buttons in the same fixed header. The 60 px header compresses to 52 px in short windows. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
 
-At 875 px or less the navigation becomes icon-only with accessible names and tooltips. At 625 px or less move it to a second row and show the labels again. Keep Game and Mic visible down to a 480 px window, with the EQ parameters below the curve. Only the workspace scrolls. A profile editor makes the mixer controls inert and leaves the window controls active.
+The caption stays on one row at all supported widths. Keep Game and Mic visible down to a 480 px window, with the EQ parameters below the curve. Only the workspace scrolls. A profile editor makes the mixer controls inert and leaves the window controls active.
 
 ## Configurable mixer
 
-Start with Game and Mic. The master is a horizontal gain control above the channel bank. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
+Start with Game and Mic. The master is the leftmost vertical fader with just its label and percentage. It scales visible faders in proportion to their original values. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
 
 For more channels keep the touch targets intact and scroll the bank horizontally. The sound panel replaces the EQ panel temporarily and leaves the mixer visible. Show the structural loading placeholders before starting device discovery.

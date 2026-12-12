@@ -18,13 +18,18 @@ pub struct PolicyVtable {
     set: unsafe extern "system" fn(*mut c_void, u32, i32, i32, *mut c_void) -> HRESULT,
 }
 pub fn route(pid: u32, name: String, device: String) -> Result<(), String> {
-    let sessions = crate::sessions::sessions(None, None, None)?;
+    let sessions = crate::sessions::sessions()?;
     if !sessions.iter().any(|s| s.pid == pid && s.name == name) {
         return Err("Обновите список приложений".into());
     }
-    let id = if device.is_empty() {
-        HSTRING::new()
-    } else {
+    if !crate::endpoints::enumerate()?
+        .sockets
+        .iter()
+        .any(|(&slot, id)| !crate::usb::capture(slot) && id == &device)
+    {
+        return Err("Выберите виртуальный канал Fadewire".into());
+    }
+    let id = {
         use cpal::traits::{DeviceTrait, HostTrait};
         let raw = cpal::default_host()
             .output_devices()

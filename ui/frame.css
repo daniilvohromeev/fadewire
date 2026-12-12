@@ -53,17 +53,6 @@ body {
   flex: 1;
   min-width: 24px;
 }
-#titlebar nav {
-  gap: clamp(1px, 0.7vw, 18px);
-}
-#titlebar nav button {
-  border-radius: 7px;
-  height: 34px;
-}
-#titlebar nav button.on:after {
-  bottom: calc((34px - var(--frame-height)) / 2 + 1px);
-  height: 2px;
-}
 .profiles {
   margin-left: 0;
 }
@@ -167,14 +156,6 @@ dialog[open] {
   .brand {
     margin-right: 15px;
   }
-  #titlebar nav {
-    gap: 2px;
-  }
-  #titlebar nav button {
-    gap: 6px;
-    padding: 0 6px;
-    font-size: 13px;
-  }
   .profiles select {
     max-width: 130px;
   }
@@ -191,9 +172,6 @@ dialog[open] {
   }
 }
 @media (max-width: 980px) {
-  #titlebar nav button svg {
-    display: none;
-  }
   .brand .wordmark {
     width: 88px;
   }
@@ -205,15 +183,6 @@ dialog[open] {
   body {
     --pad: 14px;
   }
-  #titlebar nav button svg {
-    display: block;
-  }
-  #titlebar nav button span {
-    display: none;
-  }
-  #titlebar nav button {
-    width: 40px;
-  }
   .strip {
     padding-inline: 3px;
   }
@@ -224,9 +193,7 @@ dialog[open] {
     width: 31px;
     padding: 0;
   }
-  .master .buttons .cut {
-    width: 65px;
-  }
+
   .stripname {
     font-size: 15px;
     gap: 6px;
@@ -267,17 +234,11 @@ dialog[open] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 15px;
   }
-  .page {
-    padding: 15px;
-  }
-  .page .section,
+
   .section .actions {
     flex-wrap: wrap;
   }
-  .routing {
-    grid-template-columns: 1fr 1.65fr 1.5fr 119px;
-    gap: 8px;
-  }
+
   .row {
     gap: 8px;
   }
@@ -302,15 +263,12 @@ dialog[open] {
     margin-right: 12px;
   }
   .buttons button,
-  .buttons .link,
-  .master .buttons .link {
+  .buttons .link {
     width: 26px;
     height: 27px;
     min-height: 27px;
   }
-  .master .buttons .cut {
-    width: 55px;
-  }
+
   .stripname svg {
     display: none;
   }
@@ -379,26 +337,11 @@ dialog[open] {
   .tools select {
     max-width: 115px;
   }
-  .page .routing {
-    grid-template-columns: 1fr 1fr 1fr 52px;
-  }
-  .routing.top span:last-child {
-    font-size: 0;
-  }
-  .routing.top span:last-child:after {
-    content: "Шум";
-    font-size: 12px;
-  }
-  .routing .title {
-    font-size: 13px;
-    gap: 6px;
-  }
+
   .row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .row.approle {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
+
   .line {
     gap: 10px;
   }
@@ -432,12 +375,10 @@ dialog[open] {
 }
 @media (max-width: 625px) {
   body {
-    --frame-height: 91px;
+    --frame-height: 52px;
   }
   #titlebar {
-    flex-wrap: wrap;
-    align-content: space-between;
-    padding-top: 8px;
+    flex-wrap: nowrap;
   }
   #titlebar .drag-space {
     height: 34px;
@@ -446,27 +387,6 @@ dialog[open] {
     top: -8px;
     right: -6px;
     width: 42px;
-  }
-  #titlebar nav button svg {
-    width: 15px;
-    height: 15px;
-  }
-  #titlebar nav {
-    width: 100%;
-    order: 5;
-    height: 42px;
-    justify-content: space-evenly;
-  }
-  #titlebar nav button {
-    width: auto;
-    gap: 5px;
-    flex: 1;
-  }
-  #titlebar nav button span {
-    display: inline;
-  }
-  #titlebar nav button.on:after {
-    bottom: -4px;
   }
   .brand .wordmark {
     display: block;
@@ -500,13 +420,10 @@ dialog[open] {
     gap: 1px;
   }
   .buttons button,
-  .buttons .link,
-  .master .buttons .link {
+  .buttons .link {
     width: 23px;
   }
-  .master .buttons .cut {
-    width: 47px;
-  }
+
   .strip {
     padding-inline: 1px;
   }
@@ -566,29 +483,7 @@ dialog[open] {
   .editor .dynamic {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .page .routing {
-    grid-template-columns: 93px minmax(0, 1fr) minmax(0, 1fr) 40px;
-  }
-  .routing .title svg {
-    display: none;
-  }
-  .page .actions {
-    gap: 6px;
-  }
-  .page .actions button,
-  .page button {
-    font-size: 13px;
-  }
-  .settings {
-    gap: 10px;
-  }
-  .settings label {
-    width: 48%;
-    max-width: 48%;
-  }
-  .page .row span {
-    white-space: normal;
-  }
+
   dialog .actions {
     flex-wrap: wrap;
   }

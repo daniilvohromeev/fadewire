@@ -6,7 +6,7 @@ import sys
 import zlib
 
 dist = Path(sys.argv[1])
-setup = (dist / "Fadewire-0.3.1-alpha.5-Setup-x64.exe").read_bytes()
+setup = (dist / "Fadewire-0.4.0-alpha.6-Setup-x64.exe").read_bytes()
 offset = setup.index(b"NullsoftInst") - 8
 end = offset + struct.unpack_from("<I", setup, offset + 24)[0]
 if zlib.crc32(setup[512:end-4]) != struct.unpack_from("<I", setup, end-4)[0]:
@@ -19,12 +19,9 @@ contents = lzma.decompress(data[5:], format=lzma.FORMAT_RAW, filters=[options])
 for name in ("Fadewire.exe", "START-RU.txt", "THIRD-PARTY-NOTICES.txt"):
     if contents.count((dist / name).read_bytes()) != 1:
         raise ValueError(f"Incorrect payload for {name}")
-if len(sys.argv) > 2:
-    driver = Path(sys.argv[2]).read_bytes()
-    if not driver.startswith(b"MZ") or (dist / "Fadewire.exe").read_bytes().count(driver) != 1:
-        raise ValueError("Embedded driver mismatch")
-if len(sys.argv)>3:
-    apo = Path(sys.argv[3]).read_bytes()
-    if not apo.startswith(b"MZ") or (dist / "Fadewire.exe").read_bytes().count(apo) != 1:
-        raise ValueError("Embedded microphone effect mismatch")
-print("Installer CRC and embedded files verified")
+from usbip_package import NAME, verify
+package=(dist/NAME).read_bytes()
+verify(package)
+if contents.count(package) != 1:
+    raise ValueError("Missing or modified USB/IP installer")
+print("Installer CRC, mixer, notices and pinned USB/IP package verified")

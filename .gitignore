@@ -9,6 +9,4 @@
 node_modules/
 .impeccable/*
 !.impeccable/design.json
-
-/drivers/windows/target/
-/drivers/windows/build/
+__pycache__/

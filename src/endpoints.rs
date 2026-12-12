@@ -1,67 +1,51 @@
-//! Keep hardware choices separate from the two ends of each WaveRT transport.
-use crate::driver;
+//! Distinguish Fadewire USB audio functions from physical playback hardware.
+use crate::usb;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-#[derive(Default, Serialize, Clone, Debug)]
-pub struct Pair {
-    pub render: String,
-    pub capture: String,
-}
 #[derive(Default, Serialize, Debug)]
 pub struct Devices {
     pub outputs: Vec<String>,
     pub inputs: Vec<String>,
     pub labels: BTreeMap<String, String>,
-    pub sockets: BTreeMap<u32, Pair>,
+    pub sockets: BTreeMap<u32, String>,
     pub default_output: String,
     pub default_input: String,
     pub system_default: String,
     pub programs: Vec<String>,
-    // PKEY_AudioEndpoint_GUID belongs to the audio engine. The device ID is
-    // opaque and must never be split to guess the APO mapping name.
-    #[serde(skip)]
-    pub capture_guids: BTreeMap<String, String>,
     #[serde(skip)]
     pub(crate) conflicts: std::collections::BTreeSet<u32>,
 }
 
-/// Decode only the bus instance format created by our own setup code.
-/// Display names are user editable and are never evidence of a cable.
+// Reserved local emulation IDs. Never use an editable label to infer a slot.
 fn slot_from_path(path: &str) -> Option<u32> {
-    let upper = path.to_ascii_uppercase().replace('\\', "#");
-    let mut parts = upper.split('#');
-    parts.find(|part| *part == "ROOT")?;
-    if parts.next() != Some("FADEWIREBUS") {
+    let id = path.replace('\\', "#").to_ascii_uppercase();
+    let mut parts = id.split('#');
+    parts.find(|x| *x == "USB")?;
+    let hw = parts.next()?;
+    let product = hw.strip_prefix("VID_FFFF&PID_")?.split('&').next()?;
+    if product.len() != 4 {
         return None;
     }
-    let digits = parts.next()?;
-    if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let n = digits.parse().ok()?;
-    (1..=driver::MAX_SLOT).contains(&n).then_some(n)
+    let n = u16::from_str_radix(product, 16)
+        .ok()?
+        .checked_sub(usb::PID_BASE)? as u32;
+    (1..=usb::MAX_SLOT).contains(&n).then_some(n)
 }
-
 #[derive(Default)]
 struct Identity {
     adapter: String,
     topology: String,
-    guid: String,
 }
 impl Identity {
     fn slot(&self) -> Option<u32> {
-        let via_path = slot_from_path(&self.topology);
-        let via_node = slot_from_path(&self.adapter);
-        if let (Some(a), Some(b)) = (via_path, via_node)
-            && a != b
-        {
-            return None;
+        match (
+            slot_from_path(&self.adapter),
+            slot_from_path(&self.topology),
+        ) {
+            (Some(a), Some(b)) if a != b => None,
+            (a, b) => a.or(b),
         }
-        if self.hardware_bus() {
-            return None;
-        }
-        via_node.or(via_path)
     }
     fn hardware_bus(&self) -> bool {
         [&self.adapter, &self.topology].iter().any(|id| {
@@ -99,7 +83,7 @@ impl Identity {
             .to_ascii_uppercase()
             .replace('\\', "#");
         if path.contains("ROOT#")
-            || path.contains("FADEWIREBUS")
+            || path.contains("VID_FFFF&PID_D0")
             || matches!(interface, Aggregate | Network)
         {
             return false;
@@ -142,25 +126,19 @@ impl Devices {
             if self.conflicts.contains(&id) {
                 return;
             }
-            let pair = self.sockets.entry(id).or_default();
-            let side = if capture {
-                &mut pair.capture
-            } else {
-                &mut pair.render
-            };
-            if !side.is_empty() && *side != key {
-                // Never route microphone audio to an arbitrary duplicate endpoint.
+            if capture != usb::capture(id)
+                || self
+                    .sockets
+                    .get(&id)
+                    .is_some_and(|existing| *existing != key)
+            {
                 self.sockets.remove(&id);
                 self.conflicts.insert(id);
                 return;
             }
-            *side = key;
+            self.sockets.insert(id, key);
         } else if identity.hardware(name, interface) {
             if capture {
-                if !identity.guid.is_empty() {
-                    self.capture_guids
-                        .insert(key.clone(), identity.guid.clone());
-                }
                 self.inputs.push(key);
             } else {
                 self.outputs.push(key);
@@ -273,7 +251,7 @@ fn windows_paths() -> windows::core::Result<BTreeMap<String, Identity>> {
                 let Ok(id) = dev.GetId().and_then(take_id) else {
                     continue;
                 };
-                let guid = property(&dev, &PKEY_AudioEndpoint_GUID).unwrap_or_default();
+
                 let topology = dev
                     .Activate::<IDeviceTopology>(CLSCTX_ALL, None)
                     .and_then(|t| t.GetConnector(0))
@@ -287,14 +265,7 @@ fn windows_paths() -> windows::core::Result<BTreeMap<String, Identity>> {
                         .and_then(|d| property(&d, &PKEY_Device_InstanceId))
                         .unwrap_or_default()
                 };
-                paths.insert(
-                    id,
-                    Identity {
-                        topology,
-                        adapter,
-                        guid,
-                    },
-                );
+                paths.insert(id, Identity { topology, adapter });
             }
             Ok(paths)
         })();
@@ -308,115 +279,75 @@ fn windows_paths() -> windows::core::Result<BTreeMap<String, Identity>> {
 mod tests {
     use super::*;
     use cpal::InterfaceType::*;
-    fn node(id: &str) -> Identity {
+    fn node(path: &str) -> Identity {
         Identity {
-            adapter: id.into(),
-            ..Default::default()
+            adapter: path.into(),
+            topology: String::new(),
         }
     }
     #[test]
-    fn separates_virtual_pairs_from_hardware() {
+    fn hardware_and_virtual_directions_are_disjoint() {
         let mut d = Devices::default();
         d.insert(
             false,
-            "V".into(),
+            "game".into(),
             "Игры",
-            &node(r"\\?\ROOT#FADEWIREBUS#0017#{audio}"),
-            Unknown,
+            &node(r"\\?\USB#VID_FFFF&PID_D001&MI_00#serial"),
+            Usb,
         );
         d.insert(
             true,
-            "I".into(),
-            "Custom name",
-            &node(r"ROOT\FADEWIREBUS\0017"),
-            Virtual,
-        );
-        d.insert(
-            false,
             "mic".into(),
             "Renamed",
-            &node(r"Root\FadewireBus\0005"),
-            Unknown,
-        );
-        d.insert(
-            false,
-            "X".into(),
-            "Speakers",
-            &node(r"ROOT\Fixture\0000"),
-            Unknown,
-        );
-        d.insert(
-            false,
-            "Y".into(),
-            "USB Headset",
-            &node(r"USB\VID_FFFF&PID_CAFE"),
-            Virtual,
-        );
-        d.insert(
-            true,
-            "Z".into(),
-            "Microphone",
-            &node(r"HDAUDIO\DEV_1234"),
-            Unknown,
-        );
-        assert_eq!(d.outputs, ["Y"]);
-        assert_eq!(d.inputs, ["In · Z"]);
-        assert_eq!(d.sockets[&17].capture, "In · I");
-        assert_eq!(d.sockets[&17].render, "V");
-        assert_eq!(d.sockets[&5].render, "mic");
-    }
-    #[test]
-    fn renamed_hardware_and_duplicate_cables_are_not_mic_sinks() {
-        let mut d = Devices::default();
-        d.insert(
-            false,
-            "speakers".into(),
-            "Fadewire Mic",
-            &node(r"USB\HEADSET"),
+            &node(r"USB\VID_FFFF&PID_D005\FWIRE0005"),
             Usb,
         );
         d.insert(
             false,
-            "ambiguous".into(),
-            "Fadewire Mic",
-            &node(""),
+            "usb".into(),
+            "Fadewire Game",
+            &node(r"USB\VID_0123&PID_0001"),
+            Usb,
+        );
+        d.insert(
+            true,
+            "voice".into(),
+            "Mic",
+            &node(r"HDAUDIO\DEV_1234"),
             Unknown,
         );
-        assert_eq!(d.outputs, ["speakers"]);
-        assert!(d.sockets.is_empty());
-        for id in ["first", "second", "third"] {
+        d.insert(
+            false,
+            "untrusted".into(),
+            "Headphones",
+            &node(r"ROOT\SomeDevice\0003"),
+            Unknown,
+        );
+        assert_eq!(d.sockets[&1], "game");
+        assert_eq!(d.sockets[&5], "In · mic");
+        assert_eq!(d.inputs, ["In · voice"]);
+        assert_eq!(d.outputs, ["usb"]);
+    }
+    #[test]
+    fn reject_duplicate_or_wrong_direction() {
+        let mut d = Devices::default();
+        for key in ["a", "b"] {
             d.insert(
                 false,
-                id.into(),
-                "Device",
-                &node(r"ROOT\FADEWIREBUS\0005"),
-                Unknown,
+                key.into(),
+                "Game",
+                &node(r"USB\VID_FFFF&PID_D001"),
+                Usb,
             );
         }
+        d.insert(
+            false,
+            "wrong".into(),
+            "Mic",
+            &node(r"USB\VID_FFFF&PID_D005"),
+            Usb,
+        );
         assert!(d.sockets.is_empty());
-        assert!(d.conflicts.contains(&5));
-    }
-    #[test]
-    fn reject_malformed_or_conflicting_slots() {
-        for id in [
-            r"ROOT\FADEWIREBUS\0000",
-            r"ROOT\FADEWIREBUS\5",
-            r"ROOT\FADEWIREBUS\10000",
-            r"OTHERROOT\FADEWIREBUS\0001",
-        ] {
-            assert!(node(id).slot().is_none());
-        }
-        let mut d = node(r"ROOT\FADEWIREBUS\0005");
-        d.topology = r"ROOT\FADEWIREBUS\0001".into();
-        assert_eq!(d.slot(), None);
-    }
-    #[test]
-    fn preserve_opaque_ids_for_apo() {
-        let mut d = Devices::default();
-        let mut info = node(r"BTHHFENUM\ABC");
-        info.guid = "{10000000-0000-0000-0000-000000000001}".into();
-        d.insert(true, "id:opaque".into(), "Mic", &info, Unknown);
-        assert_eq!(d.capture_guids["In · id:opaque"], info.guid);
-        assert!(!serde_json::to_string(&d).unwrap().contains(&info.guid));
+        assert!(d.outputs.is_empty());
     }
 }

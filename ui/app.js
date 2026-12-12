@@ -13,6 +13,7 @@ const esc = (x) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  gear: "M10 2h4l.6 2.8 1.8 1 2.7-.85 2 3.5-2.05 2v3l2.05 2-2 3.5-2.7-.85-1.8 1-.6 2.9h-4l-.6-2.9-1.8-1-2.7.85-2-3.5 2.05-2v-3l-2.05-2 2-3.5 2.7.85 1.8-1zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
   dots: "M4 12h.2M12 12h.2M20 12h.2",
   plus: "M12 5v14M5 12h14",
   pads: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -46,7 +47,7 @@ const paths = {
 };
 const icon = (key, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
-const pages = ["Микшер", "Маршруты", "Приложения", "Клавиши"];
+
 const presets = {
   Ровный: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   Погружение: [2, 4, 3, -1, -2, 0, 2, 4, 2, 1],
@@ -70,7 +71,8 @@ let data = { profiles: [defaults()], index: 0, keys: fill(7, "") };
 try {
   data =
     JSON.parse(
-      localStorage.getItem("fadewire.v2") ||
+      localStorage.getItem("fadewire.v3") ||
+        localStorage.getItem("fadewire.v2") ||
         localStorage.getItem("fadewire.v1"),
     ) || data;
 } catch {}
@@ -81,8 +83,7 @@ try {
 } catch {
   data = { profiles: [migrate(defaults())], index: 0, keys: fill(7, "") };
 }
-let page = 0,
-  bus = 0,
+let bus = 0,
   channel = 0,
   band = 6,
   dynamics = false,
@@ -90,7 +91,6 @@ let page = 0,
   busy = false,
   devices = { inputs: [], outputs: [] },
   apps = [],
-  appError = "",
   drops = 0,
   backupActive = false;
 let noticeTimer,
@@ -112,6 +112,10 @@ const options = (items, x) =>
     .join("");
 const db = (x) => (x > 0 ? "+" : "") + x.toFixed(1);
 function notify(message) {
+  if ($("#preferences").open && $("#settings-note")) {
+    $("#settings-note").textContent = String(message);
+    return;
+  }
   const el = $("#notice");
   el.hidden = false;
   el.textContent = String(message);
@@ -121,7 +125,7 @@ function notify(message) {
 $("#notice").onclick = () => ($("#notice").hidden = true);
 function save() {
   try {
-    localStorage.setItem("fadewire.v2", JSON.stringify(data));
+    localStorage.setItem("fadewire.v3", JSON.stringify(data));
   } catch {
     notify("Профиль не сохранён. Проверьте свободное место.");
   }
@@ -150,21 +154,15 @@ function selectChannel(i) {
   padsOpen = false;
   $("#show-pads").setAttribute("aria-pressed", false);
   channel = i;
-  $$(".strip").forEach((el, k) =>
+  $$(".channel").forEach((el, k) =>
     el.classList.toggle("selected", k === channel),
   );
   editor();
 }
 function render() {
-  if (page === 0 && document.querySelector(".page"))
-    $(".workspace").scrollTop = 0;
-  $("nav").innerHTML = pages
-    .map(
-      (n, i) =>
-        `<button title="${n}" aria-label="${n}" class="${i === page ? "on" : ""}" ${i === page ? 'aria-current="page"' : ""}>${icon(["mixer", "route", "apps", "keys"][i])}<span>${n}</span></button>`,
-    )
-    .join("");
-  $$("nav button").forEach((b, i) => (b.onclick = () => go(i)));
+  $("#preferences-btn").innerHTML = icon("gear", 19);
+  $("#preferences-btn").onclick = openSettings;
+  $("#preferences-btn").disabled = busy;
   $("#profile").innerHTML = options(
     data.profiles.map((p) => p.name),
     data.index,
@@ -174,12 +172,12 @@ function render() {
   $("#transport").innerHTML =
     `<div class="switch">${["Для меня", "Стрим"].map((n, i) => `<button aria-pressed="${bus === i}" class="${bus === i ? "on" : ""}">${icon(i ? "stream" : "headphones")}${n}</button>`).join("")}</div>
     <div class="chat">${icon("game", 20)}Игра<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="Баланс игры и чата"><small></small></label>Чат${icon("chat", 19)}</div>
-    <button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? "Подождите" : running ? "Остановить" : "Запустить"}</button>`;
+    ${channelTools()}<button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? "Подождите" : running ? "Остановить" : "Запустить"}</button>`;
   $$(".switch button").forEach(
     (b, i) =>
       (b.onclick = () => {
         bus = i;
-        go(0);
+        render();
       }),
   );
   $(".chat").hidden = mix().chat === null;
@@ -202,25 +200,15 @@ function render() {
   };
   label();
   $("#power").onclick = power;
-  if (page === 0) bank();
-  else if (page === 1) routing();
-  else if (page === 2) applications();
-  else keyboard();
+  bank();
   footer();
-}
-function go(i) {
-  if (page !== i) $(".workspace").scrollTop = 0;
-  page = i;
-  fade.fill(0);
-  render();
-  if (i === 2) refreshApps();
-  if (i === 1) refreshDevices();
-  if (i === 0) refreshApps();
 }
 function footer() {
   const output = bus
     ? running
-      ? activeGraph.stream
+      ? routes().stream === "virtual"
+        ? "Fadewire Stream"
+        : activeGraph.stream
       : routes().stream === "virtual"
         ? "Fadewire Stream"
         : routes().stream
@@ -231,10 +219,28 @@ function footer() {
     `<i class="led ${running ? "live" : ""}"></i>${!native ? "Предпросмотр" : running ? "Звук включён" : "Звук остановлен"}
     <button class="device">${backupActive && !bus ? "Резерв · " : ""}${esc(display(output) || (bus ? "Выбрать выход стрима" : "Выбрать выход"))}</button>
     <span>${drops ? "Пропущено сэмплов · " + drops : ""}</span>
-    <span>${waiting ? "Ожидание программ · " + waiting : ""}</span><button id="hide" title="Свернуть в трей">${icon("tray", 16)}</button><button class="end ${mix().mic_off ? "danger" : ""}">${icon("mic", 15)}${mix().mic_off ? "Включить микрофон" : "Отключить микрофон"}${data.keys[0] ? " · " + esc(data.keys[0]) : ""}</button>`;
-  $(".device").onclick = () => go(1);
+    <button id="hide" title="Свернуть в трей">${icon("tray", 16)}</button><button class="end ${mix().mic_off ? "danger" : ""}">${icon("mic", 15)}${mix().mic_off ? "Включить микрофон" : "Отключить микрофон"}${data.keys[0] ? " · " + esc(data.keys[0]) : ""}</button>`;
+  $(".device").onclick = openSettings;
   $("#hide").onclick = () => invoke("hide_window").catch(notify);
   $("footer .end").onclick = () => shortcut(0);
+  const hint = $("#setup-hint");
+  if (hint) {
+    const missing = requiredSlots().some((id) => !readySlot(id));
+    hint.hidden =
+      !connectionError && !missing && devices.system_default === endpoint(1);
+    hint.innerHTML = hint.hidden
+      ? ""
+      : `<span>${esc(setupStatus())}</span><button id="fix-output">${missing || connectionError ? "Подключить" : "Звук Windows"}</button>`;
+    if (!hint.hidden)
+      $("#fix-output").onclick = async () => {
+        if (!missing && !connectionError)
+          return invoke("sound_settings").catch(notify);
+        if (running || busy) return openSettings();
+        $("#fix-output").disabled = true;
+        await connectVirtual();
+        render();
+      };
+  }
 }
 function presetName() {
   return (
@@ -339,7 +345,7 @@ function editor() {
     editor();
     update();
   };
-  $(".toggle").onchange = (e) => {
+  $(".editor .toggle").onchange = (e) => {
     s.eq = e.target.checked;
     draw();
     update();
@@ -449,87 +455,25 @@ function draw() {
   $('[data-key="db"]').disabled = isCut(s.bands[band]);
   $$(".params input").forEach((x) => (x.value = s.bands[band][x.dataset.key]));
 }
-function applications() {
-  $("main").innerHTML =
-    `<section class="page"><div class="section"><h2>Приложения Windows</h2><div class="actions"><button id="refresh">${icon("reset")}Обновить</button><button id="system">Назначить выход в Windows</button></div></div>
-  <p>Громкость приложения меняется во всей системе, включая сеансы одного процесса на разных выходах. Windows запоминает выбранный выход, в том числе после перезапуска. В списке можно вернуть выход по умолчанию.</p>
-  ${
-    apps.length
-      ? apps
-          .map(
-            (
-              a,
-            ) => `<div class="row approle"><span>${esc(a.name)} · ${a.pid}</span><input aria-label="Громкость ${esc(a.name)}" type="range" min="0" max="100" value="${Math.round(a.volume * 100)}">
-    <select aria-label="Выход приложения"><option disabled selected value="pending">Назначить выход</option>${selectHtml(
-      [
-        ...profile()
-          .channels.slice(0, -1)
-          .map((c) => pair(c.slot)?.render)
-          .filter(Boolean),
-        ...availableOutputs(),
-      ],
-      "none",
-      "По умолчанию",
-    )}</select>
-    <button class="${a.muted ? "danger" : ""}">${icon(a.muted ? "mute" : "master")}${a.muted ? "Включить" : "Отключить"}</button></div>`,
-          )
-          .join("")
-      : `<p>${esc(appError || "Запустите воспроизведение в приложении и обновите список.")}</p>`
-  }</section>`;
-  $("#refresh").onclick = () => refreshApps();
-  $("#system").onclick = () => invoke("system_mixer").catch(notify);
-  $$(".row").forEach((el, i) => {
-    const a = apps[i];
-    el.querySelector("select").onchange = async (e) => {
-      const target = e.target;
-      target.disabled = true;
-      try {
-        await invoke("route_app", {
-          pid: a.pid,
-          name: a.name,
-          device: target.value,
-        });
-        await refreshApps();
-        notify(
-          "Windows запомнила выход для " +
-            a.name +
-            ". При необходимости перезапустите программу.",
-        );
-      } catch (error) {
-        target.value = "pending";
-        notify(error);
-      } finally {
-        target.disabled = false;
-      }
-    };
-    el.querySelector("input").onchange = (e) =>
-      refreshApps({ pid: a.pid, volume: e.target.value / 100 });
-    el.querySelector("button").onclick = () =>
-      refreshApps({ pid: a.pid, muted: !a.muted });
-  });
-}
 let appRevision = 0;
-async function refreshApps(args = {}) {
+async function refreshApps() {
   const request = ++appRevision;
   try {
-    const snapshot = await invoke("apps", args);
+    const snapshot = await invoke("apps");
     if (request !== appRevision) return;
     apps = snapshot;
     devices.programs = [...new Set(apps.map((a) => a.name))];
-    appError = "";
   } catch (e) {
     if (request !== appRevision) return;
     apps = [];
-    appError = String(e);
   }
-  if (page === 2) applications();
-  if (page === 0) renderTiles();
+  renderTiles();
 }
 function keyboard() {
   const row = (a, i) =>
     `<label class="row"><span>${a}</span><input data-keymap="${i}" placeholder="Не назначено" maxlength="45" value="${esc(data.keys[i] || "")}"></label>`;
-  $("main").innerHTML =
-    `<section class="page"><div class="section"><h2>Глобальные клавиши</h2><button id="register" class="primary">Применить</button></div>
+  $("#key-editor").innerHTML =
+    `<section class="key-panel"><div class="section"><button id="register" class="primary">Применить</button></div>
   <p>Например, Ctrl+Alt+M. Оставьте поле пустым, чтобы снять назначение.</p>
   ${actions.slice(0, 8).map(row).join("")}
   ${[0, 1]
@@ -596,20 +540,22 @@ function shortcut(i) {
     if (!maps[i - 8]) return;
     const { side, i: n, action } = maps[i - 8];
     const target = m.buses[side];
-    if (action === "mute") target.muted[n] = !target.muted[n];
+    if (n === master()) {
+      if (action === "mute") toggleBus(side);
+      else setLevel(side, n, target.scale + (action === "up" ? 0.05 : -0.05));
+    } else if (action === "mute") target.muted[n] = !target.muted[n];
     else setLevel(side, n, target.levels[n] + (action === "up" ? 0.05 : -0.05));
   }
   if (i === 0) m.mic_off = !m.mic_off;
   if (i === 1 || i === 2) {
-    const target = m.buses[i - 1];
-    target.muted[master()] = !target.muted[master()];
+    toggleBus(i - 1);
   }
   if (i === 3 || i === 4)
-    setLevel(0, master(), b.levels[master()] + (i === 3 ? 0.05 : -0.05));
+    setLevel(0, master(), b.scale + (i === 3 ? 0.05 : -0.05));
   if (i === 5 || i === 6)
     b.balance = clamp(b.balance + (i === 5 ? -0.1 : 0.1), -1, 1);
   update();
-  if (page === 0 && [5, 6].includes(i)) render();
+  if ([5, 6].includes(i)) render();
   else {
     showLevels();
     footer();
@@ -619,7 +565,7 @@ async function stop() {
   clearTimeout(timer);
   padToken++;
   padState(null);
-  waiting = 0;
+
   await invoke("stop");
   running = false;
   activeGraph = null;
@@ -633,19 +579,15 @@ async function power() {
   try {
     if (running) await stop();
     else {
-      inventoryRevision++;
-      devices = await invoke("devices");
-      rememberIds();
-      const r = chooseRoutes();
-      await startGraph(r);
+      await connectVirtual();
+      if (connectionError) throw Error(connectionError);
+      await startGraph(chooseRoutes());
       update();
-      page = 0;
       poll();
     }
   } catch (e) {
     notify(e);
     backupActive = false;
-    if (!running) page = 1;
   } finally {
     busy = false;
     render();
@@ -659,14 +601,6 @@ async function poll() {
   try {
     const status = await invoke("status");
     if (!running) return;
-    if (status.failed && !busy && routes().mic_mode === "original") {
-      await stop();
-      render();
-      notify(
-        "Прервано соединение с эффектом микрофона или устройством. Микшер остановлен.",
-      );
-      return;
-    }
     if (status.failed && !busy) {
       busy = true;
       try {
@@ -686,7 +620,7 @@ async function poll() {
           notify("Выход · " + display(r.monitor));
         } else
           notify(
-            "Устройство отключено. Проверьте маршруты и запустите звук снова.",
+            "Устройство отключено. Проверьте устройства в настройках и запустите звук снова.",
           );
       } finally {
         busy = false;
@@ -694,28 +628,22 @@ async function poll() {
       }
     }
     if (!status.playing && activePad !== null) padState(null);
-    if (status.waiting !== waiting) {
-      waiting = status.waiting;
-      footer();
-    }
     if (status.drops !== drops) {
       drops = status.drops;
       footer();
     }
-    if (page === 0)
-      $$(".meter i").forEach((m, i) => {
-        const x = status.peaks[bus][i] || 0;
-        fade[i] = Math.max(x, fade[i] * 0.72);
-        m.style.height =
-          clamp(100 + (20 * Math.log10(fade[i] || 1e-8) * 100) / 48, 0, 100) +
-          "%";
-        m.classList.toggle("hot", x >= 1);
-      });
+    $$(".channel .meter i").forEach((m, i) => {
+      const x = status.peaks[bus][i] || 0;
+      fade[i] = Math.max(x, fade[i] * 0.72);
+      m.style.height =
+        clamp(100 + (20 * Math.log10(fade[i] || 1e-8) * 100) / 48, 0, 100) +
+        "%";
+      m.classList.toggle("hot", x >= 1);
+    });
   } catch (e) {
     notify(e);
   }
-  if (running)
-    timer = setTimeout(poll, document.hidden || page !== 0 ? 500 : 50);
+  if (running) timer = setTimeout(poll, document.hidden ? 500 : 50);
 }
 function mixSafeOff() {
   return profile()?.mix.mic_off ?? true;
@@ -730,7 +658,8 @@ async function activate(i) {
   if (micOff) mix().mic_off = true;
   save();
   $("dialog").close();
-  go(0);
+  await connectVirtual();
+  render();
 }
 $("#profile").onchange = (e) => activate(+e.target.value).catch(notify);
 $("#manage").innerHTML = icon("edit");
@@ -835,7 +764,7 @@ async function boot() {
   }
   native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
   window.addEventListener("focus", scheduleDevices);
-  const initial = refreshDevices();
+  const initial = connectVirtual();
   setTimeout(() => {
     if (skeleton) {
       skeleton = false;
@@ -852,13 +781,7 @@ async function boot() {
     .then(() => invoke("shortcuts", { keys: data.keys }))
     .catch(notify);
   const pollSessions = async () => {
-    if (
-      !document.hidden &&
-      page === 0 &&
-      !dragging &&
-      !tileMenu &&
-      !sessionsBusy
-    ) {
+    if (!document.hidden && !dragging && !tileMenu && !sessionsBusy) {
       sessionsBusy = true;
       try {
         await refreshApps();

@@ -5,7 +5,7 @@
 (() => {
   const title = document.querySelector("#titlebar");
   const maximize = document.querySelector("#win-maximize");
-  const dialog = document.querySelector("dialog");
+  const dialogs = [...document.querySelectorAll("dialog")];
   const bridge = window.__TAURI__;
   const win = bridge?.window?.getCurrentWindow();
   const report = (error) => {
@@ -18,18 +18,19 @@
   };
 
   // Keep the frame interactive while blocking the mixer behind the dialog.
-  const background = document.querySelectorAll(".workspace, nav, .profiles");
+  const background = document.querySelectorAll(
+    ".workspace, #preferences-btn, .profiles",
+  );
   const syncDialog = () => {
-    for (const element of background) element.inert = dialog.open;
-    if (!dialog.open)
-      document.querySelector("#manage").focus({ preventScroll: true });
+    const active = dialogs.some((dialog) => dialog.open);
+    for (const element of background) element.inert = active;
   };
-  new MutationObserver(syncDialog).observe(dialog, {
-    attributes: true,
-    attributeFilter: ["open"],
-  });
+  const observer = new MutationObserver(syncDialog);
+  for (const dialog of dialogs)
+    observer.observe(dialog, { attributes: true, attributeFilter: ["open"] });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && dialog.open) {
+    const dialog = dialogs.find((d) => d.open);
+    if (event.key === "Escape" && dialog) {
       event.preventDefault();
       dialog.close();
     }
@@ -59,7 +60,8 @@
   // and hosts without the overlay still go through the ordinary button.
   maximize.onclick = () => win.toggleMaximize().then(refresh).catch(report);
   title.addEventListener("contextmenu", (event) => {
-    if (event.target.closest("nav button, .profiles, .caption-buttons")) return;
+    if (event.target.closest("#preferences-btn, .profiles, .caption-buttons"))
+      return;
     event.preventDefault();
     menu(true);
   });

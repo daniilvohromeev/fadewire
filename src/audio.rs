@@ -15,23 +15,23 @@ pub use crate::{
     endpoints::{Devices, enumerate as devices},
     routes::Routes,
 };
-use crate::{pads::Pads, routes::MicMode};
+use crate::{pads::Pads, usb};
 #[derive(Default)]
 pub struct Engine {
+    pub hub: Arc<usb::Hub>,
     worker: Mutex<Option<Worker>>,
     active: Mutex<Option<Arc<Shared>>>,
 }
 struct Shared {
     mix: ArcSwap<Compiled>,
     clip: bridge::TestClip,
-    waiting: Arc<AtomicU32>,
+
     peaks: [Vec<AtomicU32>; 2],
     mic: usize,
     has_mic: bool,
-    missing: Vec<u32>,
+
     pads: Pads,
-    direct: arc_swap::ArcSwapOption<crate::direct::Direct>,
-    original: bool,
+
     failed: AtomicBool,
     drops: AtomicU32,
 }
@@ -45,19 +45,18 @@ impl Compiled {
         Self {
             mic_off: m.mic_off,
             filters: m.strips.iter().map(|s| Filter::new(*s, 48000.)).collect(),
-            gain: std::array::from_fn(|b| (0..=m.strips.len()).map(|i| m.gain(b, i)).collect()),
+            gain: std::array::from_fn(|b| (0..m.strips.len()).map(|i| m.gain(b, i)).collect()),
         }
     }
 }
 #[derive(Serialize, Default)]
 pub struct Status {
     peaks: [Vec<f32>; 2],
-    missing: Vec<u32>,
+
     playing: bool,
-    direct: bool,
+
     failed: bool,
     drops: u32,
-    waiting: u32,
 }
 type Response<T> = Result<T, String>;
 fn err(e: impl ToString) -> String {
@@ -145,22 +144,34 @@ fn mixer(
     mut reference: Option<Producer<Frame>>,
 ) -> impl FnMut(&mut [f32]) + Send + 'static {
     let mut limiter = Limiter::default();
-    let master_index = shared.mic + 1;
-    let mut peaks = vec![0f32; (master_index + 1) * 2];
-    let mut master = 0.;
+    let mut peaks = vec![0f32; (shared.mic + 1) * 2];
+    let mut previous = None::<std::time::Instant>;
     move |data: &mut [f32]| {
         let control = shared.mix.load();
         let levels = &control.gain[if bus == 2 { 0 } else { bus }];
-        let volume = if bus == 2 { 1. } else { levels[master_index] };
+        // USB capture only pulls when a client is listening. Discard history
+        // after a gap so a new call cannot hear buffered speech from a previous one.
+        if bus == 2 || bus == 1 && reference.is_none() {
+            let now = std::time::Instant::now();
+            if previous
+                .is_some_and(|p| now.duration_since(p) > std::time::Duration::from_millis(100))
+                || previous.is_none() && taps.iter().any(|t| t.rx.slots() >= 8192)
+            {
+                for t in &mut taps {
+                    for _ in 0..t.rx.slots() {
+                        let _ = t.rx.pop();
+                    }
+                    t.ready = false;
+                    t.gain = 0.;
+                }
+            }
+            previous = Some(now);
+        }
         peaks.fill(0.);
         data.fill(0.);
         for t in &mut taps {
             let n = t.index;
-            let target = if shared.original && n == shared.mic && bus == 0 && levels[n] > 0. {
-                1.
-            } else {
-                levels[n]
-            };
+            let target = levels[n];
             let drift = (t.rx.slots() as f64 / t.target as f64 - 1.5).clamp(-1., 1.);
             let ratio = t.ratio * (1. + 0.0005 * drift);
             for frame in data.chunks_exact_mut(channels) {
@@ -182,21 +193,13 @@ fn mixer(
             }
         }
         for frame in data.chunks_exact_mut(channels) {
-            master = if volume == 0. {
-                0.
-            } else {
-                master + (volume - master) * 0.008
-            };
-            let y = limiter.run([frame[0] * master, frame[1 % channels] * master]);
+            // The UI scales the individual gains. Never multiply a second time.
+            let y = limiter.run([frame[0], frame[1 % channels]]);
             if let Some(tx) = reference.as_mut() {
                 let _ = tx.push(y);
             }
-            for k in 0..2 {
-                peaks[master_index * 2 + k] = peaks[master_index * 2 + k].max(y[k].abs());
-                if k < channels {
-                    frame[k] = y[k];
-                }
-            }
+            let count = channels.min(2);
+            frame[..count].copy_from_slice(&y[..count]);
         }
         if bus == 2 {
             return;
@@ -206,9 +209,21 @@ fn mixer(
         }
     }
 }
+struct Sink {
+    queue: Producer<Frame>,
+    // A USB recording endpoint is idle until a voice or streaming app opens it.
+    on_demand: bool,
+}
+impl Sink {
+    fn send(&mut self, frame: Frame, drops: &AtomicU32) {
+        if self.queue.push(frame).is_err() && !self.on_demand {
+            drops.fetch_add(1, Relaxed);
+        }
+    }
+}
 struct ChannelInput {
     i: usize,
-    tx: Vec<Producer<Frame>>,
+    tx: Vec<Sink>,
     shared: Arc<Shared>,
     proc: Processor,
     voice: Option<crate::voice::Voice>,
@@ -226,14 +241,6 @@ impl ChannelInput {
         let is_mic = self.i == self.shared.mic;
         let mut mic_peaks = [0.0f32; 2];
         let mut pad = self.shared.pads.reader();
-        let link = self.shared.direct.load();
-        if self.shared.original && is_mic {
-            let Some(direct) = link.as_ref() else { return };
-            if !direct.heartbeat() {
-                self.shared.failed.store(true, Relaxed);
-                return;
-            }
-        }
         for frame in data.chunks_exact(channels) {
             while self.phase < 1. {
                 for j in 0..channels_used {
@@ -248,18 +255,9 @@ impl ChannelInput {
                 if let Some(v) = &mut self.voice {
                     x = v.run(x);
                 }
-                let mut y = if is_mic && self.shared.original {
-                    x
-                } else {
-                    self.proc.run(x, &control.filters[self.i])
-                };
+                let mut y = self.proc.run(x, &control.filters[self.i]);
                 if is_mic {
-                    let s = if let Some(direct) = link.as_ref() {
-                        direct.send(pad());
-                        0.
-                    } else {
-                        pad()
-                    };
+                    let s = pad();
                     for sample in &mut y {
                         *sample = if control.mic_off {
                             0.
@@ -268,11 +266,7 @@ impl ChannelInput {
                         };
                     }
                     for k in 0..2 {
-                        let gain = if self.shared.original {
-                            1.
-                        } else {
-                            control.gain[0][self.i]
-                        };
+                        let gain = control.gain[0][self.i];
                         mic_peaks[k] = mic_peaks[k].max((y[k] * gain).abs());
                     }
                     self.shared.clip.push(if control.mic_off {
@@ -282,9 +276,7 @@ impl ChannelInput {
                     });
                 }
                 for sink in &mut self.tx {
-                    if sink.push(y).is_err() {
-                        self.shared.drops.fetch_add(1, Relaxed);
-                    }
+                    sink.send(y, &self.shared.drops);
                 }
             }
             self.last[..channels_used].copy_from_slice(&frame[..channels_used]);
@@ -309,13 +301,9 @@ impl ChannelInput {
         .map_err(err)
     }
 }
-enum Source {
-    Device(Device, StreamConfig),
-    #[cfg(windows)]
-    Process(String),
-}
 #[derive(Default)]
 struct Streams {
+    links: Vec<usb::Link>,
     audio: Vec<Stream>,
     tasks: Vec<bridge::Task>,
 }
@@ -333,10 +321,19 @@ impl Engine {
         let (reply, ready) = std::sync::mpsc::channel();
         let (stop, rx) = std::sync::mpsc::channel();
         // Streams stay on the owner thread, including destruction.
-        let handle = std::thread::spawn(move || match Self::open(r, m) {
+        let hub = self.hub.clone();
+        let handle = std::thread::spawn(move || match Self::open(r, m, hub) {
             Ok((shared, streams, opened)) => {
+                let health = shared.clone();
                 let _ = reply.send(Ok((shared, opened)));
-                let _ = rx.recv();
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                    rx.recv_timeout(std::time::Duration::from_millis(250))
+                {
+                    if streams.links.iter().any(|link| !link.connected()) {
+                        health.failed.store(true, Relaxed);
+                        break;
+                    }
+                }
                 drop(streams);
             }
             Err(e) => {
@@ -348,63 +345,63 @@ impl Engine {
         *worker = Some(Worker { stop, handle });
         Ok(opened)
     }
-    fn open(r: Routes, m: Mix) -> Response<(Arc<Shared>, Streams, crate::routes::Opened)> {
+    fn open(
+        r: Routes,
+        m: Mix,
+        hub: Arc<usb::Hub>,
+    ) -> Response<(Arc<Shared>, Streams, crate::routes::Opened)> {
         if r.channels.len() != m.strips.len() {
             return Err("Разное число каналов".into());
         }
         let inventory = devices()?;
         let plan = r.plan(&inventory)?;
-        let original = r.mic_mode == MicMode::Original;
-        if original && (r.microphone.is_empty() || r.echo) {
-            return Err(
-                "Выберите физический микрофон и отключите локальное эхоподавление для режима APO"
-                    .into(),
-            );
-        }
-        let opened = plan.snapshot(&r, &inventory);
+        let opened = plan.opened;
         let groups = plan.sinks;
         let mut sources = vec![];
-        for (i, name) in plan.sources {
-            #[cfg(windows)]
-            if name.starts_with("App · ") {
-                sources.push((i, Source::Process(name), 48000, 2));
-                continue;
+        for (i, c) in r.channels.iter().enumerate() {
+            if i == plan.mic {
+                if r.microphone.is_empty() {
+                    continue;
+                }
+                let (d, config) = find(
+                    r.microphone
+                        .strip_prefix("In · ")
+                        .ok_or("Недопустимый микрофон")?,
+                    true,
+                )?;
+                let (rate, count) = (config.sample_rate, config.channels);
+                if !matches!(count, 1 | 2 | 4 | 6 | 8) {
+                    return Err("Проверьте формат микрофона".into());
+                }
+                sources.push((i, Some((d, config)), rate, count));
+            } else {
+                debug_assert!(!usb::capture(c.slot));
+                sources.push((i, None, 48000, 2));
             }
-            let (id, cap) = (
-                name.strip_prefix("In · ").ok_or("Недопустимый источник")?,
-                true,
-            );
-            let (d, c) = find(id, cap)?;
-            let (rate, count) = (c.sample_rate, c.channels);
-            if !matches!(count, 1 | 2 | 4 | 6 | 8) {
-                return Err("Нужен формат моно, стерео, квадро, 5.1 или 7.1".into());
-            }
-            sources.push((i, Source::Device(d, c), rate, count));
         }
         let shared = Arc::new(Shared {
             mix: ArcSwap::from_pointee(Compiled::new(&m)),
             clip: Default::default(),
-            waiting: Default::default(),
+
             peaks: std::array::from_fn(|_| {
-                (0..(plan.mic + 2) * 2).map(|_| AtomicU32::new(0)).collect()
+                (0..(plan.mic + 1) * 2).map(|_| AtomicU32::new(0)).collect()
             }),
             mic: plan.mic,
             has_mic: !r.microphone.is_empty(),
-            missing: plan.missing,
+
             pads: Default::default(),
-            direct: Default::default(),
-            original,
+
             failed: false.into(),
             drops: 0.into(),
         });
-        let mut sinks: Vec<Vec<Producer<Frame>>> = (0..sources.len()).map(|_| vec![]).collect();
+        let mut sinks: Vec<Vec<Sink>> = (0..sources.len()).map(|_| vec![]).collect();
         let mut streams = Streams::default();
         let mut echo = None;
         for (bus, name, indices) in groups {
-            let dev = if bus == 1 && name == bridge::ENDPOINT {
-                None
-            } else {
+            let dev = if bus == 0 {
                 Some(find(&name, false)?)
+            } else {
+                None
             };
             let (channels, rate) = dev
                 .as_ref()
@@ -414,7 +411,10 @@ impl Engine {
             for (j, (i, _, _, _)) in sources.iter().enumerate() {
                 if indices.contains(i) {
                     let (tx, rx) = RingBuffer::new(8192);
-                    sinks[j].push(tx);
+                    sinks[j].push(Sink {
+                        queue: tx,
+                        on_demand: bus != 0 && name != bridge::ENDPOINT,
+                    });
                     taps.push(Tap::new(*i, rx, 48000. / rate as f64, 480));
                 }
             }
@@ -445,8 +445,12 @@ impl Engine {
                     )
                     .map_err(err)?,
                 );
-            } else {
+            } else if bus == 1 && name == bridge::ENDPOINT {
                 streams.tasks.push(bridge::listen(render)?);
+            } else {
+                streams
+                    .links
+                    .push(hub.bind(if bus == 2 { usb::MIC } else { usb::STREAM }, render)?);
             }
         }
         if r.echo && (echo.is_none() || r.microphone.is_empty()) {
@@ -458,40 +462,24 @@ impl Engine {
                 tx,
                 shared: shared.clone(),
                 proc: Processor::default(),
-                voice: (r.channels[i].denoise && !(original && i == plan.mic))
-                    .then(crate::voice::Voice::new),
+                voice: r.channels[i].denoise.then(crate::voice::Voice::new),
                 echo: if i == plan.mic { echo.take() } else { None },
                 renderer: Renderer::new(count as usize, r.channels[i].spatial, r.channels[i].angle),
                 step: rate as f64 / 48000.,
                 phase: 0.,
                 last: [0.; 8],
             };
-            match src {
-                Source::Device(d, c) => streams.audio.push(input.connect(d, c)?),
-                #[cfg(windows)]
-                Source::Process(name) => {
-                    let mut input = input;
-                    streams.tasks.push(crate::process::watch(
-                        name,
-                        move |frames| input.feed(frames.as_flattened(), 2),
-                        shared.waiting.clone(),
-                    ));
-                }
+            if let Some((d, c)) = src {
+                streams.audio.push(input.connect(d, c)?);
+            } else {
+                let mut input = input;
+                streams
+                    .links
+                    .push(hub.bind(r.channels[i].slot, move |pcm| input.feed(pcm, 2))?);
             }
         }
         for s in &streams.audio {
             s.play().map_err(err)?;
-        }
-        if original {
-            let direct = crate::direct::Direct::connect(
-                inventory
-                    .capture_guids
-                    .get(&r.microphone)
-                    .ok_or("Windows не сообщила GUID микрофона. Проверьте драйвер устройства.")?,
-                &m,
-                r.channels[plan.mic].denoise,
-            )?;
-            shared.direct.store(Some(Arc::new(direct)));
         }
         Ok((shared, streams, opened))
     }
@@ -513,9 +501,7 @@ impl Engine {
             if m.mic_off || m.buses[0].muted[s.mic] {
                 s.pads.stop();
             }
-            if let Some(direct) = s.direct.load().as_ref() {
-                direct.apply(&m);
-            }
+
             s.mix.store(Arc::new(Compiled::new(&m)));
         }
         Ok(())
@@ -525,9 +511,7 @@ impl Engine {
         let s = active.as_ref().ok_or("Запустите микшер")?;
         if pcm.is_empty() {
             s.pads.stop();
-            if let Some(direct) = s.direct.load().as_ref() {
-                direct.clear();
-            }
+
             return Ok(());
         }
         if !s.has_mic || s.mix.load().gain[0][s.mic] == 0. {
@@ -559,12 +543,11 @@ impl Engine {
                     .map(|x| f32::from_bits(x.swap(0, Relaxed)))
                     .collect()
             }),
-            missing: s.missing.clone(),
+
             playing: s.pads.playing(),
-            direct: s.original && s.direct.load().is_some(),
+
             failed: s.failed.load(Relaxed),
             drops: s.drops.load(Relaxed),
-            waiting: s.waiting.load(Relaxed),
         })
     }
 }
@@ -575,20 +558,19 @@ mod tests {
         Arc::new(Shared {
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
-            waiting: Default::default(),
+
             peaks: std::array::from_fn(|_| (0..12).map(|_| AtomicU32::new(0)).collect()),
             mic: 4,
             has_mic: true,
-            missing: vec![],
+
             pads: Default::default(),
-            direct: Default::default(),
-            original: false,
+
             failed: false.into(),
             drops: 0.into(),
         })
     }
     #[test]
-    fn grouped_apps_are_summed_and_mic_respects_global_mute() {
+    fn independent_strips_sum_once_and_mic_respects_global_mute() {
         let shared = state();
         let tap = |level: f32, index| {
             let (mut tx, rx) = RingBuffer::new(4096);
@@ -598,7 +580,7 @@ mod tests {
             Tap::new(index, rx, 1., 480)
         };
         let mut audio = [0.; 4096];
-        mixer(2, 1, vec![tap(0.1, 2), tap(0.3, 2)], shared.clone(), None)(&mut audio);
+        mixer(2, 1, vec![tap(0.1, 2), tap(0.3, 1)], shared.clone(), None)(&mut audio);
         assert!((audio[4000] - 0.4).abs() < 0.001);
         let mut mic = mixer(2, 2, vec![tap(0.2, 4)], shared.clone(), None);
         mic(&mut audio);
@@ -615,7 +597,10 @@ mod tests {
             let (tx, rx) = RingBuffer::new(5000);
             let mut input = ChannelInput {
                 i: 4,
-                tx: vec![tx],
+                tx: vec![Sink {
+                    queue: tx,
+                    on_demand: false,
+                }],
                 shared: state(),
                 proc: Processor::default(),
                 voice: Some(crate::voice::Voice::new()),
@@ -636,7 +621,13 @@ mod tests {
         let (tx2, mut rx2) = RingBuffer::new(16);
         let mut input = ChannelInput {
             i: 4,
-            tx: vec![tx, tx2],
+            tx: vec![tx, tx2]
+                .into_iter()
+                .map(|queue| Sink {
+                    queue,
+                    on_demand: false,
+                })
+                .collect(),
             shared: shared.clone(),
             proc: Processor::default(),
             voice: None,
@@ -663,14 +654,20 @@ mod tests {
         let shared = state();
         let mut settings = crate::dsp::tests::mix();
         settings.buses[0].levels[4] = 0.5;
-        settings.buses[0].levels[5] = 0.; // monitoring master must not mute the outbound mic
+
         settings.buses[1].levels[4] = 0.25;
         shared.mix.store(Arc::new(Compiled::new(&settings)));
         let (mic, receive) = RingBuffer::new(8192);
         let (obs, broadcast) = RingBuffer::new(8192);
         let mut source = ChannelInput {
             i: 4,
-            tx: vec![mic, obs],
+            tx: vec![mic, obs]
+                .into_iter()
+                .map(|queue| Sink {
+                    queue,
+                    on_demand: true,
+                })
+                .collect(),
             proc: Processor::default(),
             voice: None,
             echo: None,
@@ -710,6 +707,23 @@ mod tests {
         assert!(out.iter().all(|v| *v == 0.));
     }
     #[test]
+    fn idle_mic_drops_no_hardware_frames_and_discards_history() {
+        let shared = state();
+        let (queue, rx) = RingBuffer::new(8192);
+        let mut sink = Sink {
+            queue,
+            on_demand: true,
+        };
+        for _ in 0..9600 {
+            sink.send([0.75; 2], &shared.drops);
+        }
+        assert_eq!(shared.drops.load(Relaxed), 0);
+        let mut read = mixer(2, 2, vec![Tap::new(4, rx, 1., 480)], shared, None);
+        let mut out = [1.; 960];
+        read(&mut out);
+        assert!(out.iter().all(|&s| s == 0.));
+    }
+    #[test]
     fn resample() {
         let (mut tx, rx) = RingBuffer::new(8);
         for n in 0..4 {
@@ -730,60 +744,5 @@ mod tests {
             assert_eq!(t.next(0.5), [n as f32 * 0.5; 2]);
         }
         assert_eq!(t.next(0.5), [0.; 2]);
-    }
-}
-
-#[cfg(all(test, windows))]
-mod windows_checks {
-    use super::*;
-    #[test]
-    #[ignore = "requires installed and signed FadewireBus, no physical endpoints used"]
-    fn windows_virtual_devices_isolate_test_tones() {
-        let devices = devices().unwrap();
-        let game = &devices.sockets[&1];
-        let mic = &devices.sockets[&crate::driver::MIC];
-        assert!(!devices.outputs.contains(&game.render));
-        assert!(!devices.inputs.contains(&mic.capture));
-        let capture = |key: &str| {
-            let (d, c) = find(key.strip_prefix("In · ").unwrap(), true).unwrap();
-            assert_eq!(c.sample_rate, 48000);
-            assert_eq!(c.channels, 2);
-            let peak = Arc::new(AtomicU32::new(0));
-            let out = peak.clone();
-            let stream = d
-                .build_input_stream(
-                    &c,
-                    move |x: &[f32], _| {
-                        let max = x.iter().fold(0f32, |a, b| a.max(b.abs()));
-                        out.fetch_max(max.to_bits(), Relaxed);
-                    },
-                    |err| panic!("{err}"),
-                    None,
-                )
-                .unwrap();
-            stream.play().unwrap();
-            (stream, peak)
-        };
-        let (_game, rendered) = capture(&game.capture);
-        let (_mic, leaked) = capture(&mic.capture);
-        let (d, c) = find(&game.render, false).unwrap();
-        let mut phase = 0f32;
-        let tone = d
-            .build_output_stream(
-                &c,
-                move |x: &mut [f32], _| {
-                    for frame in x.chunks_exact_mut(2) {
-                        frame.fill(0.03 * phase.sin());
-                        phase += std::f32::consts::TAU / 48.;
-                    }
-                },
-                |err| panic!("{err}"),
-                None,
-            )
-            .unwrap();
-        tone.play().unwrap();
-        std::thread::sleep(std::time::Duration::from_secs(2));
-        assert!(f32::from_bits(rendered.load(Relaxed)) > 0.001);
-        assert!(f32::from_bits(leaked.load(Relaxed)) < 0.0001);
     }
 }

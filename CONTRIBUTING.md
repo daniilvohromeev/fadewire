@@ -13,7 +13,7 @@ node --check ui/frame.js
 
 ## Browser fixtures
 
-Install Playwright locally for UI checks only. The test substitutes a device inventory, sessions, control bridge and stereo levels. It checks both window sizes, fader geometry, filter types, linked gains, MIDI, device routing, group selection, auto-profile switching and the unsigned driver gate. It writes captures to the ignored review directory. Never use these fixtures as evidence of Windows audio performance.
+Install Playwright locally for UI checks only. The test substitutes a device inventory, sessions, control bridge and stereo levels. It checks ten window sizes, fader geometry, filter types, linked gains, MIDI, dragging between virtual channels, settings, master scaling, profile migration and behavior when the driver is missing. It writes captures to the ignored review directory. Never use these fixtures as evidence of Windows audio performance.
 
 ```sh
 npm install --no-save --package-lock=false playwright
@@ -23,8 +23,8 @@ node tests/console.cjs
 
 The console screenshots in `docs/` are captures from this test. The app icons are rasterizations of `icons/mark.svg`. The console lettering and banner are original SVG paths.
 
-## Portable build
+## Offline installer
 
-Use `scripts/windows-release.ps1` for a combined WDK + desktop build. To compile UI and mixer alone without the WDK use `cargo build --release --locked` on Windows. The device manager is part of the executable. Include the executable, [quick start](docs/START-RU.md) and generated dependency notices in the archive. From the project root run `python scripts/notices.py THIRD-PARTY-NOTICES.txt`. Verify the SHA-256 digest and archive contents before sharing within the private repository. Do not commit recordings, local profile exports or signing keys.
+Run `scripts/windows-release.ps1` on Windows. The script pins the unmodified USB/IP x64 package by SHA-256, checks Authenticode and verifies the final NSIS payload. Provide a signing certificate thumbprint only when a release certificate is available. The outer setup and Fadewire.exe need independent signatures. Keep binaries, recordings, local profile exports and keys out of Git. Follow the [hardware checklist](docs/ENGINE.md#windows-verification) before promoting a build.
 
 For full caption integration coverage, point `TAURI_DRAG_SCRIPT` at `tauri-2.13.0/src/window/scripts/drag.js` and `TAURI_SNAP_SCRIPT` at `tauri-plugin-snap-layout-1.0.9/dist-js/inline-injection.js` under the local Cargo registry before running `node tests/console.cjs`. The fixture injects the installed handlers into Chromium and records their native calls without modifying the host window.

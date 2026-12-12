@@ -37,14 +37,13 @@ jobs:
             node --check $_.FullName
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - run: clang++ -std=c++17 -Wall -Wextra -Werror drivers/windows/tests/core_tests.cpp -o target/core-tests.exe
-      - run: target/core-tests.exe
-      - run: cargo build --locked --release -p fadewire-mic
-      - run: cargo build --locked --release
-        env:
-          FADEWIRE_APO_DIR: target/release
+      - run: choco install nsis -y --no-progress
+      - shell: pwsh
+        run: |
+          $env:Path += ";${env:ProgramFiles(x86)}\NSIS"
+          ./scripts/windows-release.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Fadewire-Windows-x64
-          path: target/release/fadewire.exe
+          path: target/dist/*Setup-x64.exe
           if-no-files-found: error

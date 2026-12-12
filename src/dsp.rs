@@ -58,14 +58,13 @@ impl Mix {
         }
         let n = self.strips.len();
         if n < 2
-            || n > crate::driver::MAX_SLOT as usize
+            || n > crate::usb::MAX_SLOT as usize
             || self.chat.is_some_and(|c| c == 0 || c >= n - 1)
         {
             return Err("Недопустимый набор каналов".into());
         }
         for b in &self.buses {
-            // The final control entry is a scalar master, never an input or destination.
-            if b.levels.len() != n + 1 || b.muted.len() != n + 1 || b.solo.len() != n {
+            if b.levels.len() != n || b.muted.len() != n || b.solo.len() != n {
                 return Err("Несовместимые уровни микса".into());
             }
             check(b.balance, -1., 1.)?;
@@ -93,7 +92,7 @@ impl Mix {
         let b = &self.buses[bus];
         if b.muted[i]
             || (i + 1 == self.strips.len() && self.mic_off)
-            || (i != self.strips.len() && b.solo.contains(&true) && !b.solo[i])
+            || (b.solo.contains(&true) && !b.solo[i])
         {
             return 0.;
         }
@@ -336,8 +335,8 @@ pub(crate) mod tests {
             strips: vec![strip(); 5],
             mic_off: false,
             buses: std::array::from_fn(|_| Bus {
-                levels: vec![1.; 6],
-                muted: vec![false; 6],
+                levels: vec![1.; 5],
+                muted: vec![false; 5],
                 solo: vec![false; 5],
                 balance: 0.,
             }),
@@ -354,7 +353,7 @@ pub(crate) mod tests {
         );
         m.buses[1].solo[2] = true;
         assert_eq!(m.gain(1, 0), 0.);
-        assert_eq!(m.gain(1, m.strips.len()), 1.);
+
         m.mic_off = true;
         assert_eq!(m.gain(0, 4), 0.);
     }
@@ -364,16 +363,15 @@ pub(crate) mod tests {
         m.strips.truncate(2);
         m.chat = None;
         for b in &mut m.buses {
-            b.levels.truncate(3);
-            b.muted.truncate(3);
+            b.levels.truncate(2);
+            b.muted.truncate(2);
             b.solo.truncate(2);
             b.balance = -1.;
         }
         assert!(m.validate().is_ok());
-        m.buses[0].levels[2] = 0.5;
-        assert_eq!(m.gain(0, 0), 1.);
-        assert_eq!(m.gain(0, 1), 1.);
-        assert_eq!(m.gain(0, 2), 0.5);
+        m.buses[0].levels = vec![0.4, 0.2];
+        assert_eq!(m.gain(0, 0), 0.4);
+        assert_eq!(m.gain(0, 1), 0.2);
         m.buses[1].muted.pop();
         assert!(m.validate().is_err());
     }

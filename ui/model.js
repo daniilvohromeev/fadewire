@@ -32,8 +32,8 @@ const slotLabel = (id) =>
   "Mix " + id;
 const master = () => profile().channels.length,
   mic = () => master() - 1;
-const pair = (id) => devices.sockets?.[id];
-const readySlot = (id) => !!(pair(id)?.capture && pair(id)?.render);
+const endpoint = (id) => devices.sockets?.[id] || "";
+const readySlot = (id) => !!endpoint(id);
 const availableOutputs = () =>
   devices.outputs.filter((id) => !profile().exclude.includes(id));
 let names = [],
@@ -53,7 +53,6 @@ const createChannel = (slot) => {
     symbol,
     color: palette[color],
     targets: [],
-    copies: [],
     angle: 30,
     spatial: 0,
     denoise: false,
@@ -72,18 +71,17 @@ const stripDefaults = () => ({
 });
 function defaults() {
   return {
-    version: 2,
+    version: 3,
     name: "Основной",
     trigger: "",
     priority: [],
     exclude: [],
-    linked: [false, false, false],
+    linked: [false, false],
     channels: [createChannel(1), createChannel(5)],
     routes: {
       monitor: "",
       stream: "",
       microphone: "",
-      mic_mode: "auto",
       echo: false,
       echo_delay: 35,
     },
@@ -92,8 +90,10 @@ function defaults() {
       mic_off: false,
       strips: [stripDefaults(), stripDefaults()],
       buses: [0, 1].map((side) => ({
-        levels: [side ? 0.67 : 0.82, 0.85, 0.86],
-        muted: [false, false, false],
+        levels: [side ? 0.67 : 0.82, 0.85],
+        scale: 1,
+        base: [side ? 0.67 : 0.82, 0.85],
+        muted: [false, false],
         solo: [false, false],
         balance: 0,
       })),
@@ -101,43 +101,51 @@ function defaults() {
   };
 }
 function migrate(p) {
-  if (p.version === 2) return p;
+  if (p.version === 3) return p;
   const r = p.routes;
-  if (!Array.isArray(r?.inputs) || r.inputs.length !== 5)
-    throw Error("Некорректный профиль");
-  const next = defaults();
-  next.name = p.name;
-  next.trigger = p.trigger || "";
-  next.priority = p.priority || (p.backup ? [p.backup] : []);
-  next.exclude = p.exclude || [];
-  next.linked = p.linked || fill(6, false);
-  next.mix = p.mix;
-  next.mix.chat = 1;
-  for (const s of next.mix.strips) for (const b of s.bands) b.shape ??= "peak";
-  next.channels = r.inputs.map((input, i) => {
-    const c = createChannel(i + 1);
-    c.angle = r.angle?.[i] ?? 30;
-    c.spatial = r.spatial?.[i] ?? 0;
-    c.denoise = r.denoise?.[i] ?? false;
-    if (i === 4) {
-      if (input.startsWith("In · ")) next.routes.microphone = input;
-      // Preserve the saved mute. Do not silently enable sidetone on upgrade.
-      if (!next.mix.buses[0].muted[i] && (r.overrides[i] || r.monitor))
-        c.targets = [r.overrides[i] || r.monitor];
-    } else {
-      if (input.startsWith("App · "))
-        c.copies = [input, ...(r.extra?.[i] || [])];
-      if (r.overrides[i]) c.targets = [r.overrides[i]];
-    }
-    return c;
-  });
-  Object.assign(next.routes, {
-    monitor: r.monitor,
-    stream: r.stream,
-    echo: r.echo || false,
+  const n = p.mix.strips.length;
+  if (p.version !== 2) {
+    if (n !== 5 || r.inputs?.length !== 5) throw Error("Некорректный профиль");
+    p.channels = r.inputs.map((_, i) => ({
+      ...createChannel(i + 1),
+      angle: r.angle?.[i] ?? 30,
+      spatial: r.spatial?.[i] ?? 0,
+      denoise: r.denoise?.[i] ?? false,
+      targets: i !== 4 && r.overrides?.[i] ? [r.overrides[i]] : [],
+    }));
+    r.microphone = r.inputs[4]?.startsWith("In · ") ? r.inputs[4] : "";
+  }
+  p.channels = p.channels.map((c) => ({
+    slot: c.slot,
+    name: c.name,
+    symbol: c.symbol,
+    color: c.color,
+    targets: c.slot === 5 ? [] : c.targets,
+    angle: c.angle,
+    spatial: c.spatial,
+    denoise: c.denoise,
+  }));
+  p.routes = {
+    monitor: r.monitor || "",
+    microphone: r.microphone || "",
+    stream: [OBS, "virtual"].includes(r.stream) ? r.stream : "",
+    echo: !!r.echo,
     echo_delay: r.echo_delay ?? 35,
-  });
-  return next;
+  };
+  p.trigger ??= "";
+  p.priority ??= [];
+  p.exclude ??= [];
+  p.linked = (p.linked || fill(n, false)).slice(0, n);
+  for (const s of p.mix.strips) for (const b of s.bands) b.shape ??= "peak";
+  for (const b of p.mix.buses) {
+    const scale = b.muted[n] ? 0 : (b.levels[n] ?? 1);
+    b.base = b.levels.slice(0, n);
+    b.scale = scale;
+    b.levels = b.base.map((x) => x * scale);
+    b.muted = b.muted.slice(0, n);
+  }
+  p.version = 3;
+  return p;
 }
 function validProfile(p) {
   const n = p?.channels?.length;
@@ -151,13 +159,13 @@ function validProfile(p) {
   const r = p?.routes,
     m = p?.mix;
   return !!(
-    p?.version === 2 &&
+    p?.version === 3 &&
     typeof p.name === "string" &&
     p.name.trim() &&
     p.name.length <= 32 &&
     typeof p.trigger === "string" &&
     n >= 2 &&
-    n <= 9998 &&
+    n <= 254 &&
     Array.isArray(p.channels) &&
     p.channels[0].slot === 1 &&
     p.channels.at(-1).slot === 5 &&
@@ -166,7 +174,7 @@ function validProfile(p) {
       (c) =>
         Number.isInteger(c.slot) &&
         c.slot > 0 &&
-        c.slot <= 9999 &&
+        c.slot <= 255 &&
         c.slot !== 6 &&
         typeof c.name === "string" &&
         c.name.trim() &&
@@ -174,8 +182,6 @@ function validProfile(p) {
         palette.includes(c.color) &&
         choices.includes(c.symbol) &&
         strings(c.targets) &&
-        strings(c.copies) &&
-        c.copies.every((s) => s.startsWith("App · ")) &&
         Number.isInteger(c.angle) &&
         range(c.angle, 15, 75) &&
         range(c.spatial, 0, 1) &&
@@ -183,10 +189,10 @@ function validProfile(p) {
     ) &&
     strings(p.priority) &&
     strings(p.exclude) &&
-    bools(p.linked, n + 1) &&
+    bools(p.linked, n) &&
     r &&
     strings([r.monitor, r.stream, r.microphone]) &&
-    ["auto", "virtual", "stream_only", "original"].includes(r.mic_mode) &&
+    ["", OBS, "virtual"].includes(r.stream) &&
     typeof r.echo === "boolean" &&
     Number.isInteger(r.echo_delay) &&
     range(r.echo_delay, 0, 200) &&
@@ -195,9 +201,12 @@ function validProfile(p) {
     m.buses.length === 2 &&
     m.buses.every(
       (b) =>
-        bools(b.muted, n + 1) &&
+        bools(b.muted, n) &&
         bools(b.solo, n) &&
-        b.levels.length === n + 1 &&
+        b.levels.length === n &&
+        range(b.scale, 0, 1) &&
+        b.base.length === n &&
+        b.base.every((x) => range(x, 0, 100)) &&
         b.levels.every((v) => range(v, 0, 1)) &&
         range(b.balance, -1, 1),
     ) &&
@@ -302,7 +311,8 @@ function insertChannel(c) {
   p.linked.splice(index, 0, false);
   p.mix.strips.splice(index, 0, stripDefaults());
   for (const b of p.mix.buses) {
-    b.levels.splice(index, 0, 0.7);
+    b.base.splice(index, 0, 0.7);
+    b.levels.splice(index, 0, 0.7 * b.scale);
     b.muted.splice(index, 0, false);
     b.solo.splice(index, 0, false);
   }
@@ -315,12 +325,12 @@ function eraseChannel(i) {
   p.linked.splice(i, 1);
   p.mix.strips.splice(i, 1);
   for (const b of p.mix.buses)
-    for (const list of [b.levels, b.muted, b.solo]) list.splice(i, 1);
+    for (const list of [b.levels, b.base, b.muted, b.solo]) list.splice(i, 1);
   channel = 0;
 }
 function newSlot() {
   const used = new Set(profile().channels.map((c) => c.slot));
-  for (let id = 2; id <= 9999; id++)
+  for (let id = 2; id <= 255; id++)
     if (id !== 5 && id !== 6 && !used.has(id)) return id;
   throw Error("Нет свободного номера устройства");
 }
@@ -348,21 +358,30 @@ function chooseRoutes() {
   const out = availableOutputs().filter((k) => k !== r.stream);
   r.monitor = [r.monitor, ...p.priority].find((k) => out.includes(k)) || "";
   backupActive = r.monitor !== p.routes.monitor ? r.monitor : "";
-  r.channels = structuredClone(p.channels);
-  for (const [i, c] of r.channels.entries()) {
-    if (i === mic()) c.copies = [];
-    if (readySlot(c.slot)) c.copies = [];
-    const requested = c.targets.length;
-    c.targets = c.targets.filter((k) => out.includes(k));
-    if (requested && !c.targets.length) {
-      const backup = p.priority.find((k) => out.includes(k));
-      if (!backup || i === mic())
-        throw Error("Устройство отключено · " + c.name);
-      c.targets = [backup];
+  r.channels = p.channels.map((c, i) => {
+    const targets =
+      i === mic() ? [] : c.targets.filter((id) => out.includes(id));
+    if (i !== mic() && !targets.length) {
+      const backup = c.targets.length
+        ? p.priority.find((id) => out.includes(id))
+        : r.monitor;
+      if (!backup) throw Error("Выберите наушники или колонки · " + c.name);
+      targets.push(backup);
     }
-    if (!requested && i !== mic() && r.monitor) c.targets = [r.monitor];
-  }
-  if (r.mic_mode === "auto")
-    r.mic_mode = readySlot(5) ? "virtual" : "stream_only";
-  return r;
+    return {
+      slot: c.slot,
+      targets,
+      denoise: c.denoise,
+      spatial: c.spatial,
+      angle: c.angle,
+    };
+  });
+  return {
+    channels: r.channels,
+    monitor: r.monitor,
+    microphone: r.microphone,
+    stream: r.stream,
+    echo: r.echo,
+    echo_delay: r.echo_delay,
+  };
 }

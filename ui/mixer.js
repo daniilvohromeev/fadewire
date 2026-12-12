@@ -14,35 +14,24 @@ function hardwareSummary(i) {
   return display(list[0]) + (list.length > 1 ? "  +" + (list.length - 1) : "");
 }
 function channelBadge(c) {
-  if (c.slot === 5) {
-    if (!routes().microphone) return "Нет микрофона";
-    const mode = running ? activeGraph.mic_path : routes().mic_mode;
-    if (mode === "original")
-      return running ? "Физический вход · APO" : "Выбран режим APO";
-    return (mode === "virtual" && running) ||
-      (mode !== "stream_only" && readySlot(5))
-      ? "Fadewire Mic"
-      : "Только микс";
-  }
-  if (running && activeGraph.missing.includes(c.slot))
-    return "Вход не подключён";
-  if (copySource(c)) return "Копии программ";
   return "Fadewire " + slotLabel(c.slot);
 }
 function channelTools() {
-  const b = current(),
-    v = Math.round(b.levels[master()] * 100);
-  return `<div class="master-line">
-    <div class="master-gain">
-      <button id="master-cut" aria-pressed="${b.muted[master()]}" title="Отключить микс">${icon(b.muted[master()] ? "mute" : "master", 18)}</button>
-      <label for="master-level">Мастер</label>
-      <input id="master-level" type="range" min="0" max="100" value="${v}"><output id="master-value">${v}%</output>
+  return `<div class="desk-actions">
+     <button id="show-pads" title="Звуковая панель" aria-pressed="${padsOpen}">${icon("pads")}<span>Звуки</span></button>
+     <button id="add-channel" title="Добавить микс" ${disabledState()}>${icon("plus", 16)}<span>Микс</span></button>
+   </div>`;
+}
+function masterStrip() {
+  const v = Math.round(current().scale * 100);
+  return `<section class="strip master" aria-label="Мастер">
+    <div class="striphead"><label for="master-level">${icon("mixer", 19)}Мастер</label></div>
+    <div class="console-body">
+      <div class="fader"><div class="rail"><i style="height:${v}%"></i></div>
+      <input id="master-level" type="range" min="0" max="100" value="${v}" aria-label="Мастер"></div>
+      <div class="readout"><span>${v}</span><small>%</small></div>
     </div>
-    <div class="desk-actions">
-      <button id="show-pads" title="Звуковая панель" aria-pressed="${padsOpen}">${icon("pads")}<span>Звуки</span></button>
-      <button id="add-channel" ${disabledState()}>${icon("plus", 16)}<span>Добавить микс</span></button>
-    </div>
-  </div>`;
+  </section>`;
 }
 function bindTools() {
   const x = $("#master-level");
@@ -51,11 +40,9 @@ function bindTools() {
     showLevels();
     update();
   };
-  $("#master-cut").onclick = () => {
-    const b = current();
-    b.muted[master()] = !b.muted[master()];
-    showLevels();
-    update();
+  x.ondblclick = () => {
+    x.value = 100;
+    x.oninput();
   };
   $("#add-channel").onclick = () => openChannel(-1);
   $("#show-pads").onclick = () => {
@@ -69,34 +56,23 @@ function drawPanel() {
   else editor();
 }
 function drawMaster() {
-  if (!$("#master-level")) return;
-  const v = Math.round(current().levels[master()] * 100),
-    muted = current().muted[master()];
+  const v = Math.round(current().scale * 100);
   $("#master-level").value = v;
-  $("#master-value").textContent = v + "%";
-  $("#master-level").style.setProperty("--level", v + "%");
-  $("#master-cut").setAttribute("aria-pressed", muted);
-  $("#master-cut").innerHTML = icon(muted ? "mute" : "master", 18);
+  $(".master .readout span").textContent = v;
+  $(".master .rail i").style.height = v + "%";
 }
 function bank() {
   const b = current();
   $("main").innerHTML =
-    channelTools() +
-    `<section class="bank" aria-label="Каналы" data-count="${names.length}" style="--count:${names.length}">
+    `<section class="bank" aria-label="Каналы" data-count="${names.length}" style="--count:${names.length}">${masterStrip()}
  ${names
    .map((n, i) => {
      const c = profile().channels[i],
        badge = channelBadge(c),
-       available = running
-         ? i === mic()
-           ? activeGraph.mic_path !== "none"
-           : !!activeGraph.slots[c.slot]
-         : i === mic()
-           ? !!routes().microphone
-           : readySlot(c.slot);
+       available = readySlot(c.slot);
      const v = Math.round(b.levels[i] * 100);
      const label = esc(hardwareSummary(i));
-     return `<section class="strip ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${c.color}">
+     return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${c.color}">
     <div class="striphead">
      <button class="stripname" title="Настроить звук · ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
      <button class="configure" aria-label="Настроить микс · ${n}" title="Название, значок и устройства">${icon("dots", 18)}</button>
@@ -125,7 +101,7 @@ function bank() {
    .join("")}</section>
  <section class="editor"></section>`;
   bindTools();
-  $$(".strip").forEach((el, i) => {
+  $$(".channel").forEach((el, i) => {
     const q = (s) => el.querySelector(s),
       input = q("input");
     q(".stripname").onclick = () => selectChannel(i);
@@ -164,7 +140,7 @@ function bank() {
 }
 function states() {
   const b = current();
-  $$(".strip").forEach((el, i) => {
+  $$(".channel").forEach((el, i) => {
     el.classList.toggle(
       "mute",
       b.muted[i] ||
@@ -174,11 +150,6 @@ function states() {
     el.querySelector(".cut").setAttribute("aria-pressed", b.muted[i]);
     el.querySelector(".solo").setAttribute("aria-pressed", b.solo[i]);
   });
-}
-function copySource(c) {
-  return running
-    ? activeGraph.copies.includes(c.slot)
-    : !readySlot(c.slot) && c.copies.length > 0;
 }
 function sessionTiles() {
   const byChannel = profile().channels.map(() => []);
@@ -191,24 +162,12 @@ function sessionTiles() {
       continue;
     const index = profile().channels.findIndex(
       (c) =>
-        c.slot !== 5 &&
-        pair(c.slot)?.render &&
-        pair(c.slot).render === app.endpoint,
+        c.slot !== 5 && endpoint(c.slot) && endpoint(c.slot) === app.endpoint,
     );
     if (index < 0) continue;
     byChannel[index].push(app);
     seen.add(key);
   }
-  // Driver-free copies are explicit opt-ins. Never present them as a
-  // Windows session or change the Windows policy when moving a copy.
-  profile().channels.forEach((c, i) => {
-    if (i === mic() || !copySource(c)) return;
-    for (const key of c.copies) {
-      const name = key.slice(6);
-      const live = active.find((a) => a.name === name);
-      byChannel[i].push({ name, active: !!live?.active, copy: true });
-    }
-  });
   return byChannel;
 }
 function colorFor(name) {
@@ -218,7 +177,7 @@ function colorFor(name) {
   return palette[hash % palette.length];
 }
 function renderTiles() {
-  if (page !== 0 || dragging || tileMenu) return;
+  if (dragging || tileMenu || !$(".bank")) return;
   const lists = sessionTiles();
   $$(".tiles").forEach((box, i) => {
     const c = profile().channels[i],
@@ -231,28 +190,24 @@ function renderTiles() {
     if (box.dataset.signature === signature) return;
     box.dataset.signature = signature;
     const text = !readySlot(c.slot)
-      ? "Проверить драйвер"
-      : i === 0 && devices.system_default !== pair(c.slot).render
+      ? "Подключить канал"
+      : i === 0 && devices.system_default !== endpoint(c.slot)
         ? "Выбрать Game в Windows"
         : "Перетащите приложение";
     box.innerHTML =
       list
         .map((app, k) => {
           const name = esc(app.name.replace(/\.exe$/i, ""));
-          return `<button type="button" class="tile ${app.active ? "" : "idle"}" draggable="true" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}" title="${name} · ${app.copy ? "Копия" : "PID " + app.pid} · Перетащите или нажмите для выбора микса">${icon("grip", 13)}<span>${name}${app.copy ? " · копия" : ""}</span></button>`;
+          return `<button type="button" class="tile ${app.active ? "" : "idle"}" draggable="true" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}" title="${name} · PID ${app.pid} · Перетащите или нажмите для выбора микса">${icon("grip", 13)}<span>${name}</span></button>`;
         })
         .join("") || `<button class="empty-tile">${text}</button>`;
     const empty = box.querySelector(".empty-tile");
     if (empty)
       empty.onclick = () => {
         if (!readySlot(c.slot)) {
-          go(1);
-          openDriver();
+          openSettings();
         } else if (i === 0) invoke("sound_settings").catch(notify);
-        else
-          notify(
-            "Перетащите плитку из другого микса или назначьте программу в разделе «Приложения».",
-          );
+        else notify("Перетащите сюда программу из игрового микса.");
       };
     box.querySelectorAll(".tile").forEach((target, k) => {
       const app = list[k];
@@ -298,20 +253,7 @@ function dropZone(el, i) {
 }
 async function moveSession(app, i) {
   const c = profile().channels[i],
-    device = pair(c.slot)?.render;
-  if (app.copy) {
-    if (readySlot(c.slot))
-      return notify(
-        "Для переключения с копии на устройство назначьте программе выход Windows.",
-      );
-    const key = "App · " + app.name;
-    return applyTopology(() => {
-      for (const src of profile().channels)
-        src.copies = src.copies.filter((x) => x !== key);
-      c.copies.push(key);
-      mix().buses[0].muted[i] = true;
-    }).catch(notify);
-  }
+    device = endpoint(c.slot);
   if (running && activeGraph.slots[c.slot] !== device)
     return notify("Перезапустите микшер, чтобы подключить этот вход.");
   if (!device || !readySlot(c.slot))
@@ -339,7 +281,7 @@ function chooseDestination(app, i) {
    .slice(0, -1)
    .map(
      (n, j) =>
-       `<button data-dest="${j}" ${j === i || !!app.copy === readySlot(profile().channels[j].slot) ? "disabled" : ""}>${icon(symbols[j])}${n}</button>`,
+       `<button data-dest="${j}" ${j === i || !readySlot(profile().channels[j].slot) ? "disabled" : ""}>${icon(symbols[j])}${n}</button>`,
    )
    .join("")}</div>`;
   dialog.onclose = () => {
@@ -353,7 +295,7 @@ function chooseDestination(app, i) {
         moveSession(app, +b.dataset.dest);
       }),
   );
-  dialog.showModal();
+  dialog.show();
 }
 async function applyTopology(change) {
   if (busy) return;
@@ -364,6 +306,7 @@ async function applyTopology(change) {
     change();
     syncLayout();
     save();
+    if (native) await connectVirtual();
     if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
   } finally {
     busy = false;
@@ -385,8 +328,11 @@ function openChannel(i) {
  <label class="field">Название<input id="mix-name" value="${esc(c.name)}" maxlength="28"></label>
  <div class="swatches">${choices.map((key, j) => `<button data-symbol="${key}" aria-label="${["Игра", "Чат", "Музыка", "Звук", "Наушники", "Эфир", "Приложения", "Динамик", "Микрофон"][j]}">${icon(key, 20)}</button>`).join("")}</div>
  <div class="swatches">${palette.map((color, j) => `<button data-paint="${color}" aria-label="Цвет ${j + 1}" style="--paint:${color}"></button>`).join("")}</div>
- ${isMic ? `<label class="field">Физический микрофон<select id="mic-source">${selectHtml(devices.inputs, routes().microphone, "Не выбран")}</select></label>${modeControl()}` : ""}
- <fieldset><legend>${isMic ? "Слушать себя на устройствах" : "Устройства воспроизведения"}</legend>
+ ${
+   isMic
+     ? `<label class="field">Микрофон<select id="sheet-mic-source">${selectHtml(devices.inputs, routes().microphone, "Выключен")}</select></label>
+ <p>В голосовом чате выберите Fadewire Mic. Прослушивание в наушниках выключено.</p>`
+     : `<fieldset><legend>Наушники и колонки</legend>
  <div class="target-list">${
    availableOutputs()
      .map(
@@ -395,7 +341,8 @@ function openChannel(i) {
      )
      .join("") || "Нет подключённых устройств"
  }</div></fieldset>
- <p>${isMic ? "Оставьте список пустым, чтобы не слышать себя." : "Если ничего не отмечено, используется основной выход."} В Windows — Fadewire ${slotLabel(c.slot)}.</p>
+ <p>Если ничего не отмечено, используется основной выход. В Windows — Fadewire ${slotLabel(c.slot)}.</p>`
+ }
  <div class="actions">${i > 0 && !isMic ? '<button id="remove-mix" class="danger">Удалить</button>' : ""}<button id="apply-channel" class="primary">${adding ? "Добавить микс" : "Сохранить"}</button></div><div role="alert" id="sheet-error"></div>`;
   const preview = () => {
     dialog.style.setProperty("--accent", selectedColor);
@@ -435,8 +382,7 @@ function openChannel(i) {
     c.color = selectedColor;
     c.symbol = selectedIcon;
     c.targets = $$(".target:checked").map((el) => el.value);
-    const input = $("#mic-source")?.value,
-      mode = $("#mic-mode")?.value;
+    const input = dialog.querySelector("#sheet-mic-source")?.value;
     dialog.close();
     try {
       await applyTopology(() => {
@@ -445,18 +391,8 @@ function openChannel(i) {
         if (isMic) {
           routes().microphone = input;
           data.micInitialized = true;
-          routes().mic_mode = mode;
-          if (mode === "original") routes().echo = false;
         }
       });
-      if (adding && !readySlot(c.slot)) {
-        driverStatus = await invoke("driver_info");
-        if (driverStatus?.verified) await provision([c.slot]);
-        else
-          notify(
-            "Микс сохранён. Для устройства Windows требуется подписанный драйвер Fadewire.",
-          );
-      }
       $(".strip.selected")?.scrollIntoView({
         block: "nearest",
         inline: "nearest",
@@ -480,24 +416,9 @@ function openChannel(i) {
       dialog.close();
       applyTopology(() => eraseChannel(i)).catch(notify);
     };
-  if (isMic) {
-    const select = $("#mic-mode");
-    const warning = document.createElement("p");
-    select.after(warning);
-    select.onchange = () => {
-      warning.textContent =
-        select.value === "original"
-          ? "Для обработки в исходном устройстве требуется активный Fadewire APO. Выберите моно или стерео 48 кГц. Эхоподавление микшера отключится."
-          : select.value === "auto" && !readySlot(5)
-            ? "До установки драйвера голос доступен только в миксе, OBS и записи."
-            : "";
-      warning.hidden = !warning.textContent;
-    };
-    select.onchange();
-  }
   dialog.onclose = () => {
     dialog.style.removeProperty("--accent");
   };
-  dialog.showModal();
+  dialog.show();
   $("#mix-name").select();
 }

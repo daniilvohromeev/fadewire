@@ -85,16 +85,6 @@ async function playPad(id) {
   if (mix().mic_off || mix().buses[0].muted[mic()])
     return notify("Включите микрофон");
   if (activePad === id) return stopPad();
-  const mode = activeGraph.mic_path;
-  if (
-    mode === "stream_only" &&
-    !activeGraph.stream &&
-    !activeGraph.targets[mic()].length &&
-    !recording
-  )
-    return notify(
-      "Выберите выход стрима, прослушивание микрофона или запустите тестовую запись.",
-    );
   const token = ++padToken;
   const clip =
     id < 0
@@ -134,7 +124,7 @@ async function drawPads() {
         notify(file.name + " · " + err.message);
       }
     }
-    if (padsOpen && page === 0) drawPads();
+    if (padsOpen) drawPads();
   };
   const wall = $(".pad-wall");
   try {

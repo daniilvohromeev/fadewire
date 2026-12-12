@@ -28,11 +28,7 @@ const { chromium } = require("playwright"),
           game: "Fadewire Game",
           chat: "Fadewire Chat",
         },
-        sockets: {
-          1: { render: "game", capture: "In · game" },
-          2: { render: "chat", capture: "In · chat" },
-          5: { render: "mic", capture: "In · mic" },
-        },
+        sockets: { 1: "game", 2: "chat", 5: "In · mic", 6: "In · stream" },
       };
       window.devicesFixture = devices;
       window.sessions = ["Discord", "Music", "Browser", "Game"].map((n, i) => ({
@@ -79,13 +75,16 @@ const { chromium } = require("playwright"),
           invoke: async (key, args) => {
             if (key === "system_menu")
               window.captionLog.push(args.atCursor ? "cursor-menu" : "menu");
-            if (key === "driver_info")
-              return {
-                embedded: true,
-                verified: false,
-                devices: [],
-                diagnostics: "Test",
-              };
+            if (key === "connect_channels") {
+              window.slots = args.slots;
+              if (window.unavailable) throw Error("USB/IP unavailable");
+              for (const id of args.slots) devices.sockets[id] ??= "mix" + id;
+              if (!window.booted) {
+                window.booted = true;
+                await new Promise((r) => setTimeout(r, 260));
+              }
+              return structuredClone(devices);
+            }
             if (key === "pad") window.padBytes = args.byteLength;
             if (key === "route_app") {
               if (window.failRoute) throw Error("route refused");
@@ -104,15 +103,8 @@ const { chromium } = require("playwright"),
                 slots: Object.fromEntries(
                   playback
                     .filter((c) => devices.sockets[c.slot])
-                    .map((c) => [c.slot, devices.sockets[c.slot].render]),
+                    .map((c) => [c.slot, devices.sockets[c.slot]]),
                 ),
-                copies: playback
-                  .filter((c) => !devices.sockets[c.slot] && c.copies.length)
-                  .map((c) => c.slot),
-                missing: playback
-                  .filter((c) => !devices.sockets[c.slot] && !c.copies.length)
-                  .map((c) => c.slot),
-                mic_path: r.microphone ? r.mic_mode : "none",
                 stream: r.stream,
               };
             }
@@ -182,10 +174,28 @@ const { chromium } = require("playwright"),
     await page.waitForSelector(".boot");
     await snap("boot");
     await page.waitForSelector(".tile");
-    assert.equal(await page.locator(".strip").count(), 2);
-    assert.equal(await page.locator(".strip.master").count(), 0);
+    assert.equal(await page.locator(".channel").count(), 2);
+    assert.equal(await page.locator(".bank > .master:first-child").count(), 1);
+    assert.equal(await page.locator(".master button,nav,#driver").count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.slots), [1, 5]);
+    const masterFader = page.locator("#master-level");
+    const levels = () =>
+      page.evaluate(() => current().levels.map((v) => Math.round(v * 100)));
+    await masterFader.fill("50");
+    assert.deepEqual(await levels(), [41, 43]);
+    assert.deepEqual(
+      await page
+        .locator(".channel .fader input")
+        .evaluateAll((els) => els.map((el) => el.value)),
+      ["41", "43"],
+    );
+    await masterFader.fill("0");
+    assert.deepEqual(await levels(), [0, 0]);
+    await masterFader.fill("100");
+    assert.deepEqual(await levels(), [82, 85]);
     assert.equal(await page.locator("#master-level").count(), 1);
     assert.equal(await page.locator('[data-slot="1"] .tile').count(), 4);
+    await page.evaluate(() => document.activeElement.blur());
     await snap("empty");
     assert.equal(
       await page.locator("#titlebar").getAttribute("data-tauri-drag-region"),
@@ -227,7 +237,6 @@ const { chromium } = require("playwright"),
         "plugin:window|start_dragging",
         "plugin:window|internal_toggle_maximize",
       ]);
-      await click("nav button:first-child");
       assert.equal(await page.evaluate(() => window.captionLog.length), 9);
     }
     await click('[data-slot="1"] .source');
@@ -237,24 +246,16 @@ const { chromium } = require("playwright"),
     await click("#apply-channel");
     await click('[data-slot="5"] .source');
     assert.deepEqual(
-      await page.locator("#mic-source option").allTextContents(),
-      ["Не выбран", "USB Microphone", "Webcam"],
+      await page.locator("#sheet-mic-source option").allTextContents(),
+      ["Выключен", "USB Microphone", "Webcam"],
     );
-    await page.selectOption("#mic-mode", "original");
-    await click("#apply-channel");
-    assert.equal(await page.evaluate(() => requiredSlots().includes(5)), false);
-    assert.equal(
-      await page.evaluate(() => chooseRoutes().mic_mode),
-      "original",
-    );
-    await click('[data-slot="5"] .source');
-    await page.selectOption("#mic-mode", "auto");
     await click("#apply-channel");
     await click("#add-channel");
     await page.fill("#mix-name", "Общение");
     await click('[data-symbol="chat"]');
     await click("#apply-channel");
-    assert.equal(await page.locator(".strip").count(), 3);
+    await page.waitForSelector('[data-slot="2"]');
+    assert.equal(await page.locator(".channel").count(), 3);
     await page
       .locator(".tile")
       .first()
@@ -301,19 +302,43 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator(".target").count(), 4);
     assert.equal(await page.locator(".target:checked").count(), 2);
     await page.keyboard.press("Escape");
-    await click("nav button:nth-child(2)");
-    await snap("routes");
-    await page.selectOption("#stream", "OBS · Fadewire");
+
+    await click("#preferences-btn");
+    await snap("settings");
+    await click("#win-minimize");
+    assert.equal(
+      await page.evaluate(() => window.captionLog.at(-1)),
+      "minimize",
+    );
+    await page.waitForSelector("#preferences[open]");
+
+    assert.equal(await page.locator("[data-keymap]").count(), 32);
+    await page.selectOption("#stream", "virtual");
+    await page.waitForFunction(() => window.slots.includes(6));
+    await page.keyboard.press("Escape");
     await click("#power");
     await page.waitForFunction(() => window.started?.routes?.channels && !busy);
     assert.deepEqual(
       await page.evaluate(() => window.started.routes.channels[0].targets),
       ["Studio Headphones", "Speakers"],
     );
-    assert.equal(
-      await page.evaluate(() => window.started.routes.mic_mode),
-      "virtual",
+
+    assert.ok(
+      await page.evaluate(
+        () =>
+          !("mic_mode" in started.routes) &&
+          started.routes.channels.every((c) => !("copies" in c)),
+      ),
     );
+    await masterFader.fill("50");
+    await page.waitForFunction(
+      () => window.applied?.buses[0].levels[0] === 0.41,
+    );
+    assert.deepEqual(
+      await page.evaluate(() => applied.buses[0].levels),
+      [0.41, 0.35, 0.425],
+    );
+    await masterFader.fill("100");
     assert.equal(
       await page.evaluate(() => window.started.routes.microphone),
       "In · USB Microphone",
@@ -358,7 +383,7 @@ const { chromium } = require("playwright"),
             ]);
         }
         for (const el of document.querySelectorAll(
-          ".caption-buttons button,#win-menu,#profile,#manage,nav button",
+          ".caption-buttons button,#win-menu,#profile,#manage,#preferences-btn",
         )) {
           const r = el.getBoundingClientRect();
           if (
@@ -382,7 +407,7 @@ const { chromium } = require("playwright"),
         await snap("snap-" + width);
     }
     await page.setViewportSize({ width: 1200, height: 812 });
-    const track = page.locator(".fader input").first();
+    const track = page.locator(".channel .fader input").first();
     const rect = await track.boundingBox();
     assert.equal(rect.width, 47);
     await page.mouse.click(
@@ -413,7 +438,7 @@ const { chromium } = require("playwright"),
     await page.selectOption("#kind", "low_shelf");
     assert.ok(await page.locator("[data-key=db]").isEnabled());
     await click(".link");
-    const handle = page.locator(".fader input").first();
+    const handle = page.locator(".channel .fader input").first();
     const before = await page.evaluate(() => mix().buses[1].levels[0]);
     await handle.press("ArrowDown");
     assert.ok(
@@ -454,16 +479,6 @@ const { chromium } = require("playwright"),
     await click("#pad-close");
     await click("#fx");
     await snap("fx");
-    await click("nav button:nth-child(3)");
-    await snap("apps");
-    await page.locator(".approle select").first().selectOption("Auxiliary DAC");
-    assert.equal(
-      await page.evaluate(() => window.route.device),
-      "Auxiliary DAC",
-    );
-    await click("nav button:nth-child(4)");
-    assert.equal(await page.locator("[data-keymap]").count(), 32);
-    await snap("keys");
     await click("#manage");
     await snap("profiles");
     assert.equal(
@@ -491,13 +506,12 @@ const { chromium } = require("playwright"),
         .textContent()
         .then((x) => x.includes("Включить")),
     );
-    await click("nav button:nth-child(2)");
+
+    await click("#preferences-btn");
     await page.selectOption("#stream", "OBS · Fadewire");
-    await click("#driver summary");
-    await page.waitForSelector("#driver-install");
-    assert.ok(await page.locator("#driver-install").isDisabled());
     await click("#space summary");
     await page.locator("[data-space]").first().press("ArrowRight");
+    await page.keyboard.press("Escape");
     await click("#power");
     await page.waitForFunction(() => !busy);
     assert.equal(
@@ -550,9 +564,9 @@ const { chromium } = require("playwright"),
     for (let i = 0; i < 8; i++) {
       await click("#add-channel");
       await click("#apply-channel");
-      await page.waitForFunction((n) => master() === n, 4 + i);
+      await page.waitForFunction((n) => master() === n && !busy, 4 + i);
     }
-    assert.equal(await page.locator(".strip").count(), 11);
+    assert.equal(await page.locator(".channel").count(), 11);
     assert.equal(
       await page.evaluate(
         () => new Set(profile().channels.map((c) => c.slot)).size,
@@ -563,60 +577,40 @@ const { chromium } = require("playwright"),
     await page.locator(".strip .configure").nth(9).click();
     await click("#remove-mix");
     await click("#remove-mix");
-    assert.equal(await page.locator(".strip").count(), 10);
+    assert.equal(await page.locator(".channel").count(), 10);
     assert.equal(await page.evaluate(() => profile().channels.at(-1).slot), 5);
     await page.setViewportSize({ width: 480, height: 480 });
-    for (let i = 1; i <= 4; i++) {
-      await click("nav button:nth-child(" + i + ")");
+
+    await page.evaluate(() => {
+      window.unavailable = true;
+      window.started = null;
+      devicesFixture.sockets = {};
+    });
+    await click("#power");
+    await page.waitForFunction(() => !busy);
+    assert.equal(await page.evaluate(() => running || !!window.started), false);
+    assert.ok(await page.locator("#setup-hint").isVisible());
+    assert.ok(
       await page.evaluate(() => {
-        const box = document.querySelector(".workspace");
-        box.scrollTop = box.scrollHeight;
-      });
-      assert.equal((await page.locator("#titlebar").boundingBox()).y, 0);
-      assert.ok(
-        await page
-          .locator(".workspace")
-          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-      );
-    }
-    await click("#manage");
-    await page.keyboard.press("Escape");
-    await click("nav button:first-child");
-    await page.evaluate(() => {
-      window.devicesFixture.sockets = {};
-      devices.sockets = {};
-      profile().channels[0].copies = ["App · Browser.exe"];
-      render();
-    });
-    await click(".tile");
-    await click('[data-dest="1"]');
-    await page.waitForFunction(() =>
-      profile().channels[1].copies.includes("App · Browser.exe"),
+        const p = defaults();
+        p.version = 2;
+        p.routes.mic_mode = "original";
+        p.channels[0].copies = ["Game.exe"];
+        for (const b of p.mix.buses) {
+          delete b.base;
+          delete b.scale;
+          b.levels.push(0.5);
+          b.muted.push(false);
+        }
+        const migrated = migrate(p);
+        return (
+          validProfile(migrated) &&
+          migrated.mix.buses[0].levels[0] === 0.41 &&
+          !("copies" in migrated.channels[0]) &&
+          !("mic_mode" in migrated.routes)
+        );
+      }),
     );
-    assert.equal(
-      await page.evaluate(() => profile().channels[0].copies.length),
-      0,
-    );
-    await click("#power");
-    await page.waitForFunction(() => running && !busy);
-    assert.equal(
-      await page.evaluate(() => activeGraph.mic_path),
-      "stream_only",
-    );
-    await page.evaluate(() => {
-      window.devicesFixture.sockets[5] = { render: "mic", capture: "In · mic" };
-      window.handlers["endpoints-changed"]();
-    });
-    await page.waitForFunction(() => readySlot(5));
-    assert.equal(
-      await page.evaluate(() => channelBadge(profile().channels.at(-1))),
-      "Только микс",
-    );
-    await click("#power");
-    await page.waitForFunction(() => !running && !busy);
-    await click("#power");
-    await page.waitForFunction(() => running && !busy);
-    assert.equal(await page.evaluate(() => activeGraph.mic_path), "virtual");
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {

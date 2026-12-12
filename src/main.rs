@@ -3,9 +3,6 @@
 mod audio;
 mod bridge;
 mod control;
-mod direct;
-#[path = "../drivers/windows/src/mod.rs"]
-mod driver;
 mod dsp;
 mod endpoints;
 mod frame;
@@ -14,8 +11,8 @@ mod notifications;
 mod pads;
 #[cfg(windows)]
 mod policy;
-#[cfg(windows)]
-mod process;
+mod usb;
+
 mod routes;
 mod sessions;
 mod spatial;
@@ -57,12 +54,8 @@ fn status(engine: State<'_, Engine>) -> Result<audio::Status, String> {
     engine.status()
 }
 #[tauri::command]
-async fn apps(
-    pid: Option<u32>,
-    volume: Option<f32>,
-    muted: Option<bool>,
-) -> Result<Vec<sessions::Session>, String> {
-    tauri::async_runtime::spawn_blocking(move || sessions::sessions(pid, volume, muted))
+async fn apps() -> Result<Vec<sessions::Session>, String> {
+    tauri::async_runtime::spawn_blocking(sessions::sessions)
         .await
         .map_err(|e| e.to_string())?
 }
@@ -91,21 +84,6 @@ fn sound_settings() -> Result<(), String> {
     #[cfg(not(windows))]
     {
         Err("Только Windows".into())
-    }
-}
-#[tauri::command]
-fn system_mixer() -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        std::process::Command::new("explorer.exe")
-            .arg("ms-settings:apps-volume")
-            .spawn()
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        Err("Системный микшер доступен в Windows".into())
     }
 }
 #[tauri::command]
@@ -142,27 +120,29 @@ fn obs_url() -> String {
 fn clip(engine: State<'_, Engine>, start: bool) -> Result<tauri::ipc::Response, String> {
     engine.clip(start).map(tauri::ipc::Response::new)
 }
+#[tauri::command]
+async fn connect_channels(
+    engine: State<'_, Engine>,
+    slots: Vec<u32>,
+) -> Result<audio::Devices, String> {
+    let hub = engine.hub.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        hub.sync(&slots)?;
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        loop {
+            let list = audio::devices()?;
+            if slots.iter().all(|i| list.sockets.contains_key(i))
+                || std::time::Instant::now() >= until
+            {
+                return Ok(list);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 fn main() {
-    #[cfg(windows)]
-    if std::env::args().nth(1).as_deref() == Some("--fadewire-apo") {
-        std::process::exit(if driver::provision_effect().is_ok() {
-            0
-        } else {
-            1
-        });
-    }
-    #[cfg(windows)]
-    if let Some(action) = std::env::args().nth(1)
-        && matches!(action.as_str(), "--fadewire-install" | "--fadewire-remove")
-    {
-        std::process::exit(
-            if driver::provision(action == "--fadewire-install", std::env::args().nth(2)).is_ok() {
-                0
-            } else {
-                1
-            },
-        );
-    }
     tauri::Builder::default()
         .plugin(
             tauri_plugin_snap_layout::init()
@@ -181,10 +161,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             devices,
             frame::system_menu,
-            driver::driver_info,
-            driver::driver_delay,
-            driver::driver_change,
-            driver::install_effect,
+            connect_channels,
             clip,
             pad,
             obs_url,
@@ -197,7 +174,6 @@ fn main() {
             validate,
             status,
             apps,
-            system_mixer,
             sound_settings,
             route_app,
             shortcuts
