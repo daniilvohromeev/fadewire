@@ -1,6 +1,6 @@
 # Working on Fadewire
 
-Use one branch per change. Keep the Rust audio callback independent of UI refresh and disk access. Document changes to profile fields and defaults. For any signal-path change, include a deterministic test and a hardware test plan.
+Release builds and Windows CI use Rust 1.95.0 with rustfmt and Clippy. Use one branch per change. Keep the Rust audio callback independent of UI refresh and disk access. Document changes to profile fields and defaults. For any signal-path change, include a deterministic test and a hardware test plan.
 
 ```sh
 cargo fmt --all --check
