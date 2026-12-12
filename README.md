@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.0-alpha.14"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.1-alpha.15"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -73,7 +73,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.0-alpha.14/Fadewire-0.8.0-alpha.14-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.1-alpha.15/Fadewire-0.8.1-alpha.15-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -91,7 +91,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Updates from GitHub Releases
 
-Install **0.8.0-alpha.14** manually once if upgrading from an earlier build. Open **Настройки → Обновления** to change the channel, cadence and install mode. By default, Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily, includes prereleases and installs a verified download when you explicitly choose **Выйти** from the tray. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
+Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Настройки → Обновления** to change the channel, cadence and install mode. By default, Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily, includes prereleases and installs a verified download when you explicitly choose **Выйти** from the tray. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
 
 The client sends no audio, device list, access token or profile to GitHub. It uses standard HTTPS requests for the public release list and assets. GitHub receives the request IP and Fadewire version. A pinned Ed25519 key authenticates the installer version, size and digest. See [update verification and release signing](docs/UPDATES.md).
 
@@ -117,7 +117,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.0-alpha.14-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.1-alpha.15-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

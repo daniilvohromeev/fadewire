@@ -210,6 +210,14 @@ async function refreshDevices(background = false) {
 async function startGraph(r) {
   activeGraph = await invoke("start", { routes: r, mix: mix() });
   running = true;
+  obsUrl = "";
+  if (r.stream === OBS) {
+    try {
+      obsUrl = await invoke("obs_url");
+    } catch (e) {
+      notify(e);
+    }
+  }
 }
 
 // Mode switching changes the device set, not just the visible controls.

@@ -188,7 +188,8 @@ function extras() {
     ...new Set([...p.priority, ...devices.outputs, ...p.exclude]),
   ].filter((k) => k !== r.monitor);
   box.innerHTML = `
-    ${r.stream === OBS ? `<div class="obs"><label>OBS · источник «Медиа», снимите флажок «Локальный файл»<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">Копировать</button></div><p>Ссылка действует до закрытия Fadewire. Не передавайте её другим программам.</p>` : ""}
+    ${r.stream === OBS && running && obsUrl ? `<div class="obs"><label>OBS · источник «Медиа», снимите флажок «Локальный файл»<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">Копировать</button></div><p>Проверьте ссылку после перезапуска микшера. Не передавайте её другим программам.</p>` : ""}
+    ${r.stream === OBS && !running ? "<p>Запустите микшер, затем откройте настройки, чтобы скопировать ссылку OBS.</p>" : ""}
     <details id="space"><summary>Пространственный звук</summary>
     <p>Для наушников. Поднимите долю обработки выше нуля и подберите угол виртуальных динамиков.</p>
     ${p.channels
@@ -378,12 +379,6 @@ function connectControls() {
     .then((list) => {
       midiPorts = list || [];
       if (data.midi) return invoke("midi", { name: data.midi });
-    })
-    .catch(notify);
-  invoke("obs_url")
-    .then((url) => {
-      obsUrl = url || "";
-      if ($("#url")) $("#url").value = obsUrl;
     })
     .catch(notify);
   setInterval(autoCheck, 3500);

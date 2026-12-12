@@ -85,7 +85,7 @@ const { chromium } = require("playwright"),
               window.updaterPolicy = args;
               if (changed)
                 window.releaseStatus = {
-                  current: "0.8.0-alpha.14",
+                  current: "0.8.1-alpha.15",
                   ready: false,
                   version: null,
                 };
@@ -95,7 +95,7 @@ const { chromium } = require("playwright"),
               if (window.badManifest)
                 throw Error("Подпись обновления недействительна");
               window.releaseStatus.version = window.updaterPolicy.previews
-                ? "0.8.1-alpha.15"
+                ? "0.8.2-alpha.16"
                 : null;
               return structuredClone(window.releaseStatus);
             }
@@ -1468,6 +1468,7 @@ const { chromium } = require("playwright"),
     ]);
     await page.selectOption("#stream", "OBS · Fadewire");
     await page.waitForFunction(() => window.slots.includes(6));
+    assert.equal(await page.locator("#url").count(), 0);
     await click("#space summary");
     await page.locator("#space [data-space]").first().press("ArrowRight");
     await page.keyboard.press("Escape");
@@ -1482,6 +1483,12 @@ const { chromium } = require("playwright"),
         () => window.slots.includes(6) && window.started.routes.stream === OBS,
       ),
     );
+    await click("#preferences-btn");
+    assert.equal(
+      await page.inputValue("#url"),
+      "http://127.0.0.1:49731/test.wav",
+    );
+    await page.keyboard.press("Escape");
     await click("#power");
     await page.evaluate(() => {
       window.activeApp = "Trigger.exe";

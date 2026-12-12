@@ -1,11 +1,11 @@
 //! Optional OBS Media Source. Serve a live PCM WAV only on loopback with an
-//! unguessable URL, outside the audio callbacks. The URL lives for this app run.
+//! unguessable URL, outside the audio callbacks. Publish the actual bound port.
 use std::{
     io::{Read, Write},
     net::{TcpListener, TcpStream},
     sync::{
         Arc, OnceLock,
-        atomic::{AtomicBool, Ordering::Relaxed},
+        atomic::{AtomicBool, AtomicU16, Ordering::Relaxed},
     },
     thread,
     time::{Duration, Instant},
@@ -13,9 +13,29 @@ use std::{
 
 pub const ENDPOINT: &str = "OBS · Fadewire";
 static KEY: OnceLock<String> = OnceLock::new();
-const PORT: u16 = 49731;
+// Keep the same URL on a normal restart of the graph. The OS chooses a
+// new port if a previous port is occupied or excluded on this Windows host.
+static PORT: AtomicU16 = AtomicU16::new(0);
+fn bind(port: u16) -> std::io::Result<TcpListener> {
+    match TcpListener::bind(("127.0.0.1", port)) {
+        Err(e)
+            if port != 0
+                && matches!(
+                    e.kind(),
+                    std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied
+                ) =>
+        {
+            TcpListener::bind(("127.0.0.1", 0))
+        }
+        result => result,
+    }
+}
 
 pub fn url() -> String {
+    let port = PORT.load(Relaxed);
+    if port == 0 {
+        return String::new();
+    }
     let key = KEY.get_or_init(|| {
         format!(
             "{:016x}{:016x}",
@@ -23,7 +43,7 @@ pub fn url() -> String {
             getrandom::u64().expect("OS randomness")
         )
     });
-    format!("http://127.0.0.1:{PORT}/{key}.wav")
+    format!("http://127.0.0.1:{port}/{key}.wav")
 }
 pub fn wav(channels: u16, size: u32) -> Vec<u8> {
     let mut h = b"RIFF".to_vec();
@@ -96,7 +116,11 @@ fn accept(mut s: TcpStream, path: &str) -> std::io::Result<Option<TcpStream>> {
     Ok(Some(s))
 }
 pub fn listen(mut render: impl FnMut(&mut [f32]) + Send + 'static) -> Result<Task, String> {
-    let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| format!("OBS — {e}"))?;
+    let listener = bind(PORT.load(Relaxed)).map_err(|e| format!("OBS — {e}"))?;
+    PORT.store(
+        listener.local_addr().map_err(|e| e.to_string())?.port(),
+        Relaxed,
+    );
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let path = format!("/{}", url().rsplit('/').next().unwrap());
     Ok(Task::spawn(move |quit| {
@@ -198,7 +222,16 @@ mod tests {
         assert_eq!(h.len(), 44);
         assert_eq!(&h[40..], &96000u32.to_le_bytes());
         assert_eq!(pcm(3.), 32767);
-        assert_eq!(url(), url());
+    }
+    #[test]
+    fn occupied_port_gets_a_different_loopback_listener() {
+        let held = bind(0).unwrap();
+        let other = bind(held.local_addr().unwrap().port()).unwrap();
+        assert_ne!(
+            other.local_addr().unwrap().port(),
+            held.local_addr().unwrap().port()
+        );
+        assert!(other.local_addr().unwrap().ip().is_loopback());
     }
     #[test]
     fn live_bridge_serves_interleaved_pcm() {
@@ -208,7 +241,14 @@ mod tests {
             }
         })
         .unwrap();
-        let mut client = TcpStream::connect(("127.0.0.1", PORT)).unwrap();
+        let address = url();
+        let socket = address
+            .strip_prefix("http://")
+            .unwrap()
+            .split('/')
+            .next()
+            .unwrap();
+        let mut client = TcpStream::connect(socket).unwrap();
         client
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
