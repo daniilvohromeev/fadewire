@@ -11,12 +11,12 @@ Var Relaunch
 !error "Set DIST to the absolute staging directory"
 !endif
 Name "Fadewire"
-OutFile "${DIST}/Fadewire-${VERSION}-Setup-x64.exe"
+OutFile "${DIST}\Fadewire-${VERSION}-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Fadewire"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-!define MUI_ICON "../icons/icon.ico"
-!define MUI_UNICON "../icons/icon.ico"
+!define MUI_ICON "..\icons\icon.ico"
+!define MUI_UNICON "..\icons\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_REBOOTLATER_DEFAULT
 !define MUI_WELCOMEPAGE_TEXT "Микшер и виртуальные каналы будут установлены вместе.$\r$\n$\r$\nЕсли USB/IP для Windows ещё не установлен, мастер запустит его подписанный установщик с запросом прав администратора. Устройства USB могут ненадолго отключиться. Завершите копирование файлов и звонки. Рекомендуем создать точку восстановления Windows.$\r$\n$\r$\nПосле установки может потребоваться перезагрузка."
@@ -89,7 +89,7 @@ Section
   IfErrors 0 installed
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  File "${DIST}/USBip-0.9.8.1-x64.exe"
+  File "${DIST}\USBip-0.9.8.1-x64.exe"
   DetailPrint "Установка USB/IP для виртуальных каналов…"
   ClearErrors
   ExecShellWait "runas" "$PLUGINSDIR\USBip-0.9.8.1-x64.exe" "/SILENT /TYPE=compact /NORESTART /TASKS=vcredist"
@@ -104,9 +104,9 @@ Section
     Abort
   installed:
   SetOutPath "$INSTDIR"
-  File "${DIST}/Fadewire.exe"
-  File "${DIST}/START-RU.txt"
-  File "${DIST}/THIRD-PARTY-NOTICES.txt"
+  File "${DIST}\Fadewire.exe"
+  File "${DIST}\START-RU.txt"
+  File "${DIST}\THIRD-PARTY-NOTICES.txt"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Fadewire.lnk" "$INSTDIR\Fadewire.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Fadewire"

@@ -25,7 +25,7 @@ function Sign-Fadewire([string]$Path) {
 }
 Sign-Fadewire "$dist\Fadewire.exe"
 $version = (Get-Content 'tauri.conf.json' -Raw | ConvertFrom-Json).version
-Invoke-VerifiedCommand 'makensis.exe' @("/DDIST=$dist","/DVERSION=$version",'packaging\windows.nsi')
+Invoke-VerifiedCommand 'makensis.exe' @('/INPUTCHARSET','UTF8',"/DDIST=$dist","/DVERSION=$version",'packaging\windows.nsi')
 $setup = Join-Path $dist "Fadewire-$version-Setup-x64.exe"
 Invoke-VerifiedCommand 'python' @('scripts/verify_setup.py',$dist)
 Sign-Fadewire $setup
