@@ -9,7 +9,7 @@ use tauri::{
 #[derive(Default)]
 pub struct Midi(Mutex<Option<MidiInputConnection<()>>>);
 #[tauri::command]
-pub fn midi_ports() -> Result<Vec<String>, String> {
+pub async fn midi_ports() -> Result<Vec<String>, String> {
     let input = MidiInput::new("Fadewire").map_err(|e| e.to_string())?;
     Ok(input
         .ports()
@@ -18,7 +18,7 @@ pub fn midi_ports() -> Result<Vec<String>, String> {
         .collect())
 }
 #[tauri::command]
-pub fn midi(
+pub async fn midi(
     app: tauri::AppHandle,
     state: tauri::State<'_, Midi>,
     name: String,

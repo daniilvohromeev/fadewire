@@ -5,6 +5,7 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub struct Session {
     pub active: bool,
+    pub endpoint: String,
     pub pid: u32,
     pub name: String,
     volume: f32,
@@ -60,6 +61,10 @@ pub fn sessions(
                 let Ok(dev) = devices.Item(index) else {
                     continue;
                 };
+                let Ok(raw) = dev.GetId().and_then(crate::endpoints::take_id) else {
+                    continue;
+                };
+                let endpoint = cpal::DeviceId(cpal::platform::HostId::Wasapi, raw).to_string();
                 let Ok(manager) = dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
                     continue;
                 };
@@ -93,11 +98,15 @@ pub fn sessions(
                             v.SetMute(flag, std::ptr::null())?;
                         }
                     }
-                    if let Some(existing) = list.iter_mut().find(|x| x.pid == id) {
+                    if let Some(existing) = list
+                        .iter_mut()
+                        .find(|x| x.pid == id && x.endpoint == endpoint)
+                    {
                         existing.active |= active;
                     } else {
                         list.push(Session {
                             pid: id,
+                            endpoint: endpoint.clone(),
                             active,
                             name: label(id).unwrap_or_else(|| format!("PID {id}")),
                             volume: v.GetMasterVolume()?,

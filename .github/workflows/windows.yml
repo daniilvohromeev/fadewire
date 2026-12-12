@@ -28,15 +28,21 @@ jobs:
             ~/.cargo/registry
             target
           key: fadewire-msvc-${{ hashFiles('Cargo.lock') }}
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked
-      - run: node --check ui/app.js
-      - run: node --check ui/features.js
-      - run: node --check ui/frame.js
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      - run: cargo test --workspace --locked
+      - shell: pwsh
+        run: |
+          Get-ChildItem ui -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - run: clang++ -std=c++17 -Wall -Wextra -Werror drivers/windows/tests/core_tests.cpp -o target/core-tests.exe
       - run: target/core-tests.exe
+      - run: cargo build --locked --release -p fadewire-mic
       - run: cargo build --locked --release
+        env:
+          FADEWIRE_APO_DIR: target/release
       - uses: actions/upload-artifact@v4
         with:
           name: Fadewire-Windows-x64

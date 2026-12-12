@@ -1,0 +1,42 @@
+[Version]
+Signature="$WINDOWS NT$"
+Class=Extension
+ClassGuid={e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+ExtensionId={30E955F8-CC3F-4162-887D-92CE4EBE3899}
+DriverVer=12/12/2026,0.3.0.0
+Provider=%Maker%
+CatalogFile=capture.cat
+PnpLockdown=1
+
+[Manufacturer]
+%Maker%=Interface,NTamd64.10.0...22621
+
+[Interface.NTamd64.10.0...22621]
+%Description%=Mic,@HARDWARE@
+
+[Mic.NT]
+
+[Mic.NT.Components]
+AddComponent=FadewireMic,,Component
+
+[Component]
+ComponentIDs=VEN_FDWR&CID_FAD3
+Description=%Description%
+
+[Mic.NT.Interfaces]
+AddInterface={6994AD04-93EF-11D0-A3CC-00A0C9223196},%Topology%,CaptureFx
+AddInterface={DDA54A40-1E4C-11D1-A050-405705C10000},%Topology%,CaptureFx
+
+[CaptureFx]
+AddReg=Fx
+
+[Fx]
+; Do not overwrite an existing OEM association or EFX entry.
+HKR,FX\0,"{D04E05A6-594B-4FB6-A80D-01AF5EED7D1D},0",0x00000002,"{00000000-0000-0000-0000-000000000000}"
+HKR,FX\0,"{D04E05A6-594B-4FB6-A80D-01AF5EED7D1D},7",0x00000002,"{A6C85B07-6EA6-45B8-8542-260991D782B1}"
+HKR,FX\0,"{D3993A3F-99C2-4402-B5EC-A92A0367664B},7",0x00010002,"{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}"
+
+[Strings]
+Maker="Fadewire"
+Description="Fadewire physical microphone effect"
+Topology="@TOPOLOGY@"

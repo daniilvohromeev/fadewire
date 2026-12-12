@@ -8,6 +8,11 @@
     <link rel="stylesheet" href="frame.css" />
     <script defer src="frame.js"></script>
     <script defer src="features.js"></script>
+    <link rel="stylesheet" href="mixes.css" />
+    <script defer src="model.js"></script>
+    <script defer src="mixer.js"></script>
+    <script defer src="routing.js"></script>
+    <script defer src="pads.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -101,7 +106,14 @@
     <div class="workspace">
       <div class="desk">
         <div id="transport"></div>
-        <main></main>
+        <main>
+          <div class="boot" role="status" aria-busy="true">
+            <div class="skeleton-bar"></div>
+            <div class="skeleton-channels"><i></i><i></i></div>
+            <div class="skeleton-eq"></div>
+            <span>Подключаем аудиоустройства…</span>
+          </div>
+        </main>
         <footer></footer>
       </div>
     </div>
@@ -136,5 +148,6 @@
       ></label>
       <p id="issue" role="alert"></p>
     </dialog>
+    <dialog id="channel-sheet" aria-label="Настройки микса"></dialog>
   </body>
 </html>

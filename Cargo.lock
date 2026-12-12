@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "fadewire"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "arc-swap",
  "cpal",
@@ -910,6 +910,16 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-snap-layout",
  "wasapi",
+ "windows 0.61.3",
+ "windows-core 0.61.2",
+]
+
+[[package]]
+name = "fadewire-mic"
+version = "0.3.0"
+dependencies = [
+ "nnnoiseless",
+ "serde",
  "windows 0.61.3",
  "windows-core 0.61.2",
 ]

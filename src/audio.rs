@@ -5,33 +5,17 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use rtrb::{Consumer, Producer, RingBuffer};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
 };
 
-#[derive(Serialize, Default)]
-pub struct Devices {
-    inputs: Vec<String>,
-    outputs: Vec<String>,
-    default_output: String,
-    labels: std::collections::BTreeMap<String, String>,
-}
-#[derive(Deserialize, Clone, Default)]
-pub struct Routes {
-    inputs: [String; 5],
-    denoise: [bool; 5],
-    extra: [Vec<String>; 5],
-    spatial: [f32; 5],
-    angle: [i32; 5],
-    mic_out: String,
-    echo: bool,
-    echo_delay: u32,
-    monitor: String,
-    stream: String,
-    overrides: [String; 5],
-}
+pub use crate::{
+    endpoints::{Devices, enumerate as devices},
+    routes::Routes,
+};
+use crate::{pads::Pads, routes::MicMode};
 #[derive(Default)]
 pub struct Engine {
     worker: Mutex<Option<Worker>>,
@@ -41,27 +25,36 @@ struct Shared {
     mix: ArcSwap<Compiled>,
     clip: bridge::TestClip,
     waiting: Arc<AtomicU32>,
-    peaks: [[AtomicU32; 12]; 2],
+    peaks: [Vec<AtomicU32>; 2],
+    mic: usize,
+    has_mic: bool,
+    missing: Vec<u32>,
+    pads: Pads,
+    direct: arc_swap::ArcSwapOption<crate::direct::Direct>,
+    original: bool,
     failed: AtomicBool,
     drops: AtomicU32,
 }
 struct Compiled {
-    filters: [Filter; 5],
-    gain: [[f32; 6]; 2],
+    filters: Vec<Filter>,
+    gain: [Vec<f32>; 2],
     mic_off: bool,
 }
 impl Compiled {
     fn new(m: &Mix) -> Self {
         Self {
             mic_off: m.mic_off,
-            filters: std::array::from_fn(|i| Filter::new(m.strips[i], 48000.)),
-            gain: std::array::from_fn(|b| std::array::from_fn(|i| m.gain(b, i))),
+            filters: m.strips.iter().map(|s| Filter::new(*s, 48000.)).collect(),
+            gain: std::array::from_fn(|b| (0..=m.strips.len()).map(|i| m.gain(b, i)).collect()),
         }
     }
 }
 #[derive(Serialize, Default)]
 pub struct Status {
-    peaks: [[f32; 12]; 2],
+    peaks: [Vec<f32>; 2],
+    missing: Vec<u32>,
+    playing: bool,
+    direct: bool,
     failed: bool,
     drops: u32,
     waiting: u32,
@@ -71,57 +64,6 @@ fn err(e: impl ToString) -> String {
     e.to_string()
 }
 
-pub fn devices() -> Response<Devices> {
-    let host = cpal::default_host();
-    let mut result = Devices::default();
-    for capture in [true, false] {
-        let list = if capture {
-            host.input_devices()
-        } else {
-            host.output_devices()
-        }
-        .map_err(err)?;
-        for d in list {
-            let (Ok(id), Ok(desc)) = (d.id(), d.description()) else {
-                continue;
-            };
-            let id = id.to_string();
-            // The WASAPI description is often just "Speakers". Its extended
-            // friendly name distinguishes the adapter and virtual cable.
-            let name = desc
-                .extended()
-                .first()
-                .map(String::as_str)
-                .unwrap_or(desc.name());
-            if !capture {
-                result.labels.insert(id.clone(), name.into());
-                result.outputs.push(id.clone());
-            }
-            if capture || cfg!(windows) {
-                let kind = if capture { "In" } else { "Loop" };
-                let key = format!("{kind} · {id}");
-                result
-                    .labels
-                    .insert(key.clone(), format!("{kind} · {name}"));
-                result.inputs.push(key);
-            }
-        }
-    }
-    #[cfg(windows)]
-    if let Ok(apps) = crate::sessions::capture_sources() {
-        for (name, _) in apps {
-            if !result.inputs.contains(&name) {
-                result.inputs.push(name);
-            }
-        }
-    }
-    result.default_output = host
-        .default_output_device()
-        .and_then(|d| d.id().ok())
-        .map(|x| x.to_string())
-        .unwrap_or_default();
-    Ok(result)
-}
 fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
     let host = cpal::default_host();
     let dev = name
@@ -141,92 +83,6 @@ fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
         ));
     }
     Ok((dev, c.config()))
-}
-
-impl Routes {
-    fn output(&self, i: usize) -> &str {
-        if self.overrides[i].is_empty() {
-            &self.monitor
-        } else {
-            &self.overrides[i]
-        }
-    }
-    fn groups(&self) -> Response<Vec<(usize, String, Vec<usize>)>> {
-        let mut seen = std::collections::HashSet::new();
-        for i in 0..5 {
-            if self.extra[i].len() > 7
-                || self.extra[i].iter().any(|n| !n.starts_with("App · "))
-                || (!self.extra[i].is_empty() && !self.inputs[i].starts_with("App · "))
-            {
-                return Err("Для группы выберите программы App".into());
-            }
-            for n in std::iter::once(&self.inputs[i]).chain(&self.extra[i]) {
-                if !n.is_empty() && !seen.insert(n) {
-                    return Err("Источник уже назначен".into());
-                }
-            }
-            if !(0.0..=1.).contains(&self.spatial[i])
-                || !(15..=75).contains(&self.angle[i]) && self.spatial[i] > 0.
-            {
-                return Err("Проверьте параметры пространства".into());
-            }
-        }
-        if self.echo_delay > 200 {
-            return Err("Задержка эха до 200 мс".into());
-        }
-        let mut groups: Vec<(usize, String, Vec<usize>)> = vec![];
-        for (i, input) in self.inputs.iter().enumerate() {
-            if input.is_empty() {
-                continue;
-            }
-            if self.inputs[..i].contains(input) {
-                return Err("Источник уже назначен другому каналу".into());
-            }
-            let name = self.output(i);
-            if name.is_empty() {
-                return Err("Выберите выход для мониторинга".into());
-            }
-            if name == self.stream {
-                return Err("Выберите разные выходы для себя и стрима".into());
-            }
-            for (bus, n) in [name, &self.stream].into_iter().enumerate() {
-                if n.is_empty() {
-                    continue;
-                }
-                if self
-                    .inputs
-                    .iter()
-                    .any(|x| x.strip_prefix("Loop · ") == Some(n))
-                {
-                    return Err(format!("Петля сигнала — смените выход {n}"));
-                }
-                if let Some(g) = groups.iter_mut().find(|g| g.1 == n) {
-                    g.2.push(i);
-                } else {
-                    groups.push((bus, n.to_string(), vec![i]));
-                }
-            }
-        }
-        if groups.is_empty() {
-            return Err("Назначьте хотя бы один источник".into());
-        }
-        if !self.mic_out.is_empty() {
-            if self.inputs[4].is_empty()
-                || self.mic_out == bridge::ENDPOINT
-                || groups.iter().any(|g| g.1 == self.mic_out)
-                || self
-                    .inputs
-                    .iter()
-                    .any(|x| x.strip_prefix("Loop · ") == Some(&self.mic_out))
-            {
-                return Err(
-                    "Для обработанного микрофона выберите свой вход и отдельный выход".into(),
-                );
-            }
-            groups.push((2, self.mic_out.clone(), vec![4]));
-        }
-        Ok(groups)
-    }
 }
 
 // One consumer per output clock. Linear interpolation handles different sample
@@ -289,30 +145,30 @@ fn mixer(
     mut reference: Option<Producer<Frame>>,
 ) -> impl FnMut(&mut [f32]) + Send + 'static {
     let mut limiter = Limiter::default();
+    let master_index = shared.mic + 1;
+    let mut peaks = vec![0f32; (master_index + 1) * 2];
     let mut master = 0.;
     move |data: &mut [f32]| {
         let control = shared.mix.load();
-        let levels = if bus == 2 {
-            let mut gains = [1.; 6];
-            if control.mic_off {
-                gains[4] = 0.;
-            }
-            gains
-        } else {
-            control.gain[bus]
-        };
-        let mut peaks = [0f32; 12];
+        let levels = &control.gain[if bus == 2 { 0 } else { bus }];
+        let volume = if bus == 2 { 1. } else { levels[master_index] };
+        peaks.fill(0.);
         data.fill(0.);
         for t in &mut taps {
             let n = t.index;
+            let target = if shared.original && n == shared.mic && bus == 0 && levels[n] > 0. {
+                1.
+            } else {
+                levels[n]
+            };
             let drift = (t.rx.slots() as f64 / t.target as f64 - 1.5).clamp(-1., 1.);
             let ratio = t.ratio * (1. + 0.0005 * drift);
             for frame in data.chunks_exact_mut(channels) {
                 let x = t.next(ratio);
-                t.gain = if levels[n] == 0. {
+                t.gain = if target == 0. {
                     0.
                 } else {
-                    t.gain + (levels[n] - t.gain) * 0.008
+                    t.gain + (target - t.gain) * 0.008
                 };
                 for k in 0..2 {
                     let sample = x[k] * t.gain;
@@ -326,17 +182,17 @@ fn mixer(
             }
         }
         for frame in data.chunks_exact_mut(channels) {
-            master = if levels[MASTER] == 0. {
+            master = if volume == 0. {
                 0.
             } else {
-                master + (levels[MASTER] - master) * 0.008
+                master + (volume - master) * 0.008
             };
             let y = limiter.run([frame[0] * master, frame[1 % channels] * master]);
             if let Some(tx) = reference.as_mut() {
                 let _ = tx.push(y);
             }
             for k in 0..2 {
-                peaks[10 + k] = peaks[10 + k].max(y[k].abs());
+                peaks[master_index * 2 + k] = peaks[master_index * 2 + k].max(y[k].abs());
                 if k < channels {
                     frame[k] = y[k];
                 }
@@ -345,7 +201,7 @@ fn mixer(
         if bus == 2 {
             return;
         }
-        for (meter, val) in shared.peaks[bus].iter().zip(peaks) {
+        for (meter, val) in shared.peaks[bus].iter().zip(peaks.iter().copied()) {
             meter.fetch_max(val.to_bits(), Relaxed);
         }
     }
@@ -367,6 +223,17 @@ impl ChannelInput {
         let control = self.shared.mix.load();
         let channels_used = channels.min(8);
         let mut input = [0.; 8];
+        let is_mic = self.i == self.shared.mic;
+        let mut mic_peaks = [0.0f32; 2];
+        let mut pad = self.shared.pads.reader();
+        let link = self.shared.direct.load();
+        if self.shared.original && is_mic {
+            let Some(direct) = link.as_ref() else { return };
+            if !direct.heartbeat() {
+                self.shared.failed.store(true, Relaxed);
+                return;
+            }
+        }
         for frame in data.chunks_exact(channels) {
             while self.phase < 1. {
                 for j in 0..channels_used {
@@ -381,8 +248,33 @@ impl ChannelInput {
                 if let Some(v) = &mut self.voice {
                     x = v.run(x);
                 }
-                let y = self.proc.run(x, &control.filters[self.i]);
-                if self.i == 4 {
+                let mut y = if is_mic && self.shared.original {
+                    x
+                } else {
+                    self.proc.run(x, &control.filters[self.i])
+                };
+                if is_mic {
+                    let s = if let Some(direct) = link.as_ref() {
+                        direct.send(pad());
+                        0.
+                    } else {
+                        pad()
+                    };
+                    for sample in &mut y {
+                        *sample = if control.mic_off {
+                            0.
+                        } else {
+                            (*sample + s).clamp(-1., 1.)
+                        };
+                    }
+                    for k in 0..2 {
+                        let gain = if self.shared.original {
+                            1.
+                        } else {
+                            control.gain[0][self.i]
+                        };
+                        mic_peaks[k] = mic_peaks[k].max((y[k] * gain).abs());
+                    }
                     self.shared.clip.push(if control.mic_off {
                         0.
                     } else {
@@ -397,6 +289,12 @@ impl ChannelInput {
             }
             self.last[..channels_used].copy_from_slice(&frame[..channels_used]);
             self.phase -= 1.;
+        }
+        // Mic metering is independent of sidetone and of the stream destination.
+        if is_mic {
+            for (k, value) in mic_peaks.into_iter().enumerate() {
+                self.shared.peaks[0][self.i * 2 + k].fetch_max(value.to_bits(), Relaxed);
+            }
         }
     }
     fn connect(mut self, dev: Device, config: StreamConfig) -> Response<Stream> {
@@ -445,29 +343,35 @@ impl Engine {
                 let _ = reply.send(Err(e));
             }
         });
-        *self.active.lock().map_err(err)? = Some(ready.recv().map_err(err)??);
+        let started = ready.recv().map_err(err)??;
+        *self.active.lock().map_err(err)? = Some(started);
         *worker = Some(Worker { stop, handle });
         Ok(())
     }
     fn open(r: Routes, m: Mix) -> Response<(Arc<Shared>, Streams)> {
-        let groups = r.groups()?;
+        if r.channels.len() != m.strips.len() {
+            return Err("Разное число каналов".into());
+        }
+        let plan = r.plan(&devices()?)?;
+        let original = r.mic_mode == MicMode::Original;
+        if original && (r.microphone.is_empty() || r.echo) {
+            return Err(
+                "Выберите физический микрофон и отключите локальное эхоподавление для режима APO"
+                    .into(),
+            );
+        }
+        let groups = plan.sinks;
         let mut sources = vec![];
-        for (i, name) in r.inputs.iter().enumerate() {
-            if name.is_empty() {
-                continue;
-            }
+        for (i, name) in plan.sources {
             #[cfg(windows)]
             if name.starts_with("App · ") {
-                for n in std::iter::once(name).chain(&r.extra[i]) {
-                    sources.push((i, Source::Process(n.clone()), 48000, 2));
-                }
+                sources.push((i, Source::Process(name), 48000, 2));
                 continue;
             }
-            let (id, cap) = if let Some(n) = name.strip_prefix("Loop · ") {
-                (n, false)
-            } else {
-                (name.trim_start_matches("In · "), true)
-            };
+            let (id, cap) = (
+                name.strip_prefix("In · ").ok_or("Недопустимый источник")?,
+                true,
+            );
             let (d, c) = find(id, cap)?;
             let (rate, count) = (c.sample_rate, c.channels);
             if !matches!(count, 1 | 2 | 4 | 6 | 8) {
@@ -479,7 +383,15 @@ impl Engine {
             mix: ArcSwap::from_pointee(Compiled::new(&m)),
             clip: Default::default(),
             waiting: Default::default(),
-            peaks: Default::default(),
+            peaks: std::array::from_fn(|_| {
+                (0..(plan.mic + 2) * 2).map(|_| AtomicU32::new(0)).collect()
+            }),
+            mic: plan.mic,
+            has_mic: !r.microphone.is_empty(),
+            missing: plan.missing,
+            pads: Default::default(),
+            direct: Default::default(),
+            original,
             failed: false.into(),
             drops: 0.into(),
         });
@@ -535,7 +447,7 @@ impl Engine {
                 streams.tasks.push(bridge::listen(render)?);
             }
         }
-        if r.echo && (echo.is_none() || !r.inputs[4].starts_with("In · ")) {
+        if r.echo && (echo.is_none() || r.microphone.is_empty()) {
             return Err("Для эхоподавления нужен микрофон In и общий выход".into());
         }
         for ((i, src, rate, count), tx) in sources.into_iter().zip(sinks) {
@@ -544,9 +456,10 @@ impl Engine {
                 tx,
                 shared: shared.clone(),
                 proc: Processor::default(),
-                voice: r.denoise[i].then(crate::voice::Voice::new),
-                echo: if i == 4 { echo.take() } else { None },
-                renderer: Renderer::new(count as usize, r.spatial[i], r.angle[i]),
+                voice: (r.channels[i].denoise && !(original && i == plan.mic))
+                    .then(crate::voice::Voice::new),
+                echo: if i == plan.mic { echo.take() } else { None },
+                renderer: Renderer::new(count as usize, r.channels[i].spatial, r.channels[i].angle),
                 step: rate as f64 / 48000.,
                 phase: 0.,
                 last: [0.; 8],
@@ -567,6 +480,11 @@ impl Engine {
         for s in &streams.audio {
             s.play().map_err(err)?;
         }
+        if original {
+            let direct =
+                crate::direct::Direct::connect(&r.microphone, &m, r.channels[plan.mic].denoise)?;
+            shared.direct.store(Some(Arc::new(direct)));
+        }
         Ok((shared, streams))
     }
     pub fn stop(&self) -> Response<()> {
@@ -581,13 +499,40 @@ impl Engine {
     pub fn apply(&self, m: Mix) -> Response<()> {
         m.validate()?;
         if let Some(s) = self.active.lock().map_err(err)?.as_ref() {
+            if m.strips.len() != s.mic + 1 {
+                return Err("Перезапустите микшер после изменения каналов".into());
+            }
+            if m.mic_off || m.buses[0].muted[s.mic] {
+                s.pads.stop();
+            }
+            if let Some(direct) = s.direct.load().as_ref() {
+                direct.apply(&m);
+            }
             s.mix.store(Arc::new(Compiled::new(&m)));
         }
         Ok(())
     }
+    pub fn sound(&self, pcm: &[u8]) -> Response<()> {
+        let active = self.active.lock().map_err(err)?;
+        let s = active.as_ref().ok_or("Запустите микшер")?;
+        if pcm.is_empty() {
+            s.pads.stop();
+            if let Some(direct) = s.direct.load().as_ref() {
+                direct.clear();
+            }
+            return Ok(());
+        }
+        if !s.has_mic || s.mix.load().gain[0][s.mic] == 0. {
+            return Err("Включите микрофон и проверьте его уровень".into());
+        }
+        s.pads.load(pcm)
+    }
     pub fn clip(&self, start: bool) -> Response<Vec<u8>> {
         let guard = self.active.lock().map_err(err)?;
         let shared = guard.as_ref().ok_or("Запустите микшер")?;
+        if !shared.has_mic {
+            return Err("Микрофон не выбран".into());
+        }
         if start {
             shared.clip.begin();
             return Ok(vec![]);
@@ -601,8 +546,14 @@ impl Engine {
         };
         Ok(Status {
             peaks: std::array::from_fn(|b| {
-                std::array::from_fn(|i| f32::from_bits(s.peaks[b][i].swap(0, Relaxed)))
+                s.peaks[b]
+                    .iter()
+                    .map(|x| f32::from_bits(x.swap(0, Relaxed)))
+                    .collect()
             }),
+            missing: s.missing.clone(),
+            playing: s.pads.playing(),
+            direct: s.original && s.direct.load().is_some(),
             failed: s.failed.load(Relaxed),
             drops: s.drops.load(Relaxed),
             waiting: s.waiting.load(Relaxed),
@@ -617,7 +568,13 @@ mod tests {
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
             waiting: Default::default(),
-            peaks: Default::default(),
+            peaks: std::array::from_fn(|_| (0..12).map(|_| AtomicU32::new(0)).collect()),
+            mic: 4,
+            has_mic: true,
+            missing: vec![],
+            pads: Default::default(),
+            direct: Default::default(),
+            original: false,
             failed: false.into(),
             drops: 0.into(),
         })
@@ -665,41 +622,84 @@ mod tests {
         }
     }
     #[test]
-    fn duplicate_group_and_mic_routes_rejected() {
-        let mut r = Routes {
-            monitor: "A".into(),
-            stream: bridge::ENDPOINT.into(),
-            ..Default::default()
+    fn pad_reaches_processed_mic_and_all_sinks() {
+        let shared = state();
+        let (tx, mut rx) = RingBuffer::new(16);
+        let (tx2, mut rx2) = RingBuffer::new(16);
+        let mut input = ChannelInput {
+            i: 4,
+            tx: vec![tx, tx2],
+            shared: shared.clone(),
+            proc: Processor::default(),
+            voice: None,
+            echo: None,
+            renderer: Renderer::new(1, 0., 30),
+            step: 1.,
+            phase: 0.,
+            last: [0.; 8],
         };
-        r.inputs[0] = "App · first".into();
-        r.extra[0].push("App · second".into());
-        r.inputs[1] = "App · second".into();
-        assert!(r.groups().is_err());
-        r.inputs[1].clear();
-        r.mic_out = "Mic".into();
-        assert!(r.groups().is_err());
-        r.inputs[4] = "In · USB".into();
-        assert_eq!(r.groups().unwrap().len(), 3);
-        r.mic_out = "A".into();
-        assert!(r.groups().is_err());
+        shared.pads.load(&0.25f32.to_le_bytes()).unwrap();
+        input.feed(&[0.], 1);
+        assert_eq!(rx.pop().unwrap(), [0.25; 2]);
+        assert_eq!(rx2.pop().unwrap(), [0.25; 2]);
+        assert_eq!(f32::from_bits(shared.peaks[0][8].load(Relaxed)), 0.25);
+        let mut m = crate::dsp::tests::mix();
+        m.mic_off = true;
+        shared.mix.store(Arc::new(Compiled::new(&m)));
+        shared.pads.load(&0.25f32.to_le_bytes()).unwrap();
+        input.feed(&[1.], 1);
+        assert_eq!(rx.pop().unwrap(), [0.; 2]);
     }
     #[test]
-    fn no_feedback() {
-        let mut r = Routes {
-            monitor: "Phones".into(),
-            ..Default::default()
+    fn one_mic_feeds_virtual_mic_and_stream_without_sidetone() {
+        let shared = state();
+        let mut settings = crate::dsp::tests::mix();
+        settings.buses[0].levels[4] = 0.5;
+        settings.buses[0].levels[5] = 0.; // monitoring master must not mute the outbound mic
+        settings.buses[1].levels[4] = 0.25;
+        shared.mix.store(Arc::new(Compiled::new(&settings)));
+        let (mic, receive) = RingBuffer::new(8192);
+        let (obs, broadcast) = RingBuffer::new(8192);
+        let mut source = ChannelInput {
+            i: 4,
+            tx: vec![mic, obs],
+            proc: Processor::default(),
+            voice: None,
+            echo: None,
+            renderer: Renderer::new(1, 0., 30),
+            step: 1.,
+            phase: 0.,
+            last: [0.; 8],
+            shared: shared.clone(),
         };
-        assert!(r.groups().is_err());
-        r.inputs[0] = "Loop · Phones".into();
-        assert!(r.groups().is_err());
-        r.monitor = "DAC".into();
-        r.stream = "Broadcast".into();
-        r.inputs[1] = "In · Cable".into();
-        assert_eq!(r.groups().unwrap().len(), 2);
-        r.overrides[1] = "Desk".into();
-        assert_eq!(r.groups().unwrap().len(), 3);
-        r.overrides[1] = "Broadcast".into();
-        assert!(r.groups().is_err());
+        let mut direct = mixer(
+            2,
+            2,
+            vec![Tap::new(4, receive, 1., 480)],
+            shared.clone(),
+            None,
+        );
+        let mut stream = mixer(
+            2,
+            1,
+            vec![Tap::new(4, broadcast, 1., 480)],
+            shared.clone(),
+            None,
+        );
+        let samples: Vec<_> = (0..4800).flat_map(|_| 0.1f32.to_le_bytes()).collect();
+        shared.pads.load(&samples).unwrap();
+        source.feed(&[0.3; 4800], 1);
+        let mut out = [0.; 4096];
+        direct(&mut out);
+        assert!((out[4000] - 0.2).abs() < 0.001);
+        stream(&mut out);
+        assert!((out[4000] - 0.1).abs() < 0.001);
+        settings.mic_off = true;
+        shared.mix.store(Arc::new(Compiled::new(&settings)));
+        direct(&mut out);
+        assert!(out.iter().all(|v| *v == 0.));
+        stream(&mut out);
+        assert!(out.iter().all(|v| *v == 0.));
     }
     #[test]
     fn resample() {
@@ -722,5 +722,60 @@ mod tests {
             assert_eq!(t.next(0.5), [n as f32 * 0.5; 2]);
         }
         assert_eq!(t.next(0.5), [0.; 2]);
+    }
+}
+
+#[cfg(all(test, windows))]
+mod windows_checks {
+    use super::*;
+    #[test]
+    #[ignore = "requires installed and signed FadewireBus, no physical endpoints used"]
+    fn windows_virtual_devices_isolate_test_tones() {
+        let devices = devices().unwrap();
+        let game = &devices.sockets[&1];
+        let mic = &devices.sockets[&crate::driver::MIC];
+        assert!(!devices.outputs.contains(&game.render));
+        assert!(!devices.inputs.contains(&mic.capture));
+        let capture = |key: &str| {
+            let (d, c) = find(key.strip_prefix("In · ").unwrap(), true).unwrap();
+            assert_eq!(c.sample_rate, 48000);
+            assert_eq!(c.channels, 2);
+            let peak = Arc::new(AtomicU32::new(0));
+            let out = peak.clone();
+            let stream = d
+                .build_input_stream(
+                    &c,
+                    move |x: &[f32], _| {
+                        let max = x.iter().fold(0f32, |a, b| a.max(b.abs()));
+                        out.fetch_max(max.to_bits(), Relaxed);
+                    },
+                    |err| panic!("{err}"),
+                    None,
+                )
+                .unwrap();
+            stream.play().unwrap();
+            (stream, peak)
+        };
+        let (_game, rendered) = capture(&game.capture);
+        let (_mic, leaked) = capture(&mic.capture);
+        let (d, c) = find(&game.render, false).unwrap();
+        let mut phase = 0f32;
+        let tone = d
+            .build_output_stream(
+                &c,
+                move |x: &mut [f32], _| {
+                    for frame in x.chunks_exact_mut(2) {
+                        frame.fill(0.03 * phase.sin());
+                        phase += std::f32::consts::TAU / 48.;
+                    }
+                },
+                |err| panic!("{err}"),
+                None,
+            )
+            .unwrap();
+        tone.play().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        assert!(f32::from_bits(rendered.load(Relaxed)) > 0.001);
+        assert!(f32::from_bits(leaked.load(Relaxed)) < 0.0001);
     }
 }

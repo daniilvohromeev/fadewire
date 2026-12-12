@@ -3,9 +3,9 @@
 Use one branch per change. Keep the Rust audio callback independent of UI refresh and disk access. Document changes to profile fields and defaults. For any signal-path change, include a deterministic test and a hardware test plan.
 
 ```sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked
 node --check ui/app.js
 node --check ui/features.js
 node --check ui/frame.js

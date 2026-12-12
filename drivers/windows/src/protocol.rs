@@ -40,7 +40,7 @@ impl Status {
     pub fn validate(&self) -> Result<(), String> {
         if self.version != VERSION
             || self.size != 80
-            || !(1..=8).contains(&self.cable_id)
+            || !(1..=super::MAX_SLOT).contains(&self.cable_id)
             || self.sample_rate != 48000
             || self.channels != 2
             || !matches!(self.bits, 16 | 24 | 32)
@@ -94,6 +94,8 @@ mod tests {
         assert!(s.validate().is_err());
         s.running = 0;
         s.cable_id = 9;
+        assert!(s.validate().is_ok());
+        s.cable_id = super::super::MAX_SLOT + 1;
         assert!(s.validate().is_err());
     }
 }

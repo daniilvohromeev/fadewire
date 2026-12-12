@@ -3,8 +3,6 @@ use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
 
 pub type Frame = [f32; 2];
-pub const CHANNELS: usize = 5;
-pub const MASTER: usize = CHANNELS;
 
 #[derive(Clone, Copy, Deserialize, Serialize, Debug)]
 #[serde(rename_all = "snake_case")]
@@ -34,16 +32,17 @@ pub struct Strip {
     pub crossfeed: f32,
     pub normalize: f32,
 }
-#[derive(Clone, Copy, Deserialize, Serialize, Debug)]
+#[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct Bus {
-    pub levels: [f32; 6],
-    pub muted: [bool; 6],
-    pub solo: [bool; 5],
+    pub levels: Vec<f32>,
+    pub muted: Vec<bool>,
+    pub solo: Vec<bool>,
     pub balance: f32,
 }
 #[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct Mix {
-    pub strips: [Strip; CHANNELS],
+    pub chat: Option<usize>,
+    pub strips: Vec<Strip>,
     pub buses: [Bus; 2],
     pub mic_off: bool,
 }
@@ -57,13 +56,24 @@ impl Mix {
                 Err("Значение вне диапазона".into())
             }
         }
-        for b in self.buses {
+        let n = self.strips.len();
+        if n < 2
+            || n > crate::driver::MAX_SLOT as usize
+            || self.chat.is_some_and(|c| c == 0 || c >= n - 1)
+        {
+            return Err("Недопустимый набор каналов".into());
+        }
+        for b in &self.buses {
+            // The final control entry is a scalar master, never an input or destination.
+            if b.levels.len() != n + 1 || b.muted.len() != n + 1 || b.solo.len() != n {
+                return Err("Несовместимые уровни микса".into());
+            }
             check(b.balance, -1., 1.)?;
-            for x in b.levels {
+            for &x in &b.levels {
                 check(x, 0., 1.)?;
             }
         }
-        for s in self.strips {
+        for s in &self.strips {
             check(s.gate, -80., 0.)?;
             check(s.compression, 0., 1.)?;
             check(s.width, 0., 2.)?;
@@ -82,14 +92,14 @@ impl Mix {
     pub fn gain(&self, bus: usize, i: usize) -> f32 {
         let b = &self.buses[bus];
         if b.muted[i]
-            || (i == 4 && self.mic_off)
-            || (i != MASTER && b.solo.contains(&true) && !b.solo[i])
+            || (i + 1 == self.strips.len() && self.mic_off)
+            || (i != self.strips.len() && b.solo.contains(&true) && !b.solo[i])
         {
             return 0.;
         }
         let weight = match i {
-            0 => 1. - b.balance.max(0.),
-            1 => 1. + b.balance.min(0.),
+            0 if self.chat.is_some() => 1. - b.balance.max(0.),
+            v if self.chat == Some(v) => 1. + b.balance.min(0.),
             _ => 1.,
         };
         weight * b.levels[i]
@@ -322,14 +332,15 @@ pub(crate) mod tests {
     }
     pub(crate) fn mix() -> Mix {
         Mix {
-            strips: [strip(); 5],
+            chat: Some(1),
+            strips: vec![strip(); 5],
             mic_off: false,
-            buses: [Bus {
-                levels: [1.; 6],
-                muted: [false; 6],
-                solo: [false; 5],
+            buses: std::array::from_fn(|_| Bus {
+                levels: vec![1.; 6],
+                muted: vec![false; 6],
+                solo: vec![false; 5],
                 balance: 0.,
-            }; 2],
+            }),
         }
     }
     #[test]
@@ -343,9 +354,28 @@ pub(crate) mod tests {
         );
         m.buses[1].solo[2] = true;
         assert_eq!(m.gain(1, 0), 0.);
-        assert_eq!(m.gain(1, MASTER), 1.);
+        assert_eq!(m.gain(1, m.strips.len()), 1.);
         m.mic_off = true;
         assert_eq!(m.gain(0, 4), 0.);
+    }
+    #[test]
+    fn master_has_no_strip_and_mic_never_becomes_chat() {
+        let mut m = mix();
+        m.strips.truncate(2);
+        m.chat = None;
+        for b in &mut m.buses {
+            b.levels.truncate(3);
+            b.muted.truncate(3);
+            b.solo.truncate(2);
+            b.balance = -1.;
+        }
+        assert!(m.validate().is_ok());
+        m.buses[0].levels[2] = 0.5;
+        assert_eq!(m.gain(0, 0), 1.);
+        assert_eq!(m.gain(0, 1), 1.);
+        assert_eq!(m.gain(0, 2), 0.5);
+        m.buses[1].muted.pop();
+        assert!(m.validate().is_err());
     }
     #[test]
     fn rejects_bad_config() {

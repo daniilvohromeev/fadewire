@@ -8,72 +8,8 @@ const kinds = {
   high_pass: "Срез НЧ",
 };
 const isCut = (b) => b.shape.endsWith("_pass");
-function migrate(p) {
-  const r = p.routes;
-  r.extra ??= Array.from({ length: 5 }, () => []);
-  r.spatial ??= Array(5).fill(0);
-  r.angle ??= Array(5).fill(30);
-  r.echo ??= false;
-  r.echo_delay ??= 35;
-  r.mic_out ??= "";
-  p.linked ??= Array(6).fill(false);
-  p.priority ??= p.backup ? [p.backup] : [];
-  p.exclude ??= [];
-  p.trigger ??= "";
-  for (const s of p.mix.strips) for (const b of s.bands) b.shape ??= "peak";
-  return p;
-}
-function validProfile(p) {
-  function same(x, ref) {
-    if (Array.isArray(ref))
-      return (
-        Array.isArray(x) &&
-        (ref.length === 0
-          ? x.length <= 128 && x.every((s) => typeof s === "string")
-          : x.length === ref.length && ref.every((v, i) => same(x[i], v)))
-      );
-    if (typeof ref === "object")
-      return (
-        !!x &&
-        Object.keys(x).length === Object.keys(ref).length &&
-        Object.keys(ref).every((k) => same(x[k], ref[k]))
-      );
-    return typeof ref === typeof x;
-  }
-  return (
-    same(p, migrate(defaults())) &&
-    p.routes.extra.every(
-      (list) => list.length <= 7 && list.every((s) => s.startsWith("App · ")),
-    ) &&
-    p.routes.spatial.every((x) => x >= 0 && x <= 1) &&
-    p.routes.angle.every((x) => Number.isInteger(x) && x >= 15 && x <= 75) &&
-    p.mix.strips.every((s) =>
-      s.bands.every((b) => Object.hasOwn(kinds, b.shape)),
-    )
-  );
-}
 function display(key) {
   return devices.labels?.[key] || data.known?.[key] || key;
-}
-function rememberIds() {
-  data.known = { ...data.known, ...devices.labels };
-
-  const upgrade = (k) => {
-    if (!k || k === OBS || k.startsWith("App · ")) return k;
-    const matches = Object.entries(devices.labels || {}).filter(
-      ([, n]) => n === k,
-    );
-    return matches.length === 1 ? matches[0][0] : k;
-  };
-  for (const p of data.profiles) {
-    const r = p.routes;
-    for (const key of ["inputs", "overrides"]) r[key] = r[key].map(upgrade);
-    for (const key of ["monitor", "stream", "mic_out"])
-      r[key] = upgrade(r[key]);
-    p.priority = p.priority.map(upgrade);
-    p.exclude = p.exclude.map(upgrade);
-    p.backup = p.priority[0] || "";
-  }
 }
 function setLevel(side, i, x) {
   const m = mix(),
@@ -92,6 +28,7 @@ function showLevels() {
     el.querySelector(".readout span").textContent = n;
     el.querySelector(".rail i").style.height = n + "%";
   });
+  drawMaster();
   states();
 }
 function response(bands) {
@@ -142,39 +79,6 @@ function response(bands) {
     return sum;
   };
 }
-function available() {
-  const p = profile(),
-    r = p.routes;
-  return [...new Set([r.monitor, ...p.priority])].filter(
-    (k) =>
-      devices.outputs.includes(k) &&
-      !p.exclude.includes(k) &&
-      k !== r.stream &&
-      k !== r.mic_out &&
-      !r.inputs.includes("Loop · " + k),
-  );
-}
-function chooseRoutes() {
-  const r = structuredClone(routes());
-  const choices = available();
-  if (!choices.length && r.inputs.some((v, i) => v && !r.overrides[i]))
-    throw Error(
-      "Нет доступного выхода. Проверьте общий выход и список резерва.",
-    );
-  r.monitor = choices[0] || r.monitor;
-  r.overrides = r.overrides.map((k) =>
-    k && (!devices.outputs.includes(k) || profile().exclude.includes(k))
-      ? ""
-      : k,
-  );
-  const listening = r.inputs.map(socket).filter(Boolean);
-  for (const key of [r.monitor, r.stream, r.mic_out, ...r.overrides]) {
-    if (key && listening.includes(socket(key)))
-      throw Error("Петля сигнала Fadewire · " + socket(key));
-  }
-  backupActive = r.monitor !== routes().monitor ? r.monitor : "";
-  return r;
-}
 let clipUrl = "",
   recording = false,
   obsUrl = "",
@@ -189,7 +93,7 @@ function selectHtml(list, current, placeholder) {
   ].join("");
 }
 async function recordTest() {
-  if (!running || !routes().inputs[4])
+  if (!running || !routes().microphone)
     return notify("Назначьте микрофон и запустите звук");
   if (mix().mic_off) return notify("Микрофон отключён для обоих миксов");
   if (recording) return;
@@ -233,37 +137,40 @@ function extras() {
   const ordered = [
     ...new Set([...p.priority, ...devices.outputs, ...p.exclude]),
   ].filter((k) => k !== r.monitor);
-  const apps = devices.inputs.filter((n) => n.startsWith("App · "));
+  const programs = (devices.programs || []).map((n) => "App · " + n);
   box.innerHTML = `
     ${r.stream === OBS ? `<div class="obs"><label>OBS · источник «Медиа», снимите флажок «Локальный файл»<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">Копировать</button></div><p>Ссылка действует до закрытия Fadewire. Не передавайте её другим программам.</p>` : ""}
     <details id="driver"><summary>Виртуальные устройства Fadewire</summary>
-    <p>Game, Chat, Media и Aux принимают звук из приложений. Mic передаёт обработанную речь, Stream — микс для трансляции. Для установки или удаления остановите микшер.</p>
+    <p>Каждому миксу соответствует отдельное устройство Windows. При выборе режима физического микрофона канал Mic не требуется.</p>
     <div id="driver-body" aria-live="polite">Проверка устройств…</div></details>
-    <details id="group"><summary>Группы приложений</summary><p>Выберите App как основной источник выше, затем добавьте другие программы на ту же дорожку.</p>
-    ${r.inputs
-      .map((input, i) =>
-        input.startsWith("App · ")
-          ? `<div class="line"><strong>${names[i]}</strong>${[input, ...r.extra[i]].map((n, j) => (j ? `<button data-remove="${i}:${j - 1}" ${disabled}>${esc(n.slice(6))}${icon("close", 14)}</button>` : `<span>${esc(n.slice(6))}</span>`)).join("")}
+    <details id="group"><summary>Захват программ без драйвера</summary>
+    <p>Если устройство микса ещё не установлено, можно захватить копию программы для стрима. Оригинал продолжит играть в Windows. При установке устройства применяется его собственный сигнал.</p>
+    ${p.channels
+      .slice(0, -1)
+      .map((c, i) =>
+        readySlot(c.slot)
+          ? ""
+          : `<div class="line"><strong>${names[i]}</strong>
+    ${c.copies.map((n, j) => `<button data-remove="${i}:${j}" ${disabled}>${esc(n.slice(6))}${icon("close", 14)}</button>`).join("")}
     <select data-add="${i}" aria-label="Добавить в ${names[i]}" ${disabled}>${selectHtml(
-      apps.filter((n) => !r.inputs.includes(n) && !r.extra.flat().includes(n)),
+      programs.filter((n) => !p.channels.some((c) => c.copies.includes(n))),
       "",
       "Добавить программу",
-    )}</select></div>`
-          : "",
+    )}</select></div>`,
       )
       .join("")}</details>
     <details id="space"><summary>Пространственный звук · 5.1 и 7.1</summary>
-    <p>Профиль MIT KEMAR для наушников. Выберите канал, долю бинауральной обработки и угол передних динамиков. App передаёт стерео, для 5.1 и 7.1 нужен многоканальный источник In или Loop.</p>
+    <p>Профиль MIT KEMAR для наушников. Выберите канал, долю бинауральной обработки и угол передних динамиков. При стереосигнале обрабатываются два передних виртуальных динамика.</p>
     ${names
-      .slice(0, 5)
+      .slice(0, -1)
       .map(
         (n, i) =>
-          `<div class="line"><strong>${n}</strong><label>Пространство <input type="range" min="0" max="100" data-space="${i}" value="${Math.round(r.spatial[i] * 100)}" ${disabled}><output>${Math.round(r.spatial[i] * 100)}%</output></label><label>Угол <input type="range" min="15" max="75" step="5" data-angle="${i}" value="${r.angle[i]}" ${disabled}><output>${r.angle[i]}°</output></label></div>`,
+          `<div class="line"><strong>${n}</strong><label>Пространство <input type="range" min="0" max="100" data-space="${i}" value="${Math.round(p.channels[i].spatial * 100)}" ${disabled}><output>${Math.round(p.channels[i].spatial * 100)}%</output></label><label>Угол <input type="range" min="15" max="75" step="5" data-angle="${i}" value="${p.channels[i].angle}" ${disabled}><output>${p.channels[i].angle}°</output></label></div>`,
       )
       .join("")}</details>
     <details id="voice"><summary>Микрофон · выход, эхо и тестовая запись</summary>
-    <p>Выход передаёт обработанный микрофон на отдельное устройство. В Discord выберите парный вход кабеля. Эхоподавление использует звук общего выхода Fadewire. Для теста отключите мониторинг микрофона и используйте наушники.</p>
-    <div class="line"><label>Выход микрофона<select id="micout" ${disabled}>${selectHtml(out, r.mic_out, "Выключен")}</select></label>
+    <p>Для Discord выберите Fadewire Mic в качестве устройства записи. Эхоподавление использует основной выход. Тестируйте в наушниках.</p>
+    <div class="line"><button id="mic-config">Настроить микрофон</button>
     <label><input id="echo" type="checkbox" class="toggle" ${r.echo ? "checked" : ""} ${disabled}> Эхоподавление</label>
     <label>Задержка <input type="range" min="0" max="200" value="${r.echo_delay}" id="delay" ${disabled}><output>${r.echo_delay} мс</output></label></div>
     <div class="line"><button id="record" ${recording ? "disabled" : ""}>Записать 5 с</button><audio id="clip" controls ${clipUrl ? `src="${clipUrl}"` : "hidden"}></audio><span>Только в памяти приложения</span></div></details>
@@ -295,7 +202,6 @@ function extras() {
       }
     };
   const rebuild = (id) => {
-    p.backup = p.priority[0] || "";
     save();
     routing();
     $("#" + id).open = true;
@@ -304,8 +210,8 @@ function extras() {
     (x) =>
       (x.onchange = () => {
         if (!x.value) return;
-        const list = r.extra[x.dataset.add];
-        if (list.length >= 7) return notify("До 8 программ на канал");
+        const list = p.channels[x.dataset.add].copies;
+        mix().buses[0].muted[x.dataset.add] = true;
         list.push(x.value);
         rebuild("group");
       }),
@@ -314,7 +220,7 @@ function extras() {
     (x) =>
       (x.onclick = () => {
         const [i, j] = x.dataset.remove.split(":");
-        r.extra[i].splice(j, 1);
+        p.channels[i].copies.splice(j, 1);
         rebuild("group");
       }),
   );
@@ -324,7 +230,7 @@ function extras() {
         const k = ordered[x.dataset.role];
         if (
           +x.value === 2 &&
-          [r.stream, r.mic_out, ...r.overrides].includes(k)
+          [r.stream, ...p.channels.flatMap((c) => c.targets)].includes(k)
         ) {
           notify("Сначала уберите устройство из активных маршрутов");
           rebuild("order");
@@ -355,18 +261,15 @@ function extras() {
       (x.oninput = () => {
         const a = x.dataset.angle,
           s = x.dataset.space;
-        if (a !== undefined) r.angle[a] = +x.value;
-        else if (s !== undefined) r.spatial[s] = x.value / 100;
+        if (a !== undefined) p.channels[a].angle = +x.value;
+        else if (s !== undefined) p.channels[s].spatial = x.value / 100;
         else r.echo_delay = +x.value;
         x.nextElementSibling.textContent =
           x.value + (a !== undefined ? "°" : s !== undefined ? "%" : " мс");
         save();
       }),
   );
-  $("#micout").onchange = (e) => {
-    r.mic_out = e.target.value;
-    save();
-  };
+  $("#mic-config").onclick = () => openChannel(mic());
   $("#echo").onchange = (e) => {
     r.echo = e.target.checked;
     save();
@@ -386,8 +289,7 @@ async function nextDevice() {
       (x) =>
         devices.outputs.includes(x) &&
         !profile().exclude.includes(x) &&
-        ![r.stream, r.mic_out].includes(x) &&
-        !r.inputs.includes("Loop · " + x),
+        r.stream !== x,
     );
   if (opts.length < 2) return notify("Подключите второй выход");
   const next =
@@ -399,7 +301,7 @@ async function nextDevice() {
   profile().priority = [...new Set([previous, ...profile().priority])].filter(
     (x) => x && x !== next,
   );
-  profile().backup = profile().priority[0] || "";
+
   save();
   if (wasRunning) await power();
   else render();
@@ -410,7 +312,7 @@ async function autoCheck() {
     !native ||
     busy ||
     autoBusy ||
-    $("dialog").open ||
+    $("dialog[open]") ||
     !data.profiles.some((p) => p.trigger)
   )
     return;
@@ -447,8 +349,8 @@ function connectControls() {
   native.event
     .listen("midi-cc", ({ payload: [cc, value] }) => {
       const i = data.cc.indexOf(cc);
-      if (i < 0) return;
-      if (i === 6) {
+      if (i < 0 || i > master() + 1) return;
+      if (i === master() + 1) {
         current().balance = clamp((value - 64) / (value < 64 ? 64 : 63), -1, 1);
         $(".chat input").value = current().balance * 100;
         $(".chat input").oninput();
@@ -474,10 +376,10 @@ function connectControls() {
   setInterval(autoCheck, 3500);
 }
 function midiSettings() {
-  const labels = [...names, "Баланс игры и чата"];
+  const labels = [...names, "Мастер", "Баланс игры и чата"];
   return `<details><summary>MIDI · фейдеры и баланс</summary><p>Назначьте номера Control Change на контроллере. Они управляют выбранным миксом.</p>
     <div class="line"><label>Контроллер<select id="midi">${selectHtml(midiPorts, data.midi, "Выключен")}</select></label><button id="rescan">Обновить</button></div>
-    <div class="line">${labels.map((n, i) => `<label>${n} <input data-cc="${i}" type="number" min="0" max="127" value="${data.cc?.[i] ?? i}"></label>`).join("")}</div></details>`;
+    <div class="line">${labels.map((n, i) => `<label>${n} <input data-cc="${i}" type="number" min="0" max="127" value="${data.cc?.[i] ?? ""}"></label>`).join("")}</div></details>`;
 }
 async function driverPanel() {
   const target = $("#driver-body");
@@ -486,18 +388,37 @@ async function driverPanel() {
   try {
     const info = await invoke("driver_info");
     if (!info) throw Error("Диагностика недоступна");
+    driverStatus = info;
     const present = info.devices.length;
+    const absent = requiredSlots().filter(
+      (slot) => !info.devices.some(([id]) => id === slot),
+    );
     target.innerHTML = `<p>${info.verified ? "Подпись пакета проверена при сборке." : info.embedded ? "Драйвер встроен в Fadewire. Установка недоступна до получения подписи Microsoft." : "В этой сборке нет пакета драйвера."} Подключено устройств: ${present}.</p>
-    <div class="line"><button id="driver-install" ${info.verified && !running && !busy && present < 6 ? "" : "disabled"}>Установить устройства</button>
+    <p>${absent.length ? "Нужны устройства · " + absent.map(slotLabel).join(", ") : "Устройства активного профиля установлены."}</p>
+    <div class="line"><button id="driver-install" ${info.verified && !running && !busy && absent.length ? "" : "disabled"}>Установить устройства</button>
     <button id="driver-remove" ${present && !running && !busy ? "" : "disabled"}>Удалить устройства</button>
     <button id="driver-refresh">Обновить статус</button>
-    ${present ? '<button id="wire">Заполнить пустые маршруты</button>' : ""}</div>
+</div>
     ${info.devices.map(([id, text]) => `<div class="line"><span>${esc(text)}</span><label>Буфер, сэмплы<input type="number" step="1" min="48" max="480" value="96" data-id="${id}"></label><button data-buffer="${id}" ${running || busy ? "disabled" : ""}>Применить</button></div>`).join("")}
+    <p>${info.apo_verified ? "Пакет эффекта для совместимого физического микрофона имеет подпись." : info.apo_embedded ? "Модуль APO встроен. Для активации нужен подписанный пакет, совместимый с вашей моделью микрофона." : "Для этого микрофона нет комплекта APO."}</p>
+    <button id="install-apo" ${info.apo_verified && !busy && !running ? "" : "disabled"}>Установить эффект микрофона</button>
     <pre></pre>`;
-    if ($("#wire")) {
-      $("#wire").disabled = busy || running;
-      $("#wire").onclick = wireDriver;
-    }
+    $("#install-apo").onclick = async (e) => {
+      if (!e.target.dataset.ok) {
+        e.target.dataset.ok = "1";
+        e.target.textContent = "Подтвердить установку";
+        return;
+      }
+      try {
+        await invoke("install_effect");
+        notify(
+          "Пакет эффекта зарегистрирован. Проверьте устройство после перезапуска Windows.",
+        );
+      } catch (error) {
+        notify(error);
+      }
+    };
+
     target.querySelector("pre").textContent = info.diagnostics;
     $("#driver-refresh").onclick = () => {
       delete target.dataset.ready;
@@ -516,9 +437,10 @@ async function driverPanel() {
         }
         button.disabled = true;
         try {
-          await invoke("driver_change", { install: action === "install" });
-          notify("Устройства обновлены");
-          await refreshDevices();
+          await provision(
+            action === "install" ? absent : info.devices.map(([id]) => id),
+            action === "install",
+          );
         } catch (error) {
           notify(error);
           button.disabled = false;
@@ -542,30 +464,4 @@ async function driverPanel() {
   } catch (e) {
     target.textContent = String(e);
   }
-}
-
-const sockets = ["Game", "Chat", "Media", "Aux", "Mic", "Stream"];
-function socket(key) {
-  return sockets.find((n) =>
-    display(key)
-      ?.toLowerCase()
-      .includes("fadewire " + n.toLowerCase()),
-  );
-}
-function wireDriver() {
-  // Fill unused slots only. Never change a Windows default endpoint.
-  const r = routes();
-  const inputs = devices.inputs.filter((k) => k.startsWith("In · "));
-  const outputs = devices.outputs.filter((k) => !profile().exclude.includes(k));
-  const only = (list, name) => {
-    const found = list.filter((k) => socket(k) === name);
-    return found.length === 1 ? found[0] : "";
-  };
-  for (let i = 0; i < 4; i++) r.inputs[i] ||= only(inputs, sockets[i]);
-  r.mic_out ||= only(outputs, "Mic");
-  r.stream ||= only(outputs, "Stream");
-  save();
-  routing();
-  footer();
-  notify("Проверьте назначенные каналы и физический выход для наушников.");
 }

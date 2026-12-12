@@ -132,9 +132,9 @@ Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section he
 
 ## Layout
 
-The six columns share a border and divide the available width equally. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
+The channel columns share a border and divide the available width equally. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
 
-At widths up to 1040px, tighten navigation and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep all six strips visible.
+At widths up to 1040px, tighten navigation and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep the two starting strips visible.
 
 ## Elevation & Depth
 
@@ -166,4 +166,10 @@ Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px 
 
 Keep the brand, navigation, profile selector and three caption buttons in the same fixed header. The 60 px header compresses to 52 px in short windows. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
 
-At 875 px or less the navigation becomes icon-only with accessible names and tooltips. At 625 px or less move it to a second row and show the labels again. Preserve six simultaneous faders down to a 480 px window, with the EQ parameters below the curve. Only the workspace scrolls. A profile editor makes the mixer controls inert and leaves the window controls active.
+At 875 px or less the navigation becomes icon-only with accessible names and tooltips. At 625 px or less move it to a second row and show the labels again. Keep Game and Mic visible down to a 480 px window, with the EQ parameters below the curve. Only the workspace scrolls. A profile editor makes the mixer controls inert and leaves the window controls active.
+
+## Configurable mixer
+
+Start with Game and Mic. The master is a horizontal gain control above the channel bank. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
+
+For more channels keep the touch targets intact and scroll the bank horizontally. The sound panel replaces the EQ panel temporarily and leaves the mixer visible. Show the structural loading placeholders before starting device discovery.

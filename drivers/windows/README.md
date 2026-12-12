@@ -6,7 +6,9 @@ FadewireBus builds into the desktop project. The app owns the setup flow, endpoi
 
 Adapted under the [MIT license](LICENSE) from [Cableloom at 58f72a6](https://github.com/n3dypop/cableloom/tree/58f72a6abc0aec3672561c4c81c6618344f64643). Changes include the Fadewire hardware ID, service, package, interface GUID, channel labels, Rust 2024 bindings, embedded package handling, provisioning and rollback. The upstream GUI and VST host are excluded.
 
-The six managed slots are Game, Chat, Media, Aux, Mic and Stream. Each pair is a 48 kHz stereo cable. For Game through Aux, send the Windows app to the playback side and select the recording side as a Fadewire input. For Mic and Stream select the playback side as a Fadewire output and the recording side in the receiving program. The kernel transfer queue accepts 16/24/32-bit PCM. The desktop uses shared-mode float.
+Each mix has a stable numbered endpoint pair. Slots 1–4 map to Game, Chat, Media and Aux. Slot 5 is reserved for Mic and 6 for Stream. IDs 7–9999 are available for additional mixes. The active profile requests only the slots it needs. Each Windows installation is explicit and requires a signed package and UAC. The driver receives a validated slot list, and rolls back only newly created devices on failure. The limit is a device ID range, not a simultaneous throughput guarantee.
+
+For playback mixes the app consumes the capture side of each cable. For Mic and Stream the app sends to the render side. The [physical microphone effect](apo/README.md) uses neither side. The kernel transfer queue accepts 16/24/32-bit PCM. The desktop uses shared-mode float.
 
 ## Build and verification
 
@@ -24,3 +26,6 @@ target/core-tests
 ```
 
 Cross-compilation and simulation cannot confirm kernel loading, signal delivery, suspend/resume, device teardown or uninstall. Those tests remain open.
+
+
+On a Windows test machine with signed Game and Mic devices installed and no other playback, run `cargo test --locked windows_virtual_devices_isolate_test_tones -- --ignored --nocapture`. It emits a quiet synthetic tone into Game, verifies reception and checks isolation from Mic. It does not open a physical microphone or change the Windows default.

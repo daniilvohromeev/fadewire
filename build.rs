@@ -55,7 +55,48 @@ fn embedded_driver(out: &Path) {
         }
     }
 }
+fn embedded_effect(out: &Path) {
+    println!("cargo:rerun-if-env-changed=FADEWIRE_APO_DIR");
+    let source = env::var_os("FADEWIRE_APO_DIR").map(PathBuf::from);
+    let signed = source
+        .as_ref()
+        .is_some_and(|p| p.join("capture.cat").exists() || p.join("fadewire_mic.cat").exists());
+    for name in [
+        "fadewire_mic.dll",
+        "fadewire_mic.inf",
+        "fadewire_mic.cat",
+        "capture.inf",
+        "capture.cat",
+    ] {
+        let dest = out.join(name);
+        if let Some(dir) = source.as_ref().filter(|_| signed || name.ends_with(".dll")) {
+            let src = dir.join(name);
+            println!("cargo:rerun-if-changed={}", src.display());
+            if signed && !name.ends_with(".cat") {
+                let cat = if name.starts_with("capture") {
+                    "capture.cat"
+                } else {
+                    "fadewire_mic.cat"
+                };
+                assert!(
+                    Command::new("signtool.exe")
+                        .args(["verify", "/kp", "/c"])
+                        .arg(dir.join(cat))
+                        .arg(&src)
+                        .status()
+                        .expect("WDK SignTool")
+                        .success(),
+                    "Invalid capture package"
+                );
+            }
+            fs::copy(src, dest).expect("Capture package incomplete");
+        } else {
+            fs::write(dest, []).unwrap();
+        }
+    }
+}
 fn main() {
+    embedded_effect(&PathBuf::from(env::var_os("OUT_DIR").unwrap()));
     embedded_driver(&PathBuf::from(env::var_os("OUT_DIR").unwrap()));
     tauri_build::build()
 }

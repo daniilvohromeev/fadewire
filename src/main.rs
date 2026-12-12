@@ -3,14 +3,18 @@
 mod audio;
 mod bridge;
 mod control;
+mod direct;
 #[path = "../drivers/windows/src/mod.rs"]
 mod driver;
 mod dsp;
+mod endpoints;
 mod frame;
+mod pads;
 #[cfg(windows)]
 mod policy;
 #[cfg(windows)]
 mod process;
+mod routes;
 mod sessions;
 mod spatial;
 mod voice;
@@ -22,7 +26,9 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[tauri::command]
 async fn devices() -> Result<audio::Devices, String> {
-    audio::devices()
+    tauri::async_runtime::spawn_blocking(audio::devices)
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn start(engine: State<'_, Engine>, routes: Routes, mix: Mix) -> Result<(), String> {
@@ -50,7 +56,9 @@ async fn apps(
     volume: Option<f32>,
     muted: Option<bool>,
 ) -> Result<Vec<sessions::Session>, String> {
-    sessions::sessions(pid, volume, muted)
+    tauri::async_runtime::spawn_blocking(move || sessions::sessions(pid, volume, muted))
+        .await
+        .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn route_app(pid: u32, name: String, device: String) -> Result<(), String> {
@@ -62,6 +70,21 @@ async fn route_app(pid: u32, name: String, device: String) -> Result<(), String>
     {
         let _ = (pid, name, device);
         Err("Доступно только в Windows 11".into())
+    }
+}
+#[tauri::command]
+fn sound_settings() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg("ms-settings:sound")
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Только Windows".into())
     }
 }
 #[tauri::command]
@@ -99,6 +122,13 @@ fn shortcuts(app: tauri::AppHandle, keys: Vec<String>) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+fn pad(engine: State<'_, Engine>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(pcm) => engine.sound(pcm),
+        _ => Err("Ожидается PCM".into()),
+    }
+}
+#[tauri::command]
 fn obs_url() -> String {
     bridge::url()
 }
@@ -108,11 +138,19 @@ fn clip(engine: State<'_, Engine>, start: bool) -> Result<tauri::ipc::Response, 
 }
 fn main() {
     #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("--fadewire-apo") {
+        std::process::exit(if driver::provision_effect().is_ok() {
+            0
+        } else {
+            1
+        });
+    }
+    #[cfg(windows)]
     if let Some(action) = std::env::args().nth(1)
         && matches!(action.as_str(), "--fadewire-install" | "--fadewire-remove")
     {
         std::process::exit(
-            if driver::provision(action == "--fadewire-install").is_ok() {
+            if driver::provision(action == "--fadewire-install", std::env::args().nth(2)).is_ok() {
                 0
             } else {
                 1
@@ -138,7 +176,9 @@ fn main() {
             driver::driver_info,
             driver::driver_delay,
             driver::driver_change,
+            driver::install_effect,
             clip,
+            pad,
             obs_url,
             control::midi,
             control::midi_ports,
@@ -150,6 +190,7 @@ fn main() {
             status,
             apps,
             system_mixer,
+            sound_settings,
             route_app,
             shortcuts
         ])

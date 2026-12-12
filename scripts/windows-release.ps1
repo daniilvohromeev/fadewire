@@ -1,5 +1,5 @@
 # Run from a Visual Studio Developer PowerShell with WDK, Python, NSIS and Rust.
-param([string]$SignedDriverDirectory, [string]$CertificateThumbprint)
+param([string]$SignedDriverDirectory, [string]$SignedEffectDirectory, [string]$CertificateThumbprint)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 function Invoke-VerifiedCommand([string]$File, [string[]]$Arguments) {
@@ -14,7 +14,13 @@ if ($SignedDriverDirectory) {
     $env:FADEWIRE_DRIVER_DIR = $null
     $env:FADEWIRE_BUILD_WDK = '1'
 }
-Invoke-VerifiedCommand 'cargo' @('test','--locked')
+if ($SignedEffectDirectory) {
+    $env:FADEWIRE_APO_DIR = (Resolve-Path $SignedEffectDirectory).Path
+} else {
+    Invoke-VerifiedCommand 'cargo' @('build','--release','--locked','-p','fadewire-mic','--target','x86_64-pc-windows-msvc')
+    $env:FADEWIRE_APO_DIR = (Resolve-Path 'target\x86_64-pc-windows-msvc\release').Path
+}
+Invoke-VerifiedCommand 'cargo' @('test','--workspace','--locked')
 Invoke-VerifiedCommand 'cargo' @('build','--release','--locked','--target','x86_64-pc-windows-msvc')
 Copy-Item 'target\x86_64-pc-windows-msvc\release\fadewire.exe' "$dist\Fadewire.exe"
 Copy-Item 'docs\START-RU.md' "$dist\START-RU.txt"
@@ -28,7 +34,7 @@ function Sign-Fadewire([string]$Path) {
 }
 Sign-Fadewire "$dist\Fadewire.exe"
 Invoke-VerifiedCommand 'makensis.exe' @("/DDIST=$dist",'packaging\windows.nsi')
-$setup = Join-Path $dist 'Fadewire-0.2.1-alpha.3-Setup-x64.exe'
+$setup = Join-Path $dist 'Fadewire-0.3.0-alpha.4-Setup-x64.exe'
 Invoke-VerifiedCommand 'python' @('scripts/verify_setup.py',$dist)
 Sign-Fadewire $setup
 Get-FileHash -Algorithm SHA256 $setup

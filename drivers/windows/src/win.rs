@@ -314,8 +314,8 @@ pub fn devices() -> Result<Vec<Device>, String> {
     }
 }
 pub fn delay(id: u32, frames: u32) -> Result<(), String> {
-    if !(1..=8).contains(&id) || !(48..=480).contains(&frames) {
-        return Err("ID must be 1..8 and delay 48..480 frames.".into());
+    if !(1..=super::MAX_SLOT).contains(&id) || !(48..=480).contains(&frames) {
+        return Err("ID must be 1..9999 and delay 48..480 frames.".into());
     }
     let all = devices()?;
     let found = all
@@ -388,8 +388,8 @@ pub fn stage(path: &str) -> Result<String, String> {
     }
 }
 fn instance(id: u32) -> Result<Vec<u16>, String> {
-    if !(1..=8).contains(&id) {
-        return Err("Cable ID must be 1..8.".into());
+    if !(1..=super::MAX_SLOT).contains(&id) {
+        return Err("Cable ID must be 1..9999.".into());
     }
     Ok(wide(&format!(r"ROOT\FADEWIREBUS\{id:04}")))
 }
@@ -427,7 +427,7 @@ pub fn add(id: u32) -> Result<String, String> {
                 set.0,
                 name.as_ptr(),
                 &MEDIA,
-                wide(&format!("Fadewire {}", super::LABELS[(id - 1) as usize])).as_ptr(),
+                wide(&format!("Fadewire {}", super::slot_name(id))).as_ptr(),
                 null_mut(),
                 0,
                 &mut info,
@@ -439,7 +439,7 @@ pub fn add(id: u32) -> Result<String, String> {
             &set,
             &info,
             12,
-            &format!("Fadewire {}", super::LABELS[(id - 1) as usize]),
+            &format!("Fadewire {}", super::slot_name(id)),
             false,
         )?;
         set_text(&set, &info, 13, &id.to_string(), false)?;
@@ -584,15 +584,26 @@ struct ShellInfo {
 unsafe extern "system" {
     fn ShellExecuteExW(info: *mut ShellInfo) -> i32;
 }
-pub fn elevated(install: bool) -> Result<String, String> {
+pub fn elevated(install: bool, slots: &[u32]) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = wide(exe.to_str().ok_or("Executable path is not Unicode.")?);
     let verb = wide("runas");
-    let parameters = wide(if install {
+    let operation = if install && slots.is_empty() {
+        "--fadewire-apo"
+    } else if install {
         "--fadewire-install"
     } else {
         "--fadewire-remove"
-    });
+    };
+    let ids = slots
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    if ids.len() > 30000 {
+        return Err("Слишком много устройств за один раз".into());
+    }
+    let parameters = wide(&format!("{operation} {ids}"));
     unsafe {
         let mut info: ShellInfo = zeroed();
         info.size = size_of::<ShellInfo>() as u32;
@@ -629,3 +640,20 @@ pub fn elevated(install: bool) -> Result<String, String> {
 const _: () = assert!(size_of::<DevInfo>() == 32);
 const _: () = assert!(size_of::<InterfaceInfo>() == 32);
 const _: () = assert!(size_of::<ShellInfo>() == 112);
+
+pub fn bind_effect(path: &std::path::Path) -> Result<(), String> {
+    #[link(name = "newdev")]
+    unsafe extern "system" {
+        fn DiInstallDriverW(parent: Handle, inf: *const u16, flags: u32, reboot: *mut i32) -> i32;
+    }
+    let inf = wide(path.to_str().ok_or("INF path")?);
+    let mut reboot = 0;
+    // Windows checks the catalog and matches the targeted PnP identifier.
+    // No force-install flag, generic audio class match or registry edits.
+    unsafe {
+        check(
+            DiInstallDriverW(null_mut(), inf.as_ptr(), 0, &mut reboot),
+            "Install signed capture effect",
+        )
+    }
+}

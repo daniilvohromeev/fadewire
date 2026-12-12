@@ -13,6 +13,12 @@ const esc = (x) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  dots: "M4 12h.2M12 12h.2M20 12h.2",
+  plus: "M12 5v14M5 12h14",
+  pads: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  grip: "M8 5h.3M8 12h.3M8 19h.3M15 5h.3M15 12h.3M15 19h.3",
+  play: "M7 4l12 8-12 8z",
+  down: "M6 9l6 6 6-6",
   link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
   tray: "M3 15v5h18v-5M12 3v12m-5-5 5 5 5-5",
   mixer:
@@ -40,16 +46,6 @@ const paths = {
 };
 const icon = (key, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
-const names = ["Игра", "Чат", "Медиа", "AUX", "Микрофон", "Мастер"],
-  symbols = ["game", "chat", "media", "aux", "mic", "master"];
-const colors = [
-  "#b99aff",
-  "#64dfbd",
-  "#ffbb6f",
-  "#75baff",
-  "#ff899f",
-  "#e9ebfa",
-];
 const pages = ["Микшер", "Маршруты", "Приложения", "Клавиши"];
 const presets = {
   Ровный: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -70,43 +66,13 @@ const bands = (p) =>
     shape: "peak",
   }));
 const fill = (n, v) => Array(n).fill(v);
-const defaults = () => ({
-  name: "Основной",
-  routes: {
-    inputs: fill(5, ""),
-    denoise: fill(5, false),
-    monitor: "",
-    stream: "",
-    overrides: fill(5, ""),
-  },
-  backup: "",
-  mix: {
-    mic_off: false,
-    strips: names.slice(0, 5).map(() => ({
-      eq: true,
-      bands: bands("Ровный"),
-      gate: -80,
-      compression: 0,
-      width: 1,
-      pan: 0,
-      trim: 0,
-      normalize: 0,
-      crossfeed: 0,
-    })),
-    buses: [
-      [0.82, 0.7, 0.56, 0.4, 0.75, 0.86],
-      [0.67, 0.6, 0.35, 0.3, 0.85, 0.85],
-    ].map((levels, i) => ({
-      levels,
-      muted: [false, false, false, false, i === 0, false],
-      solo: fill(5, false),
-      balance: 0,
-    })),
-  },
-});
 let data = { profiles: [defaults()], index: 0, keys: fill(7, "") };
 try {
-  data = JSON.parse(localStorage.getItem("fadewire.v1")) || data;
+  data =
+    JSON.parse(
+      localStorage.getItem("fadewire.v2") ||
+        localStorage.getItem("fadewire.v1"),
+    ) || data;
 } catch {}
 try {
   data.profiles = data.profiles.map(migrate);
@@ -155,7 +121,7 @@ function notify(message) {
 $("#notice").onclick = () => ($("#notice").hidden = true);
 function save() {
   try {
-    localStorage.setItem("fadewire.v1", JSON.stringify(data));
+    localStorage.setItem("fadewire.v2", JSON.stringify(data));
   } catch {
     notify("Профиль не сохранён. Проверьте свободное место.");
   }
@@ -181,10 +147,8 @@ async function update() {
   }
 }
 function selectChannel(i) {
-  if (i === 5) {
-    go(1);
-    return;
-  }
+  padsOpen = false;
+  $("#show-pads").setAttribute("aria-pressed", false);
   channel = i;
   $$(".strip").forEach((el, k) =>
     el.classList.toggle("selected", k === channel),
@@ -192,7 +156,8 @@ function selectChannel(i) {
   editor();
 }
 function render() {
-  if (page === 0) $(".workspace").scrollTop = 0;
+  if (page === 0 && document.querySelector(".page"))
+    $(".workspace").scrollTop = 0;
   $("nav").innerHTML = pages
     .map(
       (n, i) =>
@@ -217,6 +182,7 @@ function render() {
         go(0);
       }),
   );
+  $(".chat").hidden = mix().chat === null;
   const balance = $(".chat input"),
     label = () =>
       ($(".chat small").textContent =
@@ -249,6 +215,7 @@ function go(i) {
   render();
   if (i === 2) refreshApps();
   if (i === 1) refreshDevices();
+  if (i === 0) refreshApps();
 }
 function footer() {
   const output = bus
@@ -264,87 +231,6 @@ function footer() {
   $(".device").onclick = () => go(1);
   $("#hide").onclick = () => invoke("hide_window").catch(notify);
   $("footer .end").onclick = () => shortcut(0);
-}
-function bank() {
-  const b = current();
-  $("main").innerHTML = `<section class="bank" aria-label="Каналы">${names
-    .map((n, i) => {
-      const key =
-        i === 5
-          ? bus
-            ? routes().stream
-            : backupActive
-              ? backupActive
-              : routes().monitor
-          : routes().inputs[i];
-      const source =
-        (display(key) || "").replace(/^(Loop|In|App) · /, "") +
-        (i < 5 && routes().extra[i].length
-          ? " +" + routes().extra[i].length
-          : "");
-      const v = Math.round(b.levels[i] * 100);
-      return `<div class="strip ${i === channel ? "selected" : ""} ${i === 5 ? "master" : ""}" style="--accent:${colors[i]}">
-    <button class="stripname" title="${i === 5 ? "Выходы" : "Настроить канал"}">${icon(symbols[i], 21)}${n}</button>
-    <button class="source" title="${esc(source || "Настроить маршрут")}">${esc(source || (i === 5 ? "Выбрать выход" : "Назначить вход"))}</button>
-    <div class="readout"><span>${v}</span><small>%</small></div>
-    <div class="fader"><div class="rail"><i style="height:${v}%"></i></div>
-    <input type="range" min="0" max="100" value="${v}" aria-label="Громкость · ${n}">
-    <div class="scale" aria-hidden="true">${[0, 6, 12, 24, 36, 48].map((d) => `<i style="top:${(d / 48) * 100}%">${d === 0 ? 0 : "−" + d}</i>`).join("")}</div>
-    <div class="meter" title="Пиковый уровень, дБFS"><b><i></i></b><b><i></i></b></div></div>
-    <div class="buttons"><button class="cut" aria-label="Отключить · ${n}" title="Отключить звук · ${n}">${icon("mute", 17)}</button>
-    ${i < 5 ? `<button class="solo" aria-label="Соло · ${n}" title="Соло · ${n}">S</button>` : ""}<button class="link" aria-label="Связать уровни · ${n}" aria-pressed="${profile().linked[i]}" title="Менять громкость в обоих миксах">${icon("link", 15)}</button></div></div>`;
-    })
-    .join("")}</section><section class="editor"></section>`;
-  $$(".strip").forEach((el, i) => {
-    const input = el.querySelector("input");
-    el.querySelector(".stripname").onclick = () => selectChannel(i);
-    el.querySelector(".source").onclick = () => {
-      if (i < 5) channel = i;
-      go(1);
-    };
-    el.querySelector(".link").onclick = (e) => {
-      profile().linked[i] = !profile().linked[i];
-      e.currentTarget.setAttribute("aria-pressed", profile().linked[i]);
-      save();
-    };
-    input.oninput = () => {
-      setLevel(bus, i, input.value / 100);
-      el.querySelector(".readout span").textContent = input.value;
-      el.querySelector(".rail i").style.height = input.value + "%";
-      update();
-    };
-    input.ondblclick = () => {
-      input.value = 100;
-      input.oninput();
-    };
-    el.querySelector(".cut").onclick = () => {
-      b.muted[i] = !b.muted[i];
-      states();
-      update();
-    };
-    if (i < 5)
-      el.querySelector(".solo").onclick = () => {
-        b.solo[i] = !b.solo[i];
-        states();
-        update();
-      };
-  });
-  states();
-  editor();
-}
-function states() {
-  const b = current();
-  $$(".strip").forEach((el, i) => {
-    el.classList.toggle(
-      "mute",
-      b.muted[i] ||
-        (mix().mic_off && i === 4) ||
-        (i < 5 && b.solo.some(Boolean) && !b.solo[i]),
-    );
-    el.querySelector(".cut").setAttribute("aria-pressed", b.muted[i]);
-    if (i < 5)
-      el.querySelector(".solo").setAttribute("aria-pressed", b.solo[i]);
-  });
 }
 function presetName() {
   return (
@@ -559,73 +445,6 @@ function draw() {
   $('[data-key="db"]').disabled = isCut(s.bands[band]);
   $$(".params input").forEach((x) => (x.value = s.bands[band][x.dataset.key]));
 }
-function deviceMenu(list, value, placeholder, key, i = "") {
-  const choices = ["", ...new Set([...list, ...(value ? [value] : [])])];
-  return `<select aria-label="${placeholder} ${names[i] || ""}" data-route="${key}" data-index="${i}" ${running || busy ? "disabled" : ""}>${choices.map((n) => `<option value="${esc(n)}" ${selected(n, value)}>${esc(display(n) || placeholder)}${n && !list.includes(n) ? " (недоступно)" : ""}</option>`).join("")}</select>`;
-}
-function routing() {
-  const r = routes(),
-    out = devices.outputs.filter((n) => !profile().exclude.includes(n));
-  $("main").innerHTML = `<section class="page">
-  <div class="section"><h2>Маршруты</h2><div class="actions"><button id="refresh">${icon("reset")}Обновить</button><button id="system">Микшер Windows</button></div></div>
-  <div class="settings"><label>Для меня${deviceMenu(out, r.monitor, "Выберите выход", "monitor")}</label>
-  <label>Стрим${deviceMenu([...out, OBS], r.stream, "Без трансляции", "stream")}</label>
-  </div>
-  <div class="routing top"><span>Канал</span><span>Источник звука</span><span>Выход для меня</span><span>Шумоподавление</span></div>
-  ${r.inputs
-    .map(
-      (
-        input,
-        i,
-      ) => `<div class="routing"><span class="title" style="--accent:${colors[i]}">${icon(symbols[i])}${names[i]}</span>
-    ${deviceMenu(devices.inputs, input, "Не назначен", "inputs", i)}${deviceMenu(out, r.overrides[i], "Общий выход", "overrides", i)}<input type="checkbox" class="toggle" aria-label="Шумоподавление · ${names[i]}" data-noise="${i}" ${r.denoise[i] ? "checked" : ""} ${running || busy ? "disabled" : ""}></div>`,
-    )
-    .join("")}
-  <p>${running ? "Остановите звук, чтобы изменить маршруты." : "In — вход устройства. App — звук программы. Loop — весь выход Windows. Для OBS выберите «OBS · Fadewire» в поле «Стрим»."}</p>
-  <p>App и Loop сохраняют исходное воспроизведение. Чтобы избежать эха, не дублируйте его в наушниках. Шумоподавление речи сводит звук в моно.</p><div id="advanced"></div></section>`;
-  extras();
-  $("#refresh").onclick = refreshDevices;
-  $("#system").onclick = () => invoke("system_mixer").catch(notify);
-  $$("[data-noise]").forEach(
-    (x) =>
-      (x.onchange = () => {
-        r.denoise[+x.dataset.noise] = x.checked;
-        save();
-      }),
-  );
-  $$("[data-route]").forEach(
-    (x) =>
-      (x.onchange = () => {
-        const k = x.dataset.route;
-        if (k === "inputs") r.extra[+x.dataset.index] = [];
-        if (k === "inputs" && x.value.startsWith("App · ")) {
-          mix().buses[0].muted[+x.dataset.index] = true;
-          notify(
-            "Копия программы отключена в миксе «Для меня». Оригинал по-прежнему играет в Windows.",
-          );
-        }
-        if (x.dataset.index !== "") r[k][+x.dataset.index] = x.value;
-        else r[k] = x.value;
-        save();
-        extras();
-        footer();
-      }),
-  );
-}
-async function refreshDevices() {
-  if (!native) return;
-  try {
-    devices = await invoke("devices");
-    rememberIds();
-    if (!routes().monitor && !running)
-      routes().monitor = devices.default_output;
-    if (page === 1) routing();
-    else if (page === 0 && !running) bank();
-    footer();
-  } catch (e) {
-    notify(e);
-  }
-}
 function applications() {
   $("main").innerHTML =
     `<section class="page"><div class="section"><h2>Приложения Windows</h2><div class="actions"><button id="refresh">${icon("reset")}Обновить</button><button id="system">Назначить выход в Windows</button></div></div>
@@ -638,7 +457,13 @@ function applications() {
               a,
             ) => `<div class="row approle"><span>${esc(a.name)} · ${a.pid}</span><input aria-label="Громкость ${esc(a.name)}" type="range" min="0" max="100" value="${Math.round(a.volume * 100)}">
     <select aria-label="Выход приложения"><option disabled selected value="pending">Назначить выход</option>${selectHtml(
-      devices.outputs.filter((n) => !profile().exclude.includes(n)),
+      [
+        ...profile()
+          .channels.slice(0, -1)
+          .map((c) => pair(c.slot)?.render)
+          .filter(Boolean),
+        ...availableOutputs(),
+      ],
       "none",
       "По умолчанию",
     )}</select>
@@ -681,38 +506,15 @@ function applications() {
 async function refreshApps(args = {}) {
   try {
     apps = await invoke("apps", args);
+    devices.programs = [...new Set(apps.map((a) => a.name))];
     appError = "";
   } catch (e) {
     apps = [];
     appError = String(e);
   }
   if (page === 2) applications();
+  if (page === 0) renderTiles();
 }
-const maps = [];
-for (let side = 0; side < 2; side++)
-  for (let i = 0; i < 6; i++)
-    for (const [action, label] of [
-      ["mute", "Вкл/выкл"],
-      ["up", "Громче"],
-      ["down", "Тише"],
-    ])
-      maps.push({
-        side,
-        i,
-        action,
-        label: `${side ? "Стрим" : "Для меня"} · ${names[i]} · ${label}`,
-      });
-const actions = [
-  "Микрофон в обоих миксах",
-  "Звук для меня",
-  "Звук стрима",
-  "Громче для меня",
-  "Тише для меня",
-  "Больше игры для меня",
-  "Больше чата для меня",
-  "Следующий выход для меня",
-  ...maps.map((m) => m.label),
-];
 function keyboard() {
   const row = (a, i) =>
     `<label class="row"><span>${a}</span><input data-keymap="${i}" placeholder="Не назначено" maxlength="45" value="${esc(data.keys[i] || "")}"></label>`;
@@ -724,8 +526,11 @@ function keyboard() {
     .map(
       (side) =>
         `<details><summary>Каналы · ${side ? "Стрим" : "Для меня"}</summary>${actions
-          .slice(8 + side * 18, 26 + side * 18)
-          .map((a, i) => row(a, 8 + side * 18 + i))
+          .slice(
+            8 + (side * maps.length) / 2,
+            8 + ((side + 1) * maps.length) / 2,
+          )
+          .map((a, i) => row(a, 8 + (side * maps.length) / 2 + i))
           .join("")}</details>`,
     )
     .join("")}
@@ -740,11 +545,16 @@ function keyboard() {
   };
   $("#register").onclick = async () => {
     const keys = $$("[data-keymap]").map((x) => x.value.trim());
-    const cc = $$("[data-cc]").map((x) => x.valueAsNumber),
+    const cc = $$("[data-cc]").map((x) =>
+        x.value === "" ? null : x.valueAsNumber,
+      ),
       name = $("#midi").value;
     if (
-      cc.some((x) => !Number.isInteger(x) || x < 0 || x > 127) ||
-      new Set(cc).size !== cc.length
+      cc.some(
+        (x) => x !== null && (!Number.isInteger(x) || x < 0 || x > 127),
+      ) ||
+      new Set(cc.filter((x) => x !== null)).size !==
+        cc.filter((x) => x !== null).length
     )
       return notify("Укажите уникальные номера MIDI CC от 0 до 127");
     if (
@@ -757,6 +567,7 @@ function keyboard() {
       await invoke("shortcuts", { keys });
       await invoke("midi", { name });
       Object.assign(data, { keys, midi: name, cc });
+      saveBindings();
       save();
       footer();
       notify("Назначения сохранены");
@@ -772,6 +583,7 @@ function shortcut(i) {
     b = m.buses[0];
   if (i === 7) return nextDevice().catch(notify);
   if (i >= 8) {
+    if (!maps[i - 8]) return;
     const { side, i: n, action } = maps[i - 8];
     const target = m.buses[side];
     if (action === "mute") target.muted[n] = !target.muted[n];
@@ -780,10 +592,10 @@ function shortcut(i) {
   if (i === 0) m.mic_off = !m.mic_off;
   if (i === 1 || i === 2) {
     const target = m.buses[i - 1];
-    target.muted[5] = !target.muted[5];
+    target.muted[master()] = !target.muted[master()];
   }
   if (i === 3 || i === 4)
-    setLevel(0, 5, b.levels[5] + (i === 3 ? 0.05 : -0.05));
+    setLevel(0, master(), b.levels[master()] + (i === 3 ? 0.05 : -0.05));
   if (i === 5 || i === 6)
     b.balance = clamp(b.balance + (i === 5 ? -0.1 : 0.1), -1, 1);
   update();
@@ -795,6 +607,8 @@ function shortcut(i) {
 }
 async function stop() {
   clearTimeout(timer);
+  padToken++;
+  padState(null);
   waiting = 0;
   await invoke("stop");
   running = false;
@@ -803,11 +617,6 @@ async function stop() {
 }
 async function power() {
   if (busy) return;
-  if (!running && !routes().inputs.some(Boolean)) {
-    go(1);
-    notify("Выберите источник звука хотя бы для одного канала");
-    return;
-  }
   busy = true;
   render();
   try {
@@ -818,6 +627,12 @@ async function power() {
       const r = chooseRoutes();
       await invoke("start", { routes: r, mix: mix() });
       running = true;
+      if (
+        r.channels
+          .slice(0, -1)
+          .some((c) => !readySlot(c.slot) && !c.copies.length)
+      )
+        notify("Часть миксов ждёт виртуальные устройства Fadewire.");
       update();
       page = 0;
       poll();
@@ -831,7 +646,7 @@ async function power() {
     render();
   }
 }
-let fade = fill(12, 0),
+let fade = [],
   timer;
 async function poll() {
   clearTimeout(timer);
@@ -839,6 +654,14 @@ async function poll() {
   try {
     const status = await invoke("status");
     if (!running) return;
+    if (status.failed && !busy && routes().mic_mode === "original") {
+      await stop();
+      render();
+      notify(
+        "Прервано соединение с эффектом микрофона или устройством. Микшер остановлен.",
+      );
+      return;
+    }
     if (status.failed && !busy) {
       busy = true;
       try {
@@ -849,7 +672,9 @@ async function poll() {
         const r = chooseRoutes();
         if (
           r.monitor !== previous ||
-          routes().overrides.some((k, i) => k && r.overrides[i] !== k)
+          profile().channels.some(
+            (c, i) => c.targets.length !== r.channels[i].targets.length,
+          )
         ) {
           await invoke("start", { routes: r, mix: mix() });
           running = true;
@@ -863,6 +688,7 @@ async function poll() {
         render();
       }
     }
+    if (!status.playing && activePad !== null) padState(null);
     if (status.waiting !== waiting) {
       waiting = status.waiting;
       footer();
@@ -873,7 +699,7 @@ async function poll() {
     }
     if (page === 0)
       $$(".meter i").forEach((m, i) => {
-        const x = status.peaks[bus][i];
+        const x = status.peaks[bus][i] || 0;
         fade[i] = Math.max(x, fade[i] * 0.72);
         m.style.height =
           clamp(100 + (20 * Math.log10(fade[i] || 1e-8) * 100) / 48, 0, 100) +
@@ -893,6 +719,9 @@ async function activate(i) {
   const micOff = mixSafeOff();
   if (running) await stop();
   data.index = i;
+  channel = 0;
+  syncLayout();
+  if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
   if (micOff) mix().mic_off = true;
   save();
   $("dialog").close();
@@ -903,9 +732,7 @@ $("#manage").innerHTML = icon("edit");
 $("#close").innerHTML = icon("close");
 $("#manage").onclick = () => {
   $("#name").value = profile().name;
-  const list = devices.inputs
-    .filter((n) => n.startsWith("App · "))
-    .map((n) => n.slice(6));
+  const list = devices.programs || [];
   $("#trigger").innerHTML = selectHtml(
     [...new Set([...list, profile().trigger].filter(Boolean))],
     profile().trigger,
@@ -979,7 +806,7 @@ $("#file").onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    if (file.size > 50000) throw Error();
+    if (file.size > 32000000) throw Error();
     const p = JSON.parse(await file.text());
     if (!validProfile(migrate(p))) throw Error();
     p.trigger = "";
@@ -994,12 +821,46 @@ $("#file").onchange = async (e) => {
     e.target.value = "";
   }
 };
-render();
-if (native) {
+syncLayout();
+async function boot() {
+  if (!native) {
+    skeleton = false;
+    render();
+    return;
+  }
+  const initial = refreshDevices();
+  setTimeout(() => {
+    if (skeleton) {
+      skeleton = false;
+      render();
+      notify("Ожидание аудиоустройств Windows…");
+    }
+  }, 6000);
+  await initial;
+  skeleton = false;
+  render();
   connectControls();
-  refreshDevices();
   native.event
     .listen("shortcut", (e) => shortcut(e.payload))
     .then(() => invoke("shortcuts", { keys: data.keys }))
     .catch(notify);
+  const pollSessions = async () => {
+    if (
+      !document.hidden &&
+      page === 0 &&
+      !dragging &&
+      !tileMenu &&
+      !sessionsBusy
+    ) {
+      sessionsBusy = true;
+      try {
+        await refreshApps();
+      } finally {
+        sessionsBusy = false;
+      }
+    }
+    setTimeout(pollSessions, 1700);
+  };
+  pollSessions();
 }
+requestAnimationFrame(() => requestAnimationFrame(boot));

@@ -11,21 +11,38 @@ const { chromium } = require("playwright"),
     const page = await browser.newPage({
       viewport: { width: 1200, height: 812 },
     });
-    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("pageerror", (e) => {
+      console.error(e);
+      errors.push(String(e));
+    });
     await page.addInitScript(() => {
       const devices = {
         default_output: "Studio Headphones",
-        outputs: ["Studio Headphones", "Stream Mix", "Auxiliary DAC"],
-        inputs: [
-          "Loop · Game Audio",
-          "Loop · Discord",
-          "Loop · Music",
-          "Loop · Browser",
-          "In · USB Microphone",
-          "App · Discord.exe",
-          "App · Meet.exe",
-        ],
+        default_input: "In · USB Microphone",
+        system_default: "game",
+        outputs: ["Studio Headphones", "Speakers", "Auxiliary DAC"],
+        inputs: ["In · USB Microphone", "In · Webcam"],
+        labels: {
+          "In · Webcam": "Webcam",
+          "In · USB Microphone": "USB Microphone",
+          game: "Fadewire Game",
+          chat: "Fadewire Chat",
+        },
+        sockets: {
+          1: { render: "game", capture: "In · game" },
+          2: { render: "chat", capture: "In · chat" },
+          5: { render: "mic", capture: "In · mic" },
+        },
       };
+      window.devicesFixture = devices;
+      window.sessions = ["Discord", "Music", "Browser", "Game"].map((n, i) => ({
+        name: n + ".exe",
+        pid: 23 + i,
+        endpoint: "game",
+        volume: 0.75,
+        muted: false,
+        active: true,
+      }));
       window.handlers = {};
       window.captionLog = [];
       window.maximized = false;
@@ -69,17 +86,23 @@ const { chromium } = require("playwright"),
                 devices: [],
                 diagnostics: "Test",
               };
-            if (key === "route_app") window.route = args;
+            if (key === "pad") window.padBytes = args.byteLength;
+            if (key === "route_app") {
+              if (window.failRoute) throw Error("route refused");
+              window.route = args;
+              window.sessions.find((a) => a.pid === args.pid).endpoint =
+                args.device;
+            }
             if (key === "midi_ports") return ["Desk"];
             if (key === "obs_url") return "http://127.0.0.1:49731/test.wav";
             if (key === "start") window.started = structuredClone(args);
             if (key === "apps" && window.activeApp)
               return [{ name: window.activeApp, active: true }];
-            if (key === "devices") return devices;
-            if (key === "apps")
-              return [
-                { pid: 23, name: "Discord.exe", volume: 0.52, muted: false },
-              ];
+            if (key === "devices") {
+              await new Promise((r) => setTimeout(r, 140));
+              return devices;
+            }
+            if (key === "apps") return structuredClone(window.sessions);
             if (key === "apply") window.applied = args.mix;
             if (key === "status")
               return {
@@ -136,6 +159,13 @@ const { chromium } = require("playwright"),
           ]),
         );
       };
+    await page.waitForSelector(".boot");
+    await snap("boot");
+    await page.waitForSelector(".tile");
+    assert.equal(await page.locator(".strip").count(), 2);
+    assert.equal(await page.locator(".strip.master").count(), 0);
+    assert.equal(await page.locator("#master-level").count(), 1);
+    assert.equal(await page.locator('[data-slot="1"] .tile').count(), 4);
     await snap("empty");
     assert.equal(
       await page.locator("#titlebar").getAttribute("data-tauri-drag-region"),
@@ -180,29 +210,67 @@ const { chromium } = require("playwright"),
       await click("nav button:first-child");
       assert.equal(await page.evaluate(() => window.captionLog.length), 9);
     }
-    await click("#power");
-    await click("#notice");
-    await page.selectOption("[data-route=stream]", { index: 2 });
-    for (let i = 0; i < 5; i++)
-      await page.selectOption('[data-route=inputs][data-index="' + i + '"]', {
-        index: i + 1,
-      });
-    await snap("routes");
-    const captionTop = (await page.locator("#win-close").boundingBox()).y;
+    await click('[data-slot="1"] .source');
+    assert.equal(await page.locator(".target").count(), 3);
+    await page.locator(".target").nth(0).check();
+    await page.locator(".target").nth(1).check();
+    await click("#apply-channel");
+    await click('[data-slot="5"] .source');
+    assert.deepEqual(
+      await page.locator("#mic-source option").allTextContents(),
+      ["Не выбран", "USB Microphone", "Webcam"],
+    );
+    await page.selectOption("#mic-mode", "original");
+    await click("#apply-channel");
+    assert.equal(await page.evaluate(() => requiredSlots().includes(5)), false);
+    assert.equal(
+      await page.evaluate(() => chooseRoutes().mic_mode),
+      "original",
+    );
+    await click('[data-slot="5"] .source');
+    await page.selectOption("#mic-mode", "auto");
+    await click("#apply-channel");
+    await click("#add-channel");
+    await page.fill("#mix-name", "Общение");
+    await click('[data-symbol="chat"]');
+    await click("#apply-channel");
+    assert.equal(await page.locator(".strip").count(), 3);
     await page
-      .locator(".workspace")
-      .evaluate((el) => (el.scrollTop = el.scrollHeight));
-    assert.ok(
-      await page.locator(".workspace").evaluate((el) => el.scrollTop > 0),
+      .locator(".tile")
+      .first()
+      .dragTo(page.locator('[data-slot="2"] .assignment'));
+    await page.waitForSelector('[data-slot="2"] .tile');
+    assert.equal(await page.evaluate(() => window.route.device), "chat");
+    assert.equal(await page.evaluate(() => window.route.pid), 23);
+    await page.evaluate(() => (window.failRoute = true));
+    await page
+      .locator('[data-slot="2"] .tile')
+      .first()
+      .dragTo(page.locator('[data-slot="1"] .assignment'));
+    assert.equal(await page.locator('[data-slot="2"] .tile').count(), 1);
+    await page.evaluate(() => (window.failRoute = false));
+    await click("#notice");
+    await click("nav button:nth-child(2)");
+    await snap("routes");
+    await page.selectOption("#stream", "OBS · Fadewire");
+    await click("#power");
+    await page.waitForFunction(() => window.started?.routes?.channels && !busy);
+    assert.deepEqual(
+      await page.evaluate(() => window.started.routes.channels[0].targets),
+      ["Studio Headphones", "Speakers"],
     );
     assert.equal(
-      (await page.locator("#win-close").boundingBox()).y,
-      captionTop,
+      await page.evaluate(() => window.started.routes.mic_mode),
+      "virtual",
     );
-    await page.locator(".workspace").evaluate((el) => (el.scrollTop = 0));
-    await click("#power");
+    assert.equal(
+      await page.evaluate(() => window.started.routes.microphone),
+      "In · USB Microphone",
+    );
+    await click(".stripname");
     await page.selectOption("#preset", "Погружение");
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(280);
+    await page.mouse.move(8, 8);
     await snap("desktop");
     for (const [width, height] of [
       [1440, 900],
@@ -230,7 +298,7 @@ const { chromium } = require("playwright"),
       const issues = await page.evaluate(() => {
         const result = [];
         for (const el of document.querySelectorAll(
-          "header,.workspace,.bank,.strip,.editor,.eqtop,.caption-buttons,footer",
+          "header,.workspace,.strip,.editor,.eqtop,.caption-buttons,footer",
         )) {
           if (el.scrollWidth > el.clientWidth + 1)
             result.push([
@@ -304,17 +372,46 @@ const { chromium } = require("playwright"),
     );
     await page.evaluate(() => window.handlers["midi-cc"]({ payload: [0, 64] }));
     assert.equal(await handle.inputValue(), "50");
+    await click("#show-pads");
+    await click('[data-sound="-1"]');
+    await page.waitForFunction(() => window.padBytes > 10000);
+    await click("#pad-stop");
+    const wav = Buffer.alloc(44 + 9600);
+    wav.write("RIFF");
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write("WAVEfmt ", 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(48000, 24);
+    wav.writeUInt32LE(96000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write("data", 36);
+    wav.writeUInt32LE(wav.length - 44, 40);
+    for (let i = 0; i < 4800; i++)
+      wav.writeInt16LE(Math.round(1000 * Math.sin(i / 15)), 44 + i * 2);
+    await page
+      .locator("#pad-file")
+      .setInputFiles({ name: "test.wav", mimeType: "audio/wav", buffer: wav });
+    await click('[data-sound="1"]');
+    await page.waitForFunction(() => window.padBytes === 19200);
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await snap("pads");
+    await click("#pad-stop");
+    assert.equal(await page.evaluate(() => window.padBytes), 0);
+    await click("#pad-close");
     await click("#fx");
     await snap("fx");
     await click("nav button:nth-child(3)");
     await snap("apps");
-    await page.selectOption(".approle select", "Auxiliary DAC");
+    await page.locator(".approle select").first().selectOption("Auxiliary DAC");
     assert.equal(
       await page.evaluate(() => window.route.device),
       "Auxiliary DAC",
     );
     await click("nav button:nth-child(4)");
-    assert.equal(await page.locator("[data-keymap]").count(), 44);
+    assert.equal(await page.locator("[data-keymap]").count(), 32);
     await snap("keys");
     await click("#manage");
     await snap("profiles");
@@ -328,12 +425,13 @@ const { chromium } = require("playwright"),
       "minimize",
     );
     await page.keyboard.press("Escape");
-    assert.ok(!(await page.locator("dialog").isVisible()));
+    assert.ok(!(await page.locator("dialog").first().isVisible()));
     await click("#manage");
     await page.fill("#name", "Студия");
     await click("#copy");
     await page.waitForTimeout(200);
     await page.reload();
+    await page.waitForSelector(".strip");
     assert.equal(await page.locator("#profile").inputValue(), "1");
     await click("footer .end");
     assert.ok(
@@ -343,33 +441,22 @@ const { chromium } = require("playwright"),
         .then((x) => x.includes("Включить")),
     );
     await click("nav button:nth-child(2)");
-    await page.selectOption(
-      '[data-route=inputs][data-index="1"]',
-      "App · Discord.exe",
-    );
-    await page.selectOption("[data-route=stream]", "OBS · Fadewire");
-    assert.equal(
-      await page.locator("#url").inputValue(),
-      "http://127.0.0.1:49731/test.wav",
-    );
+    await page.selectOption("#stream", "OBS · Fadewire");
     await click("#driver summary");
     await page.waitForSelector("#driver-install");
     assert.ok(await page.locator("#driver-install").isDisabled());
-    await click("#group summary");
-    await page.selectOption('[data-add="1"]', "App · Meet.exe");
-    await click("#order summary");
-    await page.locator("[data-role]").first().selectOption({ index: 1 });
     await click("#space summary");
     await page.locator("[data-space]").first().press("ArrowRight");
     await click("#power");
-    const graph = await page.evaluate(() => window.started.routes);
-    assert.deepEqual(graph.extra[1], ["App · Meet.exe"]);
-    assert.equal(graph.spatial[0], 0.01);
-    assert.equal(graph.stream, "OBS · Fadewire");
+    await page.waitForFunction(() => !busy);
+    assert.equal(
+      await page.evaluate(() => window.started.routes.channels[0].spatial),
+      0.01,
+    );
     await click("#power");
     await page.evaluate(() => {
-      window.activeApp = "Discord.exe";
-      data.profiles[0].trigger = "Discord.exe";
+      window.activeApp = "Trigger.exe";
+      data.profiles[0].trigger = "Trigger.exe";
       return autoCheck();
     });
     assert.equal(await page.locator("#profile").inputValue(), "0");
@@ -380,12 +467,53 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator("#profile").inputValue(), "1");
     assert.equal(
       await page.evaluate(() => {
-        const p = defaults();
-        for (const s of p.mix.strips) for (const b of s.bands) delete b.shape;
+        const p = {
+          name: "Old",
+          routes: {
+            inputs: ["", "", "", "", "In · USB"],
+            overrides: fill(5, ""),
+            monitor: "Headphones",
+            stream: "",
+          },
+          mix: {
+            mic_off: false,
+            strips: Array.from({ length: 5 }, stripDefaults),
+            buses: [0, 1].map(() => ({
+              levels: fill(6, 0.5),
+              solo: fill(5, false),
+              muted: fill(6, false),
+              balance: 0,
+            })),
+          },
+        };
+        for (const strip of p.mix.strips)
+          for (const b of strip.bands) delete b.shape;
         return validProfile(migrate(p));
       }),
       true,
     );
+    await page.evaluate(() => {
+      window.activeApp = "";
+      data.profiles[0].trigger = "";
+    });
+    for (let i = 0; i < 8; i++) {
+      await click("#add-channel");
+      await click("#apply-channel");
+      await page.waitForFunction((n) => master() === n, 4 + i);
+    }
+    assert.equal(await page.locator(".strip").count(), 11);
+    assert.equal(
+      await page.evaluate(
+        () => new Set(profile().channels.map((c) => c.slot)).size,
+      ),
+      11,
+    );
+    assert.ok(await page.evaluate(() => validProfile(profile())));
+    await page.locator(".strip .configure").nth(9).click();
+    await click("#remove-mix");
+    await click("#remove-mix");
+    assert.equal(await page.locator(".strip").count(), 10);
+    assert.equal(await page.evaluate(() => profile().channels.at(-1).slot), 5);
     await page.setViewportSize({ width: 480, height: 480 });
     for (let i = 1; i <= 4; i++) {
       await click("nav button:nth-child(" + i + ")");
@@ -402,6 +530,21 @@ const { chromium } = require("playwright"),
     }
     await click("#manage");
     await page.keyboard.press("Escape");
+    await click("nav button:first-child");
+    await page.evaluate(() => {
+      window.devicesFixture.sockets = {};
+      profile().channels[0].copies = ["App · Browser.exe"];
+      render();
+    });
+    await click(".tile");
+    await click('[data-dest="1"]');
+    await page.waitForFunction(() =>
+      profile().channels[1].copies.includes("App · Browser.exe"),
+    );
+    assert.equal(
+      await page.evaluate(() => profile().channels[0].copies.length),
+      0,
+    );
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {
