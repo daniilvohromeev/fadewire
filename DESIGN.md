@@ -136,7 +136,7 @@ Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section he
 
 Use vertical strips at 1150 px or wider when height exceeds 610 px. Start at 138 px for the master and 214 px for program strips. Allocate half the remaining horizontal space to the bank with a 330 px growth cap. The 98 px application section scrolls independently of faders. The outer padding is 1.2vw clamped to 6–18 px.
 
-In smaller windows, keep a fixed vertical master on the left and place the channel name, device, application tiles and horizontal faders on each row. Pin the column headings above the scrollable list. Stack the personal lane above the stream lane in every row. Shorten the send labels when space is limited. Keep the installed version at the right edge of the footer. Preserve control identity, keyboard access and volume when resizing.
+In smaller windows, keep a fixed vertical master on the left and place the channel name, device, application tiles and horizontal faders on each row. Pin the column headings above the scrollable list. Stack the personal lane above the stream lane in every row. Show only icons on channel send buttons in both layouts. Put the mix name in the accessible label and the action in the tooltip. Keep the master captions for orientation. Keep the installed version at the right edge of the footer. Preserve control identity, keyboard access and volume when resizing.
 
 The 330 px Focus inspector and 7 px gap slide in from the right. Open in 350 ms with a decelerating curve and close in 215 ms. Switching channels updates content in place. In the compact layout, overlay the bank with a dismissible scrim. Only the effect list scrolls within the channel inspector. Keep the header, EQ and band inputs visible. Loading uses the same bank and saved channel structure with inert controls.
 
@@ -168,7 +168,7 @@ Use a 24 × 11 px thumb with a thin center mark on a 3 px track. Keep the 47 px 
 
 ## Window frame
 
-Keep the brand, settings gear, profile selector and three caption buttons in the same fixed header. The header is 56 px tall. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
+Keep the brand, settings gear, profile selector and three caption buttons in the same fixed header. The header is 40 px tall, or 36 px in windows up to 610 px tall. The logo is 26 px wide and the wordmark is 78 px wide, reduced to 68 px in narrow windows. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 14 px line icons on 32–34 px wide, 28 px tall buttons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
 
 The caption stays on one row at all supported widths. Keep Game and Mic visible down to a 480 px window, with the EQ parameters below the curve. The workspace and inspector scroll independently. A profile editor makes the mixer controls inert and leaves the window controls active.
 

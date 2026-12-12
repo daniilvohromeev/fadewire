@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.2-alpha.16"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.3-alpha.17"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -45,7 +45,7 @@ Open the gear and select **Тема → Светлая** for the light console o
 
 ## Stream on one screen
 
-Enable **Стрим** to attach the virtual **Fadewire Stream** capture device. Each strip gets a second fader, meter and send. Solo applies to programs only. The microphone stays independent of solo in both mixes. Use **Мне** for headphones and **Эфир** for the audience. The microphone's **Чат** control feeds **Fadewire Mic**. Both microphone faders remain independent of both masters, including at zero. The footer mic switch cuts both voice feeds.
+Enable **Стрим** to attach the virtual **Fadewire Stream** capture device. Each strip gets a second fader, meter and send. Solo applies to programs only. The microphone stays independent of solo in both mixes. The headphones icon controls the personal mix. The broadcast icon sends audio to the audience. The microphone icon feeds **Fadewire Mic**. Hover over an icon to see its action and destination. Both microphone faders remain independent of both masters, including at zero. The footer mic switch cuts both voice feeds.
 
 New stream configurations start with sends off. Add only the channels the audience should hear. Existing configurations retain their selections. The chain links individual fader moves. The two masters stay independent.
 
@@ -73,14 +73,14 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.2-alpha.16/Fadewire-0.8.2-alpha.16-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.3-alpha.17/Fadewire-0.8.3-alpha.17-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
 1. Save your work, pause USB transfers and calls, and create a restore point as [recommended upstream](https://github.com/vadimgrn/usbip-win2#install-usbip). Setup installs the bundled USB/IP components with an elevation prompt if needed. USB hubs restart during installation. Reboot after first installation. WebView2 is required.
 2. Launch Fadewire. It connects the virtual channels and starts audio with the last profile, preserving microphone mute and broadcast sends. Check **Звук включён** at the bottom left and the installed version at the bottom right. To change devices, stop playback, use the gear beside the profile selector, then press **Запустить**.
 3. Choose **Fadewire Game** in the game or set it as the Windows output for apps using the default. Apps that play directly to hardware bypass Fadewire. Windows defaults stay under your control.
-4. Add a Chat mix for Discord and choose **Fadewire Mic** as its recording device. Turn on **Стрим**, enable **Эфир** for each desired channel and select **Fadewire Stream** as an audio input in OBS. Capture the mix once.
+4. Add a Chat mix for Discord and choose **Fadewire Mic** as its recording device. Turn on **Стрим**, enable the broadcast icon for each desired channel and select **Fadewire Stream** as an audio input in OBS. Capture the mix once.
 
 <details>
 <summary>Devices, voice processing, shortcuts and MIDI</summary>
@@ -117,7 +117,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.2-alpha.16-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.3-alpha.17-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

@@ -728,9 +728,6 @@ legend {
   padding: 0;
   font-size: 12px;
 }
-.lane-actions .send {
-  min-width: 66px;
-}
 .lane-actions button.send[aria-pressed="true"] {
   color: color-mix(in srgb, var(--accent) var(--ink-mix), var(--ink-base));
   background: color-mix(in srgb, var(--accent) 15%, var(--send-base));

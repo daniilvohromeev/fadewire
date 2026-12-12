@@ -50,7 +50,6 @@
   --space: clamp(7px, 1.25vw, 16px);
   --link-width: 30px;
   --action: 31px;
-  --send-width: var(--action);
   --amount: 51px;
   --solo: 25px;
   --hgap: 8px;
@@ -264,9 +263,7 @@
   display: grid;
   grid-template-rows: 44px;
   align-content: center;
-  grid-template-columns: var(--send-width) minmax(0, 1fr) var(--amount) var(
-      --solo
-    );
+  grid-template-columns: var(--action) minmax(0, 1fr) var(--amount) var(--solo);
   gap: var(--hgap);
 }
 .desk.rows .channel .lane .lane-actions {
@@ -283,14 +280,7 @@
 }
 .desk.rows .channel .lane .send {
   grid-column: 1;
-}
-.channel .lane .send .mix-name,
-.rows .channel .lane .send span {
-  display: none;
-}
-.desk.rows .channel .lane .send svg {
-  width: 16px;
-  height: 16px;
+  width: var(--action);
 }
 .desk.rows .channel .lane .solo {
   grid-column: 4;
@@ -376,27 +366,6 @@
   transform: translateY(-50%);
   width: var(--link-width);
 }
-@media (min-width: 756px) {
-  .desk.rows.streaming {
-    --send-width: 154px;
-  }
-  .desk.rows.streaming .channel .lane .send {
-    justify-content: flex-start;
-    padding-inline: 9px;
-    gap: 7px;
-  }
-  .desk.rows.streaming .channel .lane .send .mix-name {
-    display: inline;
-  }
-}
-@media (min-width: 626px) and (max-width: 755px) {
-  .desk.rows.streaming {
-    --send-width: 62px;
-  }
-  .desk.rows.streaming .channel .lane .send span:first-of-type {
-    display: inline;
-  }
-}
 @media (max-width: 900px) {
   .desk.rows {
     --space: 9px;
@@ -476,11 +445,8 @@
   }
 }
 @media (max-height: 610px) {
-  body {
-    --frame-height: 46px;
-  }
   #transport {
-    height: 46px;
+    height: 42px;
   }
   .desk.rows footer {
     min-height: 32px;

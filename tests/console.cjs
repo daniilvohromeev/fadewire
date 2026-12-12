@@ -85,7 +85,7 @@ const { chromium } = require("playwright"),
               window.updaterPolicy = args;
               if (changed)
                 window.releaseStatus = {
-                  current: "0.8.2-alpha.16",
+                  current: "0.8.3-alpha.17",
                   ready: false,
                   version: null,
                 };
@@ -95,7 +95,7 @@ const { chromium } = require("playwright"),
               if (window.badManifest)
                 throw Error("Подпись обновления недействительна");
               window.releaseStatus.version = window.updaterPolicy.previews
-                ? "0.8.3-alpha.17"
+                ? "0.8.4-alpha.18"
                 : null;
               return structuredClone(window.releaseStatus);
             }
@@ -419,6 +419,12 @@ const { chromium } = require("playwright"),
       window.resizeCaption();
     });
     await page.waitForSelector("#titlebar.maximized");
+    assert.equal(
+      await page.evaluate(
+        () => document.elementFromPoint(innerWidth - 1, 1)?.id,
+      ),
+      "win-close",
+    );
     await page.evaluate(() => {
       window.maximized = false;
       window.resizeCaption();
@@ -444,6 +450,11 @@ const { chromium } = require("playwright"),
         "plugin:window|internal_toggle_maximize",
       ]);
       assert.equal(await page.evaluate(() => window.captionLog.length), 9);
+      await page.locator(".brand").dblclick({ position: { x: 54, y: 14 } });
+      assert.deepEqual(await page.evaluate(() => window.captionLog.slice(-2)), [
+        "plugin:window|start_dragging",
+        "plugin:window|internal_toggle_maximize",
+      ]);
     }
     await click('[data-slot="1"] .source');
     assert.equal(await page.locator(".target").count(), 3);
@@ -1139,6 +1150,34 @@ const { chromium } = require("playwright"),
       );
       const issues = await page.evaluate(() => {
         const result = [];
+        const bounds = (selector) =>
+          document.querySelector(selector).getBoundingClientRect();
+        if (
+          bounds("#titlebar").height !== (innerHeight <= 610 ? 36 : 40) ||
+          bounds(".drag-space").width < 24 ||
+          bounds("#win-menu svg").width > 26 ||
+          bounds(".wordmark").width > 78 ||
+          bounds(".wordmark").width < 60
+        )
+          result.push("caption sizing");
+        for (const send of document.querySelectorAll(".channel .send")) {
+          const r = send.getBoundingClientRect();
+          const direction = send.classList.contains("to-stream")
+            ? "Микс для зрителей"
+            : send.closest('[data-slot="5"]')
+              ? "Микрофон в чат"
+              : "Личный микс";
+          if (
+            send.textContent.trim() ||
+            !send.querySelector("svg:only-child") ||
+            !send.getAttribute("aria-label")?.includes(direction) ||
+            !send.title.includes(direction) ||
+            r.width < 24 ||
+            r.width > 32 ||
+            r.height < 24
+          )
+            result.push([direction, r.width, r.height]);
+        }
         for (const el of document.querySelectorAll(
           "header,.workspace,.strip,.editor,.eqtop,.caption-buttons,footer",
         )) {
@@ -1153,6 +1192,8 @@ const { chromium } = require("playwright"),
         )) {
           const r = el.getBoundingClientRect();
           if (
+            r.width < 24 ||
+            r.height < 24 ||
             r.bottom >
               document.querySelector("header").getBoundingClientRect().bottom ||
             r.right > innerWidth ||

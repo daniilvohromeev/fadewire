@@ -120,7 +120,6 @@ form,
   gap: 10px;
 }
 header {
-  height: 66px;
   background: var(--caption);
   border-bottom: 1px solid var(--caption-line);
   padding: 0 var(--pad);
@@ -627,9 +626,6 @@ dialog .actions {
   }
 }
 @media (max-height: 755px) {
-  header {
-    height: 55px;
-  }
   #transport {
     height: 62px;
   }
@@ -687,11 +683,6 @@ input::placeholder {
 @media (max-height: 755px) {
   .scale i:nth-child(2) {
     display: none;
-  }
-}
-@media (max-width: 1040px) {
-  .brand .wordmark {
-    width: 88px;
   }
 }
 

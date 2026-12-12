@@ -1,6 +1,6 @@
 [package]
 name = "fadewire"
-version = "0.8.2-alpha.16"
+version = "0.8.3-alpha.17"
 description = "Local dual-bus audio mixer for Windows"
 edition = "2024"
 publish = false

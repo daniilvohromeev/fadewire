@@ -40,7 +40,7 @@ function lane(i, side) {
   const glyph = icon(side ? "stream" : input ? "mic" : "headphones", 15);
   const control = main
     ? `<span class="master-label">${glyph}${target}</span>`
-    : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${label}" title="Включить или отключить · ${label}">${glyph}<span>${target}</span><span class="mix-name">${mixName}</span></button>
+    : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${mixName}">${glyph}</button>
     ${input ? "" : `<button class="solo" aria-label="Соло · ${name} · ${label}" title="Оставить только выбранные каналы · ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
    <div class="readout"><span></span><small>%</small></div>
@@ -311,15 +311,14 @@ function states() {
       solo.setAttribute("aria-pressed", b.solo[i]);
       solo.disabled = b.muted[i] && !b.solo[i];
     }
+    send.title =
+      (b.muted[i] ? "Включить · " : "Отключить · ") +
+      send.getAttribute("aria-label");
     if (quiet)
-      send.title =
-        i === mic() && mix().mic_off
-          ? "Микрофон отключён для всех выходов"
-          : "Другой канал в режиме соло";
-    else
-      send.title =
-        (b.muted[i] ? "Включить · " : "Отключить · ") +
-        send.getAttribute("aria-label");
+      send.title +=
+        i === mic()
+          ? "\nМикрофон отключён для всех выходов"
+          : "\nДругой канал в режиме соло";
   });
 }
 // A Windows session belongs to an endpoint. A tile belongs to an application.
