@@ -792,6 +792,7 @@ async function boot() {
   skeleton = false;
   render();
   connectControls();
+  updates.init();
   if ((await launch) === "audio" && !running && !busy) {
     await power();
     if (!running) await invoke("show_window").catch(notify);

@@ -1,0 +1,52 @@
+name: Signed Windows update
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  verify-and-install:
+    if: github.repository == 'daniilvohromeev/fadewire'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the signed public release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content 'tauri.conf.json' -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_EVENT_NAME -eq 'release' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Incorrect release tag' }
+          $dir = Join-Path $env:RUNNER_TEMP 'release'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          foreach ($file in @('update.json',"Fadewire-$version-Setup-x64.exe")) {
+            Invoke-WebRequest "https://github.com/daniilvohromeev/fadewire/releases/download/v$version/$file" -OutFile (Join-Path $dir $file)
+          }
+          python -B scripts/verify_release.py $dir
+          if ($LASTEXITCODE -ne 0) {throw 'Signature verification failed'}
+      - name: Exercise update on exit in a disposable install directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content 'tauri.conf.json' -Raw | ConvertFrom-Json).version
+          $setup = Join-Path $env:RUNNER_TEMP "release\Fadewire-$version-Setup-x64.exe"
+          $dir = Join-Path $env:RUNNER_TEMP 'update-smoke'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $exe = Join-Path $dir 'Fadewire.exe'
+          Set-Content -Path $exe -Value "old version"
+          $before = (Get-FileHash $exe).Hash
+          $old = Start-Process pwsh -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 5' -PassThru -WindowStyle Hidden
+          $update = Start-Process $setup -ArgumentList "/S /FWUPDATE /WAITPID=$($old.Id) /D=$dir" -PassThru
+          if (!$update.WaitForExit(60000)) { throw 'Updater timeout' }
+          if ($update.ExitCode -ne 0 -or !$old.HasExited) { throw "Update failed ($($update.ExitCode))" }
+          if ((Get-FileHash $exe).Hash -eq $before) {throw 'Old executable still installed'}
+          $installed = (Get-Item $exe).VersionInfo.ProductName
+          if ($installed -ne 'Fadewire') {throw "Unexpected product $installed"}
+          if (!(Test-Path "$dir\Uninstall.exe")) { throw 'Missing uninstaller' }
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Fadewire'
+          if ((Get-ItemProperty $key).DisplayVersion -ne $version) { throw 'Installed version mismatch' }
+          Write-Host "Verified update to $version"

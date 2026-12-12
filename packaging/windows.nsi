@@ -1,11 +1,17 @@
 Unicode True
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
+Var Updating
+Var Relaunch
+!ifndef VERSION
+!error "Set VERSION to the version in tauri.conf.json"
+!endif
 !ifndef DIST
 !error "Set DIST to the absolute staging directory"
 !endif
 Name "Fadewire"
-OutFile "${DIST}/Fadewire-0.7.1-alpha.13-Setup-x64.exe"
+OutFile "${DIST}/Fadewire-${VERSION}-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Fadewire"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -27,6 +33,36 @@ Function .onInit
     MessageBox MB_OK "Для Fadewire требуется 64-разрядная Windows."
     Abort
   ${EndIf}
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/FWUPDATE" $1
+  IfErrors done
+  StrCpy $Updating "1"
+  IfFileExists "$INSTDIR\Fadewire.exe" 0 invalid
+  ClearErrors
+  ${GetOptions} $0 "/WAITPID=" $1
+  IfErrors invalid
+  IntCmp $1 0 invalid invalid +1
+  System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i r1) p .r2'
+  StrCmp $2 0 flags
+  System::Call 'kernel32::WaitForSingleObject(p r2, i 30000) i .r3'
+  System::Call 'kernel32::CloseHandle(p r2)'
+  IntCmp $3 0 flags invalid invalid
+  flags:
+    ClearErrors
+    ${GetOptions} $0 "/FWRESTART" $1
+    IfErrors done
+    StrCpy $Relaunch "1"
+    Goto done
+  invalid:
+    SetErrorLevel 1
+    Abort
+  done:
+FunctionEnd
+
+Function .onInstSuccess
+  StrCmp $Relaunch "1" 0 +2
+  Exec '"$INSTDIR\Fadewire.exe"'
 FunctionEnd
 
 Function CheckUSBip
@@ -45,6 +81,8 @@ FunctionEnd
 
 Section
   SetShellVarContext current
+  ; In-app updates do not change system drivers or request elevation.
+  StrCmp $Updating "1" installed
   ; Install the unmodified signed package only on first installation.
   ; The shared USB/IP driver is never removed with the application.
   Call CheckUSBip
@@ -72,7 +110,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Fadewire.lnk" "$INSTDIR\Fadewire.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Fadewire"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.7.1-alpha.13"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Fadewire.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1

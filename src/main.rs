@@ -11,6 +11,7 @@ mod notifications;
 mod pads;
 #[cfg(windows)]
 mod policy;
+mod updates;
 mod usb;
 
 mod routes;
@@ -242,11 +243,13 @@ fn main() {
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Engine::default())
+        .manage(updates::Updater::default())
         .manage(Bindings::default())
         .manage(control::Midi::default())
         .setup(|app| {
             #[cfg(windows)]
             notifications::watch(app);
+            updates::cleanup(app.handle());
             control::tray(app)?;
             Ok(())
         })
@@ -263,6 +266,10 @@ fn main() {
             control::show_window,
             startup::startup_mode,
             startup::launch_mode,
+            updates::update_policy,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update,
             start,
             stop,
             apply,

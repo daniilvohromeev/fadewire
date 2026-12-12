@@ -1,10 +1,10 @@
 # Release status
 
-**0.7.1 alpha 13** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**0.8.0 alpha 14** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |
-| Setup | Offline NSIS with pinned USB/IP package and driver registration checks | Elevation, Windows trust, USB hub restart, existing installations and rollback |
+| Setup | Offline NSIS, signed GitHub updates, driver registration checks | Elevation, Windows trust, USB hub restart, existing installations and rollback |
 | Audio | One-way USB Audio devices, separate personal and stream levels, optional local WAV source | Native device enumeration, microphone clients, exclusivity, latency and long sessions |
 | Console | Adaptive horizontal channel rows, Focus inspector, six paired palettes, independent program masters, side-by-side sends, fixed tile areas, profiles and window controls | Windows Snap, DPI, Narrator and WebView2 behavior |
 | Processing | Parametric EQ, dynamics, KEMAR spatial processing, noise suppression, echo filter, pads and voice test | Listening tests, headset delays and quality comparisons |

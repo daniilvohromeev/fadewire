@@ -1,5 +1,5 @@
 # Build the single offline installer from a Developer PowerShell.
-param([string]$CertificateThumbprint)
+param([string]$CertificateThumbprint, [string]$UpdateKey = $env:FADEWIRE_SIGNING_KEY)
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
 function Invoke-VerifiedCommand([string]$File, [string[]]$Arguments) {
@@ -24,8 +24,14 @@ function Sign-Fadewire([string]$Path) {
     }
 }
 Sign-Fadewire "$dist\Fadewire.exe"
-Invoke-VerifiedCommand 'makensis.exe' @("/DDIST=$dist",'packaging\windows.nsi')
-$setup = Join-Path $dist 'Fadewire-0.7.1-alpha.13-Setup-x64.exe'
+$version = (Get-Content 'tauri.conf.json' -Raw | ConvertFrom-Json).version
+Invoke-VerifiedCommand 'makensis.exe' @("/DDIST=$dist","/DVERSION=$version",'packaging\windows.nsi')
+$setup = Join-Path $dist "Fadewire-$version-Setup-x64.exe"
 Invoke-VerifiedCommand 'python' @('scripts/verify_setup.py',$dist)
 Sign-Fadewire $setup
+if ($UpdateKey) {
+    Invoke-VerifiedCommand 'python' @('scripts/sign_update.py',$dist,'--key',$UpdateKey)
+} else {
+    Write-Warning 'No update key. This build is for manual testing only.'
+}
 Get-FileHash -Algorithm SHA256 $setup

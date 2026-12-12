@@ -1,6 +1,6 @@
 [package]
 name = "fadewire"
-version = "0.7.1"
+version = "0.8.0-alpha.14"
 description = "Local dual-bus audio mixer for Windows"
 edition = "2024"
 publish = false
@@ -17,6 +17,11 @@ arc-swap = "1"
 nnnoiseless = {version = "0.5.2", default-features = false}
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-snap-layout = "=1.0.9"
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+ring = "0.17"
+semver = "1"
+hex = "0.4"
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.61"

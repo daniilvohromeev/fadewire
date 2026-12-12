@@ -103,7 +103,7 @@ pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
                 return;
             }
             "exit" => {
-                app.exit(0);
+                crate::updates::exit(app.clone());
                 return;
             }
             "mic" => 0,

@@ -62,7 +62,7 @@ function settingsBody() {
    <option value="off">Выключен</option><option value="tray">В трее</option><option value="audio">В трее со звуком</option>
  </select></label>
  <p class="hint login-hint" id="login-hint"></p>
- <div id="advanced"></div><details id="keys"><summary>Горячие клавиши и MIDI</summary><div id="key-editor"></div></details><div role="status" id="settings-note"></div>`;
+ <details id="updates"></details><div id="advanced"></div><details id="keys"><summary>Горячие клавиши и MIDI</summary><div id="key-editor"></div></details><div role="status" id="settings-note"></div>`;
   const paletteOptions = box.querySelectorAll('input[name="palette"]');
   const refreshSelection = () => {
     for (const choice of paletteOptions)
@@ -127,6 +127,7 @@ function settingsBody() {
       mix().buses[1].balance = e.target.value / 100;
       update();
     };
+  updates.mount();
   extras();
   keyboard();
   for (const key of expanded)

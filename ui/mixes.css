@@ -879,3 +879,48 @@ legend {
   border: 1px solid var(--quiet);
   box-shadow: 0 2px 4px var(--thumb-shadow);
 }
+#preferences-btn {
+  position: relative;
+}
+#preferences-btn.update-available::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 2px var(--caption);
+  pointer-events: none;
+}
+#updates .current-version {
+  color: var(--quiet);
+  float: right;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+}
+#updates summary.has-update .current-version {
+  color: var(--live);
+  font-weight: 650;
+}
+#updates .update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#updates button {
+  font-size: 13px;
+}
+#update-status {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--quiet);
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+#update-status.update-error {
+  color: var(--red);
+}

@@ -80,6 +80,34 @@ const { chromium } = require("playwright"),
         window: { getCurrentWindow: () => desktop },
         core: {
           invoke: async (key, args) => {
+            if (key === "update_policy") {
+              const changed = window.updaterPolicy?.previews !== args.previews;
+              window.updaterPolicy = args;
+              if (changed)
+                window.releaseStatus = {
+                  current: "0.8.0-alpha.14",
+                  ready: false,
+                  version: null,
+                };
+              return structuredClone(window.releaseStatus);
+            }
+            if (key === "check_update") {
+              if (window.badManifest)
+                throw Error("Подпись обновления недействительна");
+              window.releaseStatus.version = window.updaterPolicy.previews
+                ? "0.8.1-alpha.15"
+                : null;
+              return structuredClone(window.releaseStatus);
+            }
+            if (key === "download_update") {
+              window.downloads = (window.downloads || 0) + 1;
+              window.releaseStatus.ready = true;
+              return structuredClone(window.releaseStatus);
+            }
+            if (key === "install_update") {
+              window.restarted = true;
+              return;
+            }
             if (key === "launch_mode")
               return sessionStorage.getItem("login") || "off";
             if (key === "startup_mode") {
@@ -628,6 +656,54 @@ const { chromium } = require("playwright"),
     assert.ok(await page.isChecked("input[name=theme][value=" + theme + "]"));
     assert.equal(await page.locator("input[name=palette]").count(), 6);
     await snap("settings");
+    await click("#updates summary");
+    assert.equal(await page.inputValue("#update-mode"), "auto");
+    assert.equal(await page.inputValue("#update-hours"), "24");
+    await page.selectOption("#update-hours", "6");
+    await page.selectOption("#update-mode", "manual");
+    assert.equal(await page.locator("#update-hours").isVisible(), false);
+    assert.ok(await page.evaluate(() => !window.updaterPolicy.automatic));
+    await page.evaluate(() => (window.badManifest = true));
+    await click("#check-update");
+    assert.match(await page.textContent("#update-status"), /Подпись/);
+    assert.ok(!(await page.locator("#update-action").isVisible()));
+    await page.evaluate(() => (window.badManifest = false));
+    await page.selectOption("#update-channel", "stable");
+    await click("#check-update");
+    assert.match(
+      await page.textContent("#update-status"),
+      /Новых подписанных версий нет/,
+    );
+    await page.selectOption("#update-mode", "notify");
+    await page.selectOption("#update-channel", "preview");
+    await click("#check-update");
+    assert.equal(await page.evaluate(() => window.downloads || 0), 0);
+    assert.equal(await page.textContent("#update-action"), "Скачать");
+    await click("#update-action");
+    assert.equal(await page.evaluate(() => window.downloads), 1);
+    assert.ok(await page.locator("#preferences-btn.update-available").count());
+    assert.ok(await page.evaluate(() => !window.restarted));
+    await page.selectOption("#update-channel", "stable");
+    assert.equal(await page.locator("#update-action").isVisible(), false);
+    await page.selectOption("#update-mode", "auto");
+    await page.selectOption("#update-channel", "preview");
+    await click("#check-update");
+    assert.equal(await page.evaluate(() => window.downloads), 2);
+    assert.ok(
+      await page.evaluate(
+        () => window.updaterPolicy.automatic && !window.restarted,
+      ),
+    );
+    await page
+      .locator("#updates")
+      .evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await snap("updates");
+    await click("#update-action");
+    assert.ok(await page.evaluate(() => window.restarted));
+    await page.selectOption("#update-channel", "stable");
+    await page.selectOption("#update-mode", "manual");
+    await click("#updates summary");
+
     await click("#pair-themes");
     await click("[value=copper]");
     await click("input[name=theme][value=" + alt + "]");
@@ -1354,6 +1430,18 @@ const { chromium } = require("playwright"),
     await page.reload();
     await page.waitForSelector(".strip");
     await checkTheme(theme);
+    await page.waitForFunction(() => window.updaterPolicy !== undefined);
+    assert.deepEqual(await page.evaluate(() => window.updaterPolicy), {
+      automatic: false,
+      previews: false,
+    });
+    assert.equal(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("fadewire.updates.v1")).hours,
+      ),
+      6,
+    );
+
     assert.equal(
       await page.evaluate(() => document.documentElement.dataset.palette),
       "cobalt",

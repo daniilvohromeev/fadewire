@@ -4,9 +4,10 @@ from pathlib import Path
 import struct
 import sys
 import zlib
+from sign_update import SETUP
 
 dist = Path(sys.argv[1])
-setup = (dist / "Fadewire-0.7.1-alpha.13-Setup-x64.exe").read_bytes()
+setup = (dist / SETUP).read_bytes()
 offset = setup.index(b"NullsoftInst") - 8
 end = offset + struct.unpack_from("<I", setup, offset + 24)[0]
 if zlib.crc32(setup[512:end-4]) != struct.unpack_from("<I", setup, end-4)[0]:

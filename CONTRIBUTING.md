@@ -26,6 +26,6 @@ Both runs check shortcut capture and rollback, loading placeholders, live proces
 
 ## Offline installer
 
-Run `scripts/windows-release.ps1` on Windows. The script pins the unmodified USB/IP x64 package by SHA-256, checks Authenticode and verifies the final NSIS payload. Provide a signing certificate thumbprint only when a release certificate is available. The outer setup and Fadewire.exe need independent signatures. Keep binaries, recordings, local profile exports and keys out of Git. Follow the [hardware checklist](docs/ENGINE.md#windows-verification) before promoting a build.
+Run `scripts/windows-release.ps1` on Windows. Public updates additionally require [offline signing](docs/UPDATES.md). The script pins the unmodified USB/IP x64 package by SHA-256, checks Authenticode and verifies the final NSIS payload. Provide a signing certificate thumbprint only when a release certificate is available. The outer setup and Fadewire.exe need independent signatures. Keep binaries, recordings, local profile exports and keys out of Git. Follow the [hardware checklist](docs/ENGINE.md#windows-verification) before promoting a build.
 
 For full caption integration coverage, point `TAURI_DRAG_SCRIPT` at `tauri-2.13.0/src/window/scripts/drag.js` and `TAURI_SNAP_SCRIPT` at `tauri-plugin-snap-layout-1.0.9/dist-js/inline-injection.js` under the local Cargo registry before running `node tests/console.cjs`. The fixture injects the installed handlers into Chromium and records their native calls without modifying the host window.
