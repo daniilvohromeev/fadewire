@@ -6,6 +6,7 @@ mod control;
 #[path = "../drivers/windows/src/mod.rs"]
 mod driver;
 mod dsp;
+mod frame;
 #[cfg(windows)]
 mod policy;
 #[cfg(windows)]
@@ -119,6 +120,11 @@ fn main() {
         );
     }
     tauri::Builder::default()
+        .plugin(
+            tauri_plugin_snap_layout::init()
+                .button_id("win-maximize")
+                .build(),
+        )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Engine::default())
         .manage(control::Midi::default())
@@ -128,6 +134,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             devices,
+            frame::system_menu,
             driver::driver_info,
             driver::driver_delay,
             driver::driver_change,

@@ -27,9 +27,41 @@ const { chromium } = require("playwright"),
         ],
       };
       window.handlers = {};
+      window.captionLog = [];
+      window.maximized = false;
+      window.__TAURI_INTERNALS__ = {
+        metadata: { currentWindow: { label: "main" } },
+        transformCallback: () => 1,
+        invoke: async (cmd, args) => {
+          if (cmd === "plugin:snap-layout|update_snap_bounds") {
+            window.overlayRect = args;
+            return;
+          }
+          if (cmd.startsWith("plugin:event|")) return 1;
+          return window.captionLog.push(cmd);
+        },
+      };
+      window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+        unregisterListener: () => {},
+      };
+      const desktop = {
+        isMaximized: async () => window.maximized,
+        onResized: async (fn) => {
+          window.resizeCaption = fn;
+        },
+        minimize: async () => window.captionLog.push("minimize"),
+        close: async () => window.captionLog.push("close"),
+        toggleMaximize: async () => {
+          window.maximized = !window.maximized;
+          window.captionLog.push("toggle");
+        },
+      };
       window.__TAURI__ = {
+        window: { getCurrentWindow: () => desktop },
         core: {
           invoke: async (key, args) => {
+            if (key === "system_menu")
+              window.captionLog.push(args.atCursor ? "cursor-menu" : "menu");
             if (key === "driver_info")
               return {
                 embedded: true,
@@ -69,6 +101,25 @@ const { chromium } = require("playwright"),
         },
       };
     });
+    // Optionally run Tauri's actual injected drag handler against a mock IPC bridge.
+    if (process.env.TAURI_DRAG_SCRIPT) {
+      const drag = require("node:fs").readFileSync(
+        process.env.TAURI_DRAG_SCRIPT,
+        "utf8",
+      );
+      await page.addInitScript({
+        content: drag.replace("__TEMPLATE_os_name__", '"windows"'),
+      });
+    }
+    if (process.env.TAURI_SNAP_SCRIPT) {
+      const script = require("node:fs")
+        .readFileSync(process.env.TAURI_SNAP_SCRIPT, "utf8")
+        .replaceAll("__SNAP_BUTTON_ID__", '"win-maximize"')
+        .replaceAll("__SNAP_DISPLAY__", "false")
+        .replaceAll("__SNAP_DEBUG_COLOR__", '"transparent"')
+        .replace(/__SNAP_PADDING_[A-Z]+__/g, "0");
+      await page.addInitScript({ content: script });
+    }
     await page.goto("file://" + path.resolve("ui/index.html"));
     page.setDefaultTimeout(2500);
     const click = (s) => page.locator(s).first().click(),
@@ -86,6 +137,49 @@ const { chromium } = require("playwright"),
         );
       };
     await snap("empty");
+    assert.equal(
+      await page.locator("#titlebar").getAttribute("data-tauri-drag-region"),
+      "deep",
+    );
+    await click("#win-minimize");
+    await click("#win-maximize");
+    assert.equal(
+      await page.locator("#win-maximize").getAttribute("aria-label"),
+      "Восстановить",
+    );
+    await page.locator("#win-maximize").press("Enter");
+    await page.evaluate(() => {
+      window.maximized = true;
+      window.resizeCaption();
+    });
+    await page.waitForSelector("#titlebar.maximized");
+    await page.evaluate(() => {
+      window.maximized = false;
+      window.resizeCaption();
+    });
+    await page.waitForSelector("#titlebar:not(.maximized)");
+    await click("#win-menu");
+    await page.locator(".drag-space").click({ button: "right" });
+    await page.keyboard.press("Alt+Space");
+    await click("#win-close");
+    assert.deepEqual(await page.evaluate(() => window.captionLog), [
+      "minimize",
+      "toggle",
+      "toggle",
+      "menu",
+      "cursor-menu",
+      "menu",
+      "close",
+    ]);
+    if (process.env.TAURI_DRAG_SCRIPT) {
+      await page.locator(".drag-space").dblclick();
+      assert.deepEqual(await page.evaluate(() => window.captionLog.slice(-2)), [
+        "plugin:window|start_dragging",
+        "plugin:window|internal_toggle_maximize",
+      ]);
+      await click("nav button:first-child");
+      assert.equal(await page.evaluate(() => window.captionLog.length), 9);
+    }
     await click("#power");
     await click("#notice");
     await page.selectOption("[data-route=stream]", { index: 2 });
@@ -94,10 +188,81 @@ const { chromium } = require("playwright"),
         index: i + 1,
       });
     await snap("routes");
+    const captionTop = (await page.locator("#win-close").boundingBox()).y;
+    await page
+      .locator(".workspace")
+      .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    assert.ok(
+      await page.locator(".workspace").evaluate((el) => el.scrollTop > 0),
+    );
+    assert.equal(
+      (await page.locator("#win-close").boundingBox()).y,
+      captionTop,
+    );
+    await page.locator(".workspace").evaluate((el) => (el.scrollTop = 0));
     await click("#power");
     await page.selectOption("#preset", "Погружение");
     await page.waitForTimeout(300);
     await snap("desktop");
+    for (const [width, height] of [
+      [1440, 900],
+      [1101, 740],
+      [981, 675],
+      [876, 720],
+      [760, 810],
+      [660, 745],
+      [626, 500],
+      [550, 800],
+      [480, 800],
+      [480, 400],
+    ]) {
+      await page.setViewportSize({ width, height });
+      if (process.env.TAURI_SNAP_SCRIPT) {
+        await page.waitForFunction(() => {
+          const r = document
+            .querySelector("#win-maximize")
+            .getBoundingClientRect();
+          return ["x", "y", "width", "height"].every(
+            (k) => window.overlayRect?.[k] === Math.round(r[k]),
+          );
+        });
+      }
+      const issues = await page.evaluate(() => {
+        const result = [];
+        for (const el of document.querySelectorAll(
+          "header,.workspace,.bank,.strip,.editor,.eqtop,.caption-buttons,footer",
+        )) {
+          if (el.scrollWidth > el.clientWidth + 1)
+            result.push([
+              el.className || el.tagName,
+              el.scrollWidth - el.clientWidth,
+            ]);
+        }
+        for (const el of document.querySelectorAll(
+          ".caption-buttons button,#win-menu,#profile,#manage,nav button",
+        )) {
+          const r = el.getBoundingClientRect();
+          if (
+            r.bottom >
+              document.querySelector("header").getBoundingClientRect().bottom ||
+            r.right > innerWidth ||
+            !el.contains(
+              document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+            )
+          )
+            result.push(el.id || el.tagName);
+        }
+        return result;
+      });
+      assert.deepEqual(
+        issues,
+        [],
+        "window geometry " + width + " " + JSON.stringify(issues),
+      );
+      if (width === 760 || (width === 480 && height === 800))
+        await snap("snap-" + width);
+    }
+    await page.setViewportSize({ width: 1200, height: 812 });
     const track = page.locator(".fader input").first();
     const rect = await track.boundingBox();
     assert.equal(rect.width, 47);
@@ -153,6 +318,18 @@ const { chromium } = require("playwright"),
     await snap("keys");
     await click("#manage");
     await snap("profiles");
+    assert.equal(
+      await page.locator(".workspace").evaluate((el) => el.inert),
+      true,
+    );
+    await click("#win-minimize");
+    assert.equal(
+      await page.evaluate(() => window.captionLog.at(-1)),
+      "minimize",
+    );
+    await page.keyboard.press("Escape");
+    assert.ok(!(await page.locator("dialog").isVisible()));
+    await click("#manage");
     await page.fill("#name", "Студия");
     await click("#copy");
     await page.waitForTimeout(200);
@@ -209,6 +386,22 @@ const { chromium } = require("playwright"),
       }),
       true,
     );
+    await page.setViewportSize({ width: 480, height: 480 });
+    for (let i = 1; i <= 4; i++) {
+      await click("nav button:nth-child(" + i + ")");
+      await page.evaluate(() => {
+        const box = document.querySelector(".workspace");
+        box.scrollTop = box.scrollHeight;
+      });
+      assert.equal((await page.locator("#titlebar").boundingBox()).y, 0);
+      assert.ok(
+        await page
+          .locator(".workspace")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+    }
+    await click("#manage");
+    await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {

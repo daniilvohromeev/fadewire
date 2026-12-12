@@ -8,6 +8,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node --check ui/app.js
 node --check ui/features.js
+node --check ui/frame.js
 ```
 
 ## Browser fixtures
@@ -25,3 +26,5 @@ The console screenshots in `docs/` are captures from this test. The app icons ar
 ## Portable build
 
 Use `scripts/windows-release.ps1` for a combined WDK + desktop build. To compile UI and mixer alone without the WDK use `cargo build --release --locked` on Windows. The device manager is part of the executable. Include the executable, [quick start](docs/START-RU.md) and generated dependency notices in the archive. From the project root run `python scripts/notices.py THIRD-PARTY-NOTICES.txt`. Verify the SHA-256 digest and archive contents before sharing within the private repository. Do not commit recordings, local profile exports or signing keys.
+
+For full caption integration coverage, point `TAURI_DRAG_SCRIPT` at `tauri-2.13.0/src/window/scripts/drag.js` and `TAURI_SNAP_SCRIPT` at `tauri-plugin-snap-layout-1.0.9/dist-js/inline-injection.js` under the local Cargo registry before running `node tests/console.cjs`. The fixture injects the installed handlers into Chromium and records their native calls without modifying the host window.

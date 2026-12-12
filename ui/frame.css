@@ -1,0 +1,598 @@
+/* The header doubles as the window caption. Only the desk scrolls. */
+body {
+  min-width: 0;
+  height: 100vh;
+  overflow: hidden;
+  --frame-height: 60px;
+}
+.workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.desk {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+#titlebar {
+  height: var(--frame-height);
+  flex: none;
+  padding: 0 10px 0 var(--pad);
+  gap: 0;
+  user-select: none;
+  cursor: default;
+  -webkit-user-select: none;
+}
+.brand {
+  gap: 9px;
+  flex: none;
+  margin-right: clamp(18px, 3vw, 60px);
+}
+.brand svg,
+.caption-buttons svg {
+  pointer-events: none;
+}
+#win-menu {
+  color: var(--brand);
+  background: transparent;
+  padding: 0;
+  cursor: default;
+  border: 0;
+}
+#win-menu svg {
+  margin: 0;
+  width: 35px;
+}
+#win-menu:hover {
+  color: #d8cbff;
+}
+.drag-space {
+  height: 100%;
+  flex: 1;
+  min-width: 24px;
+}
+#titlebar nav {
+  gap: clamp(1px, 0.7vw, 18px);
+}
+#titlebar nav button {
+  border-radius: 7px;
+  height: 34px;
+}
+#titlebar nav button.on:after {
+  bottom: calc((34px - var(--frame-height)) / 2 + 1px);
+  height: 2px;
+}
+.profiles {
+  margin-left: 0;
+}
+.caption-buttons {
+  display: flex;
+  position: relative;
+  align-items: center;
+  margin-left: 17px;
+  padding-left: 12px;
+  gap: 2px;
+  flex: none;
+}
+.caption-buttons:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 22px;
+  width: 1px;
+  background: #343744;
+}
+.caption-buttons button {
+  width: 40px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  color: #c1c4d2;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: default;
+}
+.caption-buttons svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.caption-buttons button:active {
+  transform: none;
+}
+.caption-buttons button:hover,
+.caption-buttons .is-hovered {
+  color: #fff;
+  background-color: #30323f;
+}
+.caption-buttons button:active {
+  background: #242730;
+}
+#win-close:hover {
+  background: #c43d51;
+  color: white;
+}
+#win-close:active {
+  background: #a92339;
+}
+/* Make the top-right screen corner a close target when maximized. */
+#titlebar.maximized #win-close::after {
+  content: "";
+  position: absolute;
+  inset: -14px -10px 0 auto;
+  width: 50px;
+}
+#titlebar.maximized #win-close {
+  position: relative;
+}
+#titlebar.inactive .brand,
+#titlebar.inactive .caption-buttons {
+  opacity: 0.76;
+}
+#titlebar:not(.maximized) .restore-glyph,
+#titlebar.maximized .maximize-glyph {
+  display: none;
+}
+body:has(dialog[open])::before {
+  content: "";
+  position: fixed;
+  inset: var(--frame-height) 0 0;
+  background: #05060acc;
+  z-index: 6;
+}
+dialog[open] {
+  position: fixed;
+  inset: var(--frame-height) 0 0;
+  margin: auto;
+  z-index: 7;
+  max-height: calc(100vh - var(--frame-height) - 18px);
+  max-width: calc(100% - 24px);
+  overflow: auto;
+  border-radius: 15px;
+}
+@media (max-height: 755px) {
+  body {
+    --frame-height: 52px;
+  }
+}
+@media (max-width: 1100px) {
+  body {
+    --pad: 18px;
+  }
+  .brand {
+    margin-right: 15px;
+  }
+  #titlebar nav {
+    gap: 2px;
+  }
+  #titlebar nav button {
+    gap: 6px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
+  .profiles select {
+    max-width: 130px;
+  }
+  .caption-buttons {
+    margin-left: 12px;
+    padding-left: 8px;
+    gap: 0;
+  }
+  .caption-buttons button {
+    width: 36px;
+  }
+  #titlebar.maximized #win-close::after {
+    width: 46px;
+  }
+}
+@media (max-width: 980px) {
+  #titlebar nav button svg {
+    display: none;
+  }
+  .brand .wordmark {
+    width: 88px;
+  }
+  .profiles select {
+    max-width: 115px;
+  }
+}
+@media (max-width: 875px) {
+  body {
+    --pad: 14px;
+  }
+  #titlebar nav button svg {
+    display: block;
+  }
+  #titlebar nav button span {
+    display: none;
+  }
+  #titlebar nav button {
+    width: 40px;
+  }
+  .strip {
+    padding-inline: 3px;
+  }
+  .buttons {
+    gap: 3px;
+  }
+  .buttons button {
+    width: 31px;
+    padding: 0;
+  }
+  .master .buttons .cut {
+    width: 65px;
+  }
+  .stripname {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .fader {
+    width: 99px;
+  }
+  .scale {
+    right: 22px;
+  }
+  .meter {
+    right: 1px;
+  }
+  .meter b {
+    width: 6px;
+  }
+  .switch button {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .chat {
+    gap: 8px;
+  }
+  .chat input {
+    width: 13vw;
+  }
+  .eqtop {
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .eqtop .title {
+    font-size: 14px;
+  }
+  .tools select {
+    max-width: 140px;
+  }
+  .editor .dynamic {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 15px;
+  }
+  .page {
+    padding: 15px;
+  }
+  .page .section,
+  .section .actions {
+    flex-wrap: wrap;
+  }
+  .routing {
+    grid-template-columns: 1fr 1.65fr 1.5fr 119px;
+    gap: 8px;
+  }
+  .row {
+    gap: 8px;
+  }
+  footer {
+    gap: 10px;
+  }
+  footer .device {
+    max-width: 25vw;
+  }
+}
+@media (max-width: 740px) {
+  body {
+    --pad: 10px;
+  }
+  #titlebar {
+    padding-right: 6px;
+  }
+  .brand .wordmark {
+    display: none;
+  }
+  .brand {
+    margin-right: 12px;
+  }
+  .buttons button,
+  .buttons .link,
+  .master .buttons .link {
+    width: 26px;
+    height: 27px;
+    min-height: 27px;
+  }
+  .master .buttons .cut {
+    width: 55px;
+  }
+  .stripname svg {
+    display: none;
+  }
+  .stripname {
+    padding: 0 3px;
+    font-size: 14px;
+  }
+  .strip {
+    padding-block: 10px;
+  }
+  .readout {
+    font-size: 24px;
+  }
+  .scale {
+    display: none;
+  }
+  .fader {
+    width: 69px;
+  }
+  .meter {
+    right: 3px;
+  }
+  .meter b {
+    width: 5px;
+  }
+  .chat svg {
+    display: none;
+  }
+  .chat input {
+    width: 14vw;
+  }
+  .switch button {
+    padding-inline: 8px;
+  }
+  #power {
+    min-width: 0;
+    font-size: 13px;
+  }
+  .shape {
+    grid-template-columns: minmax(0, 1fr) 179px;
+  }
+  .params {
+    padding: 6px 9px;
+  }
+  .params label {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .params select,
+  .params input {
+    width: 81px;
+    padding: 0 3px !important;
+  }
+  .graph {
+    margin: 16px 18px 30px 34px;
+  }
+  .graph .hz:nth-of-type(even):not(:nth-of-type(10)) {
+    display: none;
+  }
+  .eqtop .title svg {
+    display: none;
+  }
+  .eqtop .plain {
+    padding: 0 6px;
+  }
+  .tools select {
+    max-width: 115px;
+  }
+  .page .routing {
+    grid-template-columns: 1fr 1fr 1fr 52px;
+  }
+  .routing.top span:last-child {
+    font-size: 0;
+  }
+  .routing.top span:last-child:after {
+    content: "Шум";
+    font-size: 12px;
+  }
+  .routing .title {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .row.approle {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .line {
+    gap: 10px;
+  }
+  .line label,
+  .obs label,
+  .line input,
+  .line select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .obs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .line strong {
+    max-width: 100%;
+  }
+  footer {
+    height: auto;
+    min-height: 42px;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  footer .led {
+    margin-right: 0;
+  }
+  footer .end {
+    max-width: 175px;
+    white-space: normal;
+  }
+}
+@media (max-width: 625px) {
+  body {
+    --frame-height: 91px;
+  }
+  #titlebar {
+    flex-wrap: wrap;
+    align-content: space-between;
+    padding-top: 8px;
+  }
+  #titlebar .drag-space {
+    height: 34px;
+  }
+  #titlebar.maximized #win-close::after {
+    top: -8px;
+    right: -6px;
+    width: 42px;
+  }
+  #titlebar nav button svg {
+    width: 15px;
+    height: 15px;
+  }
+  #titlebar nav {
+    width: 100%;
+    order: 5;
+    height: 42px;
+    justify-content: space-evenly;
+  }
+  #titlebar nav button {
+    width: auto;
+    gap: 5px;
+    flex: 1;
+  }
+  #titlebar nav button span {
+    display: inline;
+  }
+  #titlebar nav button.on:after {
+    bottom: -4px;
+  }
+  .brand .wordmark {
+    display: block;
+    width: 79px;
+  }
+  .brand {
+    margin-right: 0;
+    gap: 6px;
+  }
+  .switch button svg,
+  #power svg {
+    display: none;
+  }
+  .switch button {
+    font-size: 12px;
+  }
+  #power {
+    padding-inline: 8px;
+  }
+  .chat {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .chat input {
+    width: 17vw;
+  }
+  #transport {
+    height: 65px;
+  }
+  .buttons {
+    gap: 1px;
+  }
+  .buttons button,
+  .buttons .link,
+  .master .buttons .link {
+    width: 23px;
+  }
+  .master .buttons .cut {
+    width: 47px;
+  }
+  .strip {
+    padding-inline: 1px;
+  }
+  .stripname {
+    font-size: 12px;
+  }
+  .source {
+    font-size: 11px;
+  }
+  .eqtop {
+    height: auto;
+    min-height: 47px;
+    flex-wrap: wrap;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .tools select {
+    max-width: 103px;
+    padding: 0 4px;
+  }
+  .eqtop .plain,
+  .tools select {
+    font-size: 12px;
+  }
+  .eqtop .title {
+    font-size: 13px;
+  }
+  .shape {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor {
+    flex: auto;
+  }
+  .graph {
+    min-height: 120px;
+  }
+  .params {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 7px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 10px;
+  }
+  .params label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    font-size: 11px;
+  }
+  .params input,
+  .params select {
+    width: 100%;
+  }
+  .editor .dynamic {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .page .routing {
+    grid-template-columns: 93px minmax(0, 1fr) minmax(0, 1fr) 40px;
+  }
+  .routing .title svg {
+    display: none;
+  }
+  .page .actions {
+    gap: 6px;
+  }
+  .page .actions button,
+  .page button {
+    font-size: 13px;
+  }
+  .settings {
+    gap: 10px;
+  }
+  .settings label {
+    width: 48%;
+    max-width: 48%;
+  }
+  .page .row span {
+    white-space: normal;
+  }
+  dialog .actions {
+    flex-wrap: wrap;
+  }
+  dialog {
+    padding: 14px;
+  }
+}

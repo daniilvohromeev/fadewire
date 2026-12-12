@@ -895,7 +895,7 @@ dependencies = [
 
 [[package]]
 name = "fadewire"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "arc-swap",
  "cpal",
@@ -908,6 +908,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-global-shortcut",
+ "tauri-plugin-snap-layout",
  "wasapi",
  "windows 0.61.3",
  "windows-core 0.61.2",
@@ -3660,6 +3661,22 @@ dependencies = [
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tauri-plugin-snap-layout"
+version = "1.0.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f76070bb989b055b9c8a789520c3e2eb70f6cb155fc70598d464925e36a1d78"
+dependencies = [
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+ "windows-sys 0.61.2",
+ "windows-version",
 ]
 
 [[package]]

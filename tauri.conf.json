@@ -1,9 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Fadewire",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "identifier": "audio.fadewire.desktop",
-  "build": { "frontendDist": "ui" },
+  "build": {
+    "frontendDist": "ui"
+  },
   "app": {
     "withGlobalTauri": true,
     "windows": [
@@ -11,9 +13,15 @@
         "title": "Fadewire",
         "width": 1200,
         "height": 812,
-        "minWidth": 920,
-        "minHeight": 660,
-        "backgroundColor": "#101114"
+        "minWidth": 480,
+        "minHeight": 400,
+        "backgroundColor": "#101114",
+        "decorations": false,
+        "shadow": true,
+        "resizable": true,
+        "minimizable": true,
+        "maximizable": true,
+        "closable": true
       }
     ],
     "security": {

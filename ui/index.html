@@ -5,21 +5,31 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Fadewire</title>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="frame.css" />
+    <script defer src="frame.js"></script>
     <script defer src="features.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
-    <header>
+    <header id="titlebar" data-tauri-drag-region="deep">
       <div class="brand">
-        <svg viewBox="0 0 56 48" width="38" height="34" aria-hidden="true">
-          <path
-            d="M6 24v7m11-17v26M28 6v26M39 8v16M50 8v5"
-            stroke="currentColor"
-            fill="none"
-            stroke-width="7"
-            stroke-linecap="round"
-          />
-        </svg>
+        <button
+          id="win-menu"
+          title="Системное меню (Alt+Пробел)"
+          aria-label="Системное меню"
+          aria-haspopup="menu"
+          aria-keyshortcuts="Alt+Space"
+        >
+          <svg viewBox="0 0 56 48" width="38" height="34" aria-hidden="true">
+            <path
+              d="M6 24v7m11-17v26M28 6v26M39 8v16M50 8v5"
+              stroke="currentColor"
+              fill="none"
+              stroke-width="7"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
         <svg
           class="wordmark"
           width="103"
@@ -47,18 +57,58 @@
         </svg>
       </div>
       <nav aria-label="Разделы"></nav>
+      <div class="drag-space" aria-hidden="true"></div>
       <div class="profiles">
         <select id="profile" aria-label="Профиль"></select
         ><button id="manage" title="Профили"></button>
       </div>
+      <div class="caption-buttons" role="group" aria-label="Управление окном">
+        <button id="win-minimize" aria-label="Свернуть" title="Свернуть">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 8.5h11" />
+          </svg>
+        </button>
+        <button id="win-maximize" aria-label="Развернуть" title="Развернуть">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <rect
+              class="maximize-glyph"
+              x="2.75"
+              y="2.75"
+              width="10.5"
+              height="10.5"
+              rx="1.6"
+            />
+            <g class="restore-glyph">
+              <path
+                d="M5.5 5V3.6a1.2 1.2 0 0 1 1.2-1.2h5.7a1.2 1.2 0 0 1 1.2 1.2v5.7a1.2 1.2 0 0 1-1.2 1.2H11"
+              />
+              <rect x="2.4" y="5.5" width="8.1" height="8.1" rx="1.2" />
+            </g>
+          </svg>
+        </button>
+        <button
+          id="win-close"
+          aria-label="Закрыть Fadewire"
+          title="Закрыть (Alt+F4)"
+          aria-keyshortcuts="Alt+F4"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 3l10 10M13 3 3 13" />
+          </svg>
+        </button>
+      </div>
     </header>
-    <div id="transport"></div>
-    <main></main>
-    <footer></footer>
+    <div class="workspace">
+      <div class="desk">
+        <div id="transport"></div>
+        <main></main>
+        <footer></footer>
+      </div>
+    </div>
     <div role="alert" hidden id="notice"></div>
-    <dialog>
+    <dialog aria-labelledby="profile-title">
       <form method="dialog">
-        <h2>Профили</h2>
+        <h2 id="profile-title">Профили</h2>
         <button aria-label="Закрыть" id="close"></button>
       </form>
       <p>

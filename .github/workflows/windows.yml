@@ -33,6 +33,7 @@ jobs:
       - run: cargo test --locked
       - run: node --check ui/app.js
       - run: node --check ui/features.js
+      - run: node --check ui/frame.js
       - run: clang++ -std=c++17 -Wall -Wextra -Werror drivers/windows/tests/core_tests.cpp -o target/core-tests.exe
       - run: target/core-tests.exe
       - run: cargo build --locked --release

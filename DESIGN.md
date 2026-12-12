@@ -2,6 +2,9 @@
 name: Fadewire
 description: A low-light desktop mixing console with independent monitor and stream levels.
 colors:
+  caption-close: "#c43d51"
+  caption-close-pressed: "#a92339"
+  caption-hover: "#30323f"
   brand: "#bba5ff"
   game: "#b99aff"
   chat: "#64dfbd"
@@ -42,6 +45,7 @@ typography:
     fontSize: "12px"
     fontWeight: 550
 rounded:
+  caption: "7px"
   fader: "3px"
   control: "8px"
   group: "10px"
@@ -157,3 +161,9 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 ## Compact channel controls
 
 Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep the EQ type selector close to the frequency and gain controls. Use the routing disclosures for infrequent tasks such as virtual devices, groups, spatial setup, microphone tests and device priority.
+
+## Window frame
+
+Keep the brand, navigation, profile selector and three caption buttons in the same fixed header. The 60 px header compresses to 52 px in short windows. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
+
+At 875 px or less the navigation becomes icon-only with accessible names and tooltips. At 625 px or less move it to a second row and show the labels again. Preserve six simultaneous faders down to a 480 px window, with the EQ parameters below the curve. Only the workspace scrolls. A profile editor makes the mixer controls inert and leaves the window controls active.

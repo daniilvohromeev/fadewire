@@ -161,6 +161,7 @@ function save() {
   }
 }
 window.addEventListener("pagehide", save);
+window.addEventListener("beforeunload", save);
 async function update() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 180);
@@ -191,10 +192,11 @@ function selectChannel(i) {
   editor();
 }
 function render() {
+  if (page === 0) $(".workspace").scrollTop = 0;
   $("nav").innerHTML = pages
     .map(
       (n, i) =>
-        `<button class="${i === page ? "on" : ""}" ${i === page ? 'aria-current="page"' : ""}>${icon(["mixer", "route", "apps", "keys"][i])}${n}</button>`,
+        `<button title="${n}" aria-label="${n}" class="${i === page ? "on" : ""}" ${i === page ? 'aria-current="page"' : ""}>${icon(["mixer", "route", "apps", "keys"][i])}<span>${n}</span></button>`,
     )
     .join("");
   $$("nav button").forEach((b, i) => (b.onclick = () => go(i)));
@@ -241,6 +243,7 @@ function render() {
   footer();
 }
 function go(i) {
+  if (page !== i) $(".workspace").scrollTop = 0;
   page = i;
   fade.fill(0);
   render();
@@ -918,7 +921,7 @@ $("#manage").onclick = () => {
   };
   $("#delete").disabled = data.profiles.length === 1;
   $("#issue").textContent = "";
-  $("dialog").showModal();
+  $("dialog").show();
   $("#name").select();
 };
 function unique(name, except = -1) {

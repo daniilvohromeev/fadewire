@@ -54,3 +54,9 @@ The hardware checks below remain open. Record the Windows build, audio driver, d
 ## Alpha 2 local evidence
 
 On macOS, 21 Rust tests passed, including live HTTP sample delivery, rejected invalid URLs, channel grouping, mute behavior, multirate speech buffering, echo convergence and HRTF channel separation. An additional ten consecutive loopback connections succeeded. A separate C++ queue test checks PCM packing, wrap, overflow, underrun and eight independent cable queues. The 24-hour clock check uses simulated samples. Clippy passed for the host and Windows x64. A Windows executable and embedded SYS were cross-compiled, and the installer was built with NSIS. These checks do not exercise a live Windows driver or an OBS installation.
+
+## Custom Windows frame
+
+The [frame UI](../ui/frame.js) lives outside the mixer render cycle. [Tauri's drag region](https://v2.tauri.app/learn/window-customization/) handles caption dragging and double-clicks, while the resizable undecorated window keeps native edge handling. The [system menu](../src/frame.rs) runs on the window thread and dispatches native system commands. [tauri-plugin-snap-layout](https://github.com/Hyph-M/tauri-plugin-snap-layout) supplies a native child hit target over the HTML maximize button for [Windows 11 Snap Layouts](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-snap-layout-menu).
+
+The browser test uses mock desktop IPC. When supplied the installed drag and Snap injection scripts, it also checks their commands and button bounds at each breakpoint. The OS flyout, native resizing, DPI changes between monitors, taskbar restore, Alt+F4 and Win+Z still need a Windows desktop smoke test.

@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.2.0-alpha.2"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.2.1-alpha.3"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -13,13 +13,24 @@
   <sub>Actual desktop interface with simulated devices and levels. The current UI is in Russian.</sub>
 </div>
 
+## Window controls
+
+The mixer header is the title bar. Drag an empty space or the wordmark, double-click to maximize or restore, and use the app mark or Alt+Space for the Windows system menu. The mixer adapts down to 480 × 400. Minimize keeps the window on the taskbar. The footer tray action hides it without interrupting the mix.
+
+<details>
+<summary>Side-by-side and narrow layouts</summary>
+
+<img src="docs/snap-760.png" width="56%" alt="Mixer in a 760 pixel wide window"/> <img src="docs/snap-480.png" width="35%" alt="Six-channel mixer at 480 pixels with navigation on a second row"/>
+
+</details>
+
 ## Try it
 
-**Private alpha · Windows 11 x64 · WebView2 Runtime.** The [Windows installer](https://github.com/daniilvohromeev/fadewire/releases/download/v0.2.0-alpha.2/Fadewire-0.2.0-alpha.2-Setup-x64.exe) and portable build contain the same Fadewire executable. Both are unsigned and cross-compiled. Playback and capture still need verification on a Windows machine.
+**Private alpha · Windows 11 x64 · WebView2 Runtime.** The [Windows installer](https://github.com/daniilvohromeev/fadewire/releases/download/v0.2.1-alpha.3/Fadewire-0.2.1-alpha.3-Setup-x64.exe) and portable build contain the same Fadewire executable. Both are unsigned and cross-compiled. Playback and capture still need verification on a Windows machine.
 
 **FadewireBus lives inside the app.** The Rust device controls and the x64 WaveRT driver are built together. Device installation stays disabled in this alpha pending Microsoft signing. The mixer, process capture, session volume and local OBS stream work independently of driver installation.
 
-1. Extract the [portable ZIP](https://github.com/daniilvohromeev/fadewire/releases/download/v0.2.0-alpha.2/Fadewire-0.2.0-alpha.2-windows-x64.zip) and open **Fadewire.exe**. Start with low headphone volume.
+1. Extract the [portable ZIP](https://github.com/daniilvohromeev/fadewire/releases/download/v0.2.1-alpha.3/Fadewire-0.2.1-alpha.3-windows-x64.zip) and open **Fadewire.exe**. Start with low headphone volume.
 2. Play audio in a game or call. Open **Приложения** to adjust the application's Windows volume directly. These changes persist outside Fadewire.
 3. For processing, open **Маршруты**, choose a listening output, then select at least one source. Press **Запустить**. Click a channel name to edit its EQ or dynamics.
 4. For a separate OBS mix select **OBS · Fadewire** under **Стрим**. Paste the temporary loopback URL into an OBS Media Source with Local File disabled. Refresh it after reopening Fadewire. Disable duplicate capture in OBS.
