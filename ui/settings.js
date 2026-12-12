@@ -28,6 +28,13 @@ function settingsBody() {
     disabled = busy || running ? "disabled" : "";
   const expanded = [...box.querySelectorAll("details[open]")].map((x) => x.id);
   box.innerHTML = `<form method="dialog" class="pref-head"><h2>Настройки</h2><button aria-label="Закрыть настройки">${icon("close")}</button></form>
+ <div class="field theme-field">
+   <span id="theme-label">Тема</span>
+   <div class="theme-options" role="radiogroup" aria-labelledby="theme-label">
+     <label><input type="radio" name="theme" value="light">${icon("sun", 16)}Светлая</label>
+     <label><input type="radio" name="theme" value="dark">${icon("moon", 16)}Тёмная</label>
+   </div>
+ </div>
  <div class="pref-status"><span>${esc(setupStatus())}</span>
  <div class="actions"><button id="sound-settings">Звук Windows</button><button id="refresh" title="Переподключить каналы" ${disabled}>${icon("reset", 16)}Обновить</button></div></div>
  <label class="field">Наушники или колонки<select id="monitor" ${disabled}>${selectHtml(availableOutputs(), r.monitor, "Выберите выход")}</select></label>
@@ -45,6 +52,15 @@ function settingsBody() {
  </select></label>
  <p class="hint login-hint" id="login-hint"></p>
  <div id="advanced"></div><details id="keys"><summary>Горячие клавиши и MIDI</summary><div id="key-editor"></div></details><div role="status" id="settings-note"></div>`;
+  for (const choice of box.querySelectorAll('input[name="theme"]')) {
+    choice.checked = choice.value === document.documentElement.dataset.theme;
+    choice.onchange = () => {
+      if (choice.checked && !setTheme(choice.value))
+        notify(
+          "Не удалось сохранить тему. Она действует до закрытия приложения.",
+        );
+    };
+  }
   bindStartup();
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
   $("#refresh").onclick = async () => {

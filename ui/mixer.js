@@ -88,7 +88,7 @@ function bank() {
    .map((n, i) => {
      const c = profile().channels[i],
        label = esc(hardwareSummary(i));
-     return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${c.color}">
+     return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${swatch(c.color)}">
    <div class="striphead">
      <button class="stripname" title="Эквалайзер и обработка · ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
      <button class="configure" aria-label="Оформление · ${n}" title="Название, значок и цвет">${icon("dots", 18)}</button>
@@ -265,7 +265,7 @@ function colorFor(name) {
   let hash = 0;
   for (const letter of name)
     hash = (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0;
-  return palette[hash % palette.length];
+  return swatch(palette[hash % palette.length]);
 }
 function renderTiles() {
   if (dragging || tileMenu || !$(".bank")) return;
@@ -579,10 +579,10 @@ function openChannel(i) {
   dialog.innerHTML = `<form method="dialog"><h2>${adding ? "Новый микс" : "Оформление канала"}</h2><button aria-label="Закрыть">${icon("close")}</button></form>
  <label class="field">Название<input id="mix-name" value="${esc(c.name)}" maxlength="28"></label>
  <div class="swatches">${choices.map((key, j) => `<button data-symbol="${key}" aria-label="${["Игра", "Чат", "Музыка", "Звук", "Наушники", "Эфир", "Приложения", "Динамик", "Микрофон"][j]}">${icon(key, 20)}</button>`).join("")}</div>
- <div class="swatches">${palette.map((color, j) => `<button data-paint="${color}" aria-label="Цвет ${j + 1}" style="--paint:${color}"></button>`).join("")}</div>
+ <div class="swatches">${palette.map((color, j) => `<button data-paint="${color}" aria-label="Цвет ${j + 1}" style="--paint:${swatch(color)}"></button>`).join("")}</div>
  <div class="actions">${i > 0 && !isMic ? '<button id="remove-mix" class="danger">Удалить</button>' : ""}<button id="apply-channel" class="primary">${adding ? "Добавить микс" : "Сохранить"}</button></div><div role="alert" id="sheet-error"></div>`;
   const preview = () => {
-    dialog.style.setProperty("--accent", selectedColor);
+    dialog.style.setProperty("--accent", swatch(selectedColor));
     $$("[data-symbol]").forEach((b) =>
       b.setAttribute("aria-pressed", b.dataset.symbol === selectedIcon),
     );

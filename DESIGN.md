@@ -1,6 +1,6 @@
 ---
 name: Fadewire
-description: A low-light desktop mixing console with independent monitor and stream levels.
+description: A desktop mixing console in light and dark themes with independent monitor and stream levels.
 colors:
   caption-close: "#c43d51"
   caption-close-pressed: "#a92339"
@@ -106,7 +106,7 @@ components:
 
 **Creative North Star: "The mixing desk"**
 
-Fadewire keeps levels aligned so players can compare channels at a glance. Pale numbers stand out against a dark, continuous work surface.
+Fadewire keeps levels aligned so players can compare channels at a glance. The readouts use high-contrast ink on one continuous work surface.
 
 Each source has a color, an icon and a name. The editor repeats these cues so the operator can tell which source a change will affect.
 
@@ -118,11 +118,13 @@ Each source has a color, an icon and a name. The editor repeats these cues so th
 
 ## Colors
 
-Lavender marks primary actions and the current page. The monitor selector uses violet and the stream selector uses mint. Both include text and an icon.
+The gear opens the theme selector. Dark is the initial theme. Light uses a cool gray canvas, white work surfaces and dark navy text. Keep the structure, spacing and input hit targets identical across themes. The global theme preference lives outside the profile.
+
+[Theme tokens](ui/theme.css) define canvas, panel, controls, captions, notices, scales, graph and signal colors. Each stored palette ID resolves to an accent appropriate for its background. The active stream switch uses mint in the dark theme and deeper teal in the light theme.
 
 **The Channel Color Rule.** Carry game violet, chat mint, media amber, AUX blue or microphone coral from the source icon through the fader, meter and EQ curve.
 
-Master uses icy white. Red signals overload, errors and stop or delete actions. Ink panels, slate controls and fine dividers separate adjacent controls. Use pale text for values and quiet gray for units and device names.
+Master uses lavender or violet. Red signals overload, errors and stop or delete actions. Use fine dividers to separate adjacent controls and quieter ink for units and device names.
 
 ## Typography
 
@@ -147,7 +149,7 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 ## Components
 
 - **Settings** open from the gear beside the profile selector. Keep inputs and outputs visible and group advanced controls in disclosures.
-- **Buttons and fields** share a 34px minimum height by default. Primary actions use dark text on lavender. Plain tabs recede until selected. Keyboard focus draws a 2px accent outline with a 3px gap.
+- **Buttons and fields** share a 34px minimum height by default. Primary actions use dark text on lavender or white text on violet. Plain tabs recede until selected. Keyboard focus draws a 2px accent outline with a 3px gap.
 - **Channel strips** show selection with a top line and a tinted background. Mute desaturates the fader and dims its value. Solo fills the pressed button with channel color.
 - **EQ and switches** use the local accent for the active band and enabled switch. Bypassing EQ dims the graph. Reduced motion disables transitions.
 

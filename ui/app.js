@@ -13,6 +13,8 @@ const esc = (x) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42",
+  moon: "M20.8 13.4A9 9 0 0 1 10.6 3.2a9 9 0 1 0 10.2 10.2Z",
   gear: "M10 2h4l.6 2.8 1.8 1 2.7-.85 2 3.5-2.05 2v3l2.05 2-2 3.5-2.7-.85-1.8 1-.6 2.9h-4l-.6-2.9-1.8-1-2.7.85-2-3.5 2.05-2v-3l-2.05-2 2-3.5 2.7.85 1.8-1zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
   dots: "M4 12h.2M12 12h.2M20 12h.2",
   plus: "M12 5v14M5 12h14",
@@ -363,8 +365,8 @@ function graph() {
     gain = [12, 6, 0, -6, -12];
   g.innerHTML = `<svg viewBox="0 0 1000 240" preserveAspectRatio="none">
     <defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".29"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
-    ${ticks.map((h) => `<path d="M${pos(h) * 1000} 0v240" stroke="#31333d"/>`).join("")}
-    ${gain.map((d) => `<path d="M0 ${120 - d * 10}h1000" stroke="${d ? "#373843" : "#686a7c"}"/>`).join("")}
+    ${ticks.map((h) => `<path d="M${pos(h) * 1000} 0v240" stroke="var(--grid-x)"/>`).join("")}
+    ${gain.map((d) => `<path d="M0 ${120 - d * 10}h1000" stroke="${d ? "var(--grid-y)" : "var(--grid-zero)"}"/>`).join("")}
     <path id="area" fill="url(#wash)"/><path id="curve" fill="none" stroke="var(--accent)" stroke-width="2.3" vector-effect="non-scaling-stroke"/></svg>
     ${ticks.map((h) => `<span class="hz" style="left:${pos(h) * 100}%">${h >= 1000 ? h / 1000 + "k" : h}</span>`).join("")}
     ${gain.map((d) => `<span class="db" style="top:${50 - (d * 100) / 24}%">${d > 0 ? "+" : ""}${d}</span>`).join("")}

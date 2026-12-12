@@ -19,9 +19,10 @@ Install Playwright locally for UI checks only. The test substitutes a device inv
 npm install --no-save --package-lock=false playwright
 npx playwright install chromium
 node tests/console.cjs
+THEME=light node tests/console.cjs
 ```
 
-The console screenshots in `docs/` are captures from this test. The app icons are rasterizations of `icons/mark.svg`. The console lettering and banner are original SVG paths.
+Both runs check live theme switching, persistence, control contrast and all eight channel colors. In PowerShell, set `$env:THEME = "light"` before the light run. The console screenshots in `docs/` are captures from this test. The app icons are rasterizations of `icons/mark.svg`. The console lettering and banner are original SVG paths.
 
 ## Offline installer
 

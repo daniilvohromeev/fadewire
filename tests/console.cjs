@@ -1,5 +1,6 @@
 // Browser-only contract tests. No devices, sessions or system settings are touched.
-const dir = ".impeccable/review";
+const theme = process.env.THEME === "light" ? "light" : "dark";
+const dir = ".impeccable/review" + (theme === "light" ? "-light" : "");
 require("node:fs").mkdirSync(dir, { recursive: true });
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
@@ -181,6 +182,25 @@ const { chromium } = require("playwright"),
         .replace(/__SNAP_PADDING_[A-Z]+__/g, "0");
       await page.addInitScript({ content: script });
     }
+    if (theme === "light")
+      await page.addInitScript(() => {
+        if (!sessionStorage.themeFixture) {
+          localStorage.setItem("fadewire.theme", "light");
+          sessionStorage.themeFixture = "1";
+        }
+      });
+    const checkTheme = async (expected) => {
+      assert.equal(
+        await page.evaluate(() => document.documentElement.dataset.theme),
+        expected,
+      );
+      assert.equal(
+        await page.evaluate(
+          () => getComputedStyle(document.documentElement).colorScheme,
+        ),
+        expected,
+      );
+    };
     await page.goto("file://" + path.resolve("ui/index.html"));
     page.setDefaultTimeout(2500);
     const click = (s) => page.locator(s).first().click(),
@@ -198,6 +218,7 @@ const { chromium } = require("playwright"),
         );
       };
     await page.waitForSelector(".boot");
+    await checkTheme(theme);
     await snap("boot");
     await page.waitForSelector(".tile");
     assert.equal(await page.locator(".channel").count(), 2);
@@ -238,6 +259,16 @@ const { chromium } = require("playwright"),
     const initialWidth = await width();
     assert.equal(await page.locator('[data-slot="5"] .solo').count(), 0);
     await snap("empty");
+    await click("#preferences-btn");
+    const alt = theme === "light" ? "dark" : "light";
+    await click("input[name=theme][value=" + alt + "]");
+    await page.reload();
+    await checkTheme(alt);
+    await page.waitForSelector(".tile");
+    await click("#preferences-btn");
+    await click("input[name=theme][value=" + theme + "]");
+    await page.keyboard.press("Escape");
+    await checkTheme(theme);
     await click('[data-slot="1"] .configure');
     assert.equal(await page.locator("#channel-sheet .target").count(), 0);
     assert.ok(await page.locator("#mix-name").isVisible());
@@ -522,6 +553,8 @@ const { chromium } = require("playwright"),
         .querySelectorAll("#preferences details")
         .forEach((d) => (d.open = false));
     });
+    await checkTheme(theme);
+    assert.ok(await page.isChecked("input[name=theme][value=" + theme + "]"));
     await snap("settings");
     await page.selectOption("#startup-mode", "tray");
     assert.equal(
@@ -668,6 +701,127 @@ const { chromium } = require("playwright"),
     await page.waitForTimeout(280);
     await page.mouse.move(8, 8);
     await snap("desktop");
+    // Convert resolved color-mix() results to sRGB pixels in Chromium.
+    const contrast = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const luma = (color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (x) => {
+          const v = x / 255;
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const checks = [];
+      function measure(label, a, b, minimum = 4.5) {
+        const x = luma(a),
+          y = luma(b);
+        checks.push({
+          label,
+          ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05),
+          minimum,
+        });
+      }
+      const root = getComputedStyle(document.documentElement);
+      const token = (name) => root.getPropertyValue("--" + name).trim();
+      for (const [text, fill] of [
+        ["text", "panel"],
+        ["quiet", "bg"],
+        ["quiet", "raised"],
+        ["on-primary", "brand"],
+        ["red", "danger-bg"],
+        ["hint", "hint-bg"],
+        ["outside-text", "outside-fill"],
+        ["mode-on", "mode-on-bg"],
+      ]) {
+        measure(text + "/" + fill, token(text), token(fill));
+      }
+      const strip = document.querySelector(".channel.selected");
+      const original = strip.style.getPropertyValue("--accent");
+      const color = (selector) =>
+        getComputedStyle(strip.querySelector(selector)).backgroundColor;
+      const probe = document.createElement("span");
+      strip.append(probe);
+      probe.style.backgroundColor =
+        "color-mix(in srgb,var(--accent) 10%,var(--panel))";
+      for (const [index, id] of palette.entries()) {
+        strip.style.setProperty("--accent", swatch(id));
+        const active = strip.querySelector(".send");
+        const accent = color(".rail i");
+        measure("fader " + index, accent, token("track"), 3);
+        measure("meter " + index, accent, token("meter"), 3);
+        measure(
+          "channel " + index,
+          accent,
+          getComputedStyle(probe).backgroundColor,
+        );
+        measure(
+          "send " + index,
+          getComputedStyle(active).color,
+          getComputedStyle(active).backgroundColor,
+        );
+      }
+      strip.style.setProperty("--accent", original);
+      probe.remove();
+      return checks;
+    });
+    const violations = contrast.filter((x) => x.ratio < x.minimum);
+    console.log(
+      "Contrast pairs",
+      contrast.length,
+      "minimum text",
+      Math.min(
+        ...contrast.filter((x) => x.minimum === 4.5).map((x) => x.ratio),
+      ).toFixed(2),
+    );
+    assert.deepEqual(violations, []);
+    // A live theme change should repaint in place, keeping devices, sound
+    // and saved channel colors intact.
+    const snapshot = () =>
+      page.evaluate(() => ({
+        stops: window.stops,
+        profile: JSON.stringify(profile()),
+        route: JSON.stringify(activeGraph),
+        curve: document.querySelector("#curve").getAttribute("d"),
+      }));
+    const colors = () =>
+      page.evaluate(() =>
+        [
+          ".channel .rail i",
+          ".editor #curve",
+          ".graph path",
+          ".tile",
+          ".bank",
+          "#titlebar",
+        ].map((selector) => {
+          const style = getComputedStyle(document.querySelector(selector));
+          return [style.backgroundColor, style.color, style.stroke].join("/");
+        }),
+      );
+    const former = await snapshot(),
+      original = await colors();
+    const inverse = theme === "light" ? "dark" : "light";
+    await click("#preferences-btn");
+    await click("input[name=theme][value=" + inverse + "]");
+    await checkTheme(inverse);
+    assert.equal(
+      await page.evaluate(() => localStorage.getItem("fadewire.theme")),
+      inverse,
+    );
+    assert.deepEqual(await snapshot(), former);
+    assert.ok(await page.evaluate(() => running));
+    await page.waitForTimeout(190);
+    const changed = await colors();
+    assert.ok(changed.every((v, i) => v !== original[i]));
+    await page.keyboard.press(theme === "light" ? "ArrowLeft" : "ArrowRight");
+    await checkTheme(theme);
+    assert.deepEqual(await snapshot(), former);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(190);
+    assert.deepEqual(await colors(), original);
     for (const [width, height] of [
       [1440, 900],
       [1101, 740],
@@ -855,6 +1009,7 @@ const { chromium } = require("playwright"),
     await page.waitForTimeout(200);
     await page.reload();
     await page.waitForSelector(".strip");
+    await checkTheme(theme);
     assert.equal(await page.locator("#profile").inputValue(), "1");
     await click("footer .end");
     assert.ok(

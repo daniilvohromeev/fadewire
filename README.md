@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.5.2-alpha.10"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.6.0-alpha.11"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -16,6 +16,18 @@
 ## Start with Game and Mic
 
 Add a mix when you need one. Choose a color, icon and name, then send it to any combination of physical outputs. The leftmost master scales program levels proportionally and leaves the microphone untouched. Pull it to zero and back to restore the balance. Each application gets one tile. Color identifies a channel assignment. Gray tiles under **Вне микса** below the master play outside Fadewire and keep their Windows volume. Drag one into a channel or click it to choose a destination. The tile moves immediately. A dashed outline marks a pending change until Windows confirms the session. Press Escape during a drag to cancel.
+
+## Light and dark themes
+
+Open the gear and select **Тема → Светлая** for the light console or **Тёмная** for the default dark console. Changes take effect during playback and persist locally across profiles and restarts.
+
+<details>
+<summary>Light console and settings</summary>
+
+![Personal and broadcast levels in light mode with simulated sessions](docs/light.png)
+![Light and dark theme selector in settings](docs/settings-light.png)
+
+</details>
 
 ## Stream on one screen
 
@@ -47,7 +59,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.5.2-alpha.10/Fadewire-0.5.2-alpha.10-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.6.0-alpha.11/Fadewire-0.6.0-alpha.11-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Private alpha.** Cross-compiled for Windows. Installation, latency, operating system trust and hardware playback still need a Windows test. The app and outer installer are unsigned. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -85,7 +97,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.5.2-alpha.10-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.6.0-alpha.11-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

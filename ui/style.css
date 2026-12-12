@@ -1,14 +1,5 @@
 :root {
-  color-scheme: dark;
-  --bg: #101116;
-  --panel: #191b22;
-  --raised: #252731;
-  --line: #30323e;
-  --text: #f2f2f8;
-  --quiet: #aaadbe;
-  --brand: #bba5ff;
   --accent: var(--brand);
-  --red: #ff8e99;
   font:
     14px/1.35 "Segoe UI Variable",
     "Segoe UI",
@@ -18,14 +9,14 @@
   color: var(--text);
   background: var(--bg);
   font-variant-numeric: tabular-nums;
-  scrollbar-color: #525465 var(--bg);
+  scrollbar-color: var(--scroll) var(--bg);
 }
 * {
   box-sizing: border-box;
 }
 ::selection {
   background: var(--brand);
-  color: #14131c;
+  color: var(--selection-ink);
 }
 body {
   margin: 0;
@@ -71,8 +62,8 @@ button {
 }
 button:hover:not(:disabled),
 select:hover:not(:disabled) {
-  background-color: #343747;
-  color: white;
+  background-color: var(--hover);
+  color: var(--hover-text);
 }
 button:active {
   transform: translateY(1px);
@@ -96,19 +87,19 @@ button svg:only-child {
   margin: 0 -4px;
 }
 button.primary {
-  color: #191429;
+  color: var(--on-primary);
   background: var(--brand);
   font-weight: 650;
 }
 button.primary:hover:not(:disabled) {
-  color: #191429;
-  background: #d1c1ff;
+  color: var(--on-primary);
+  background: var(--primary-hover);
 }
 button.stopping,
 button.danger,
 #delete {
   color: var(--red);
-  background: #3a232f;
+  background: var(--danger-bg);
 }
 header,
 .brand,
@@ -130,8 +121,8 @@ form,
 }
 header {
   height: 66px;
-  background: #15161d;
-  border-bottom: 1px solid #292a35;
+  background: var(--caption);
+  border-bottom: 1px solid var(--caption-line);
   padding: 0 var(--pad);
   gap: clamp(18px, 4vw, 82px);
 }
@@ -170,7 +161,7 @@ footer button,
 .chat {
   font-size: 13px;
   font-weight: 550;
-  color: #c1c3d2;
+  color: var(--balance-label);
   gap: 12px;
 }
 .chat label {
@@ -195,10 +186,10 @@ input[type="range"] {
   border-radius: 3px;
   background: linear-gradient(
     90deg,
-    #ad8aff,
-    #69677d 47%,
-    #69677d 53%,
-    #50d5bd
+    var(--balance-game),
+    var(--balance-middle) 47%,
+    var(--balance-middle) 53%,
+    var(--balance-chat)
   );
 }
 .chat input::-webkit-slider-thumb {
@@ -215,7 +206,7 @@ input[type="range"] {
   height: 6px;
   position: absolute;
   top: -10px;
-  background: #9697ab;
+  background: var(--balance-mark);
 }
 #power {
   min-height: 39px;
@@ -256,7 +247,7 @@ main {
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--accent) 10%, var(--panel)),
-    #1e1f29
+    var(--selection-end)
   );
 }
 .strip.selected:before {
@@ -265,9 +256,6 @@ main {
   inset: 0 0 auto;
   height: 3px;
   background: var(--accent);
-}
-.strip.master {
-  background: #22242e;
 }
 .stripname {
   font-size: 17px;
@@ -315,8 +303,8 @@ main {
   width: 5px;
   position: absolute;
   border-radius: 5px;
-  background: #0e0f14;
-  box-shadow: inset 0 2px 3px #0006;
+  background: var(--track);
+  box-shadow: inset 0 2px 3px var(--track-shadow);
 }
 .rail i {
   width: 100%;
@@ -341,13 +329,13 @@ main {
   background: linear-gradient(
     to bottom,
     var(--accent) 45%,
-    #282333 45% 55%,
+    var(--thumb-notch) 45% 55%,
     var(--accent) 55%
   );
   width: 28px;
   height: 12px;
   border-radius: 3px;
-  box-shadow: 0 2px 3px #09091280;
+  box-shadow: 0 2px 3px var(--thumb-shadow);
 }
 .fader input:hover::-webkit-slider-thumb {
   filter: brightness(1.12);
@@ -359,7 +347,7 @@ main {
   position: absolute;
   inset: 9px 33px 9px auto;
   width: 25px;
-  color: #a6a8b8;
+  color: var(--scale);
   font-size: 10px;
 }
 .scale i {
@@ -373,7 +361,7 @@ main {
   display: inline-block;
   width: 5px;
   height: 1px;
-  background: #555864;
+  background: var(--tick);
   vertical-align: middle;
   margin-left: 5px;
 }
@@ -389,7 +377,7 @@ main {
   );
 }
 .meter b {
-  background: #353745;
+  background: var(--meter);
   width: 7px;
   position: relative;
 }
@@ -409,7 +397,7 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: #181a21;
+  background: var(--editor);
 }
 .eqtop {
   height: 55px;
@@ -426,7 +414,7 @@ main {
   font-size: 13px;
 }
 .eqtop .plain.on {
-  background: #30323d;
+  background: var(--tab);
   color: var(--text);
 }
 .tools {
@@ -440,7 +428,7 @@ main {
 }
 .toggle {
   appearance: none;
-  background: #434553;
+  background: var(--toggle);
   width: 34px;
   height: 20px;
   border-radius: 20px;
@@ -452,7 +440,7 @@ main {
   display: block;
   width: 14px;
   height: 14px;
-  background: #e7e8ef;
+  background: var(--knob);
   border-radius: 50%;
   transition: transform 0.18s cubic-bezier(0.15, 1, 0.25, 1);
 }
@@ -461,7 +449,7 @@ main {
 }
 .toggle:checked:before {
   transform: translateX(14px);
-  background: #191724;
+  background: var(--knob-on);
 }
 .shape {
   display: grid;
@@ -504,7 +492,7 @@ main {
   min-height: 0;
   padding: 0;
   border: 2px solid var(--accent);
-  background: #191a22;
+  background: var(--point);
   cursor: grab;
 }
 .dot.active,
@@ -533,7 +521,7 @@ main {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: #c5c6d3;
+  color: var(--label);
   font-size: 13px;
 }
 .params select,
@@ -541,7 +529,7 @@ main {
   width: 103px;
   min-height: 30px !important;
   padding: 0 8px !important;
-  color: white;
+  color: var(--text);
 }
 .dynamic {
   display: grid;
@@ -574,11 +562,11 @@ footer .led {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #85879a;
+  background: var(--led);
   margin-right: -7px;
 }
 footer .live {
-  background: #62dbbd;
+  background: var(--live);
 }
 footer button {
   font-size: 12px;
@@ -638,10 +626,11 @@ dialog p {
   bottom: 45px;
   left: 50%;
   transform: translateX(-50%);
-  background: #413a52;
+  color: var(--notice-text);
+  background: var(--notice);
   padding: 14px 20px;
   border-radius: 10px;
-  box-shadow: 0 8px 26px #0006;
+  box-shadow: 0 8px 26px var(--notice-shadow);
   z-index: 5;
   max-width: 640px;
 }
@@ -654,7 +643,7 @@ dialog {
   width: 500px;
 }
 dialog::backdrop {
-  background: #05060acc;
+  background: var(--scrim);
 }
 form {
   justify-content: space-between;

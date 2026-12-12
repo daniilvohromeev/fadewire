@@ -22,7 +22,12 @@
 .skeleton-channels i,
 .skeleton-bar,
 .skeleton-eq {
-  background: linear-gradient(105deg, #191b22 30%, #272935 46%, #191b22 60%)
+  background: linear-gradient(
+      105deg,
+      var(--panel) 30%,
+      var(--skeleton) 46%,
+      var(--panel) 60%
+    )
     100% 0/250% 100%;
   border-radius: 14px;
   animation: wait 1.6s ease infinite;
@@ -63,13 +68,16 @@
 .desk-actions {
   gap: 8px;
 }
+#show-pads[aria-pressed="false"]:not(:hover) {
+  background: var(--pad-button);
+}
 #add-channel,
 #show-pads[aria-pressed="true"] {
-  background: #342e48;
-  color: #e3d8ff;
+  background: var(--secondary);
+  color: var(--secondary-text);
 }
 #add-channel:hover {
-  background: #433959;
+  background: var(--secondary-hover);
 }
 .desk {
   --master-width: 180px;
@@ -133,8 +141,8 @@
   font-size: 12px;
   max-width: none;
   justify-content: flex-start;
-  background: #ffffff09;
-  color: #c7c9d6;
+  background: var(--source);
+  color: var(--source-text);
 }
 .source svg:last-child {
   margin-left: auto;
@@ -142,7 +150,7 @@
 .assignment {
   border-top: 1px solid var(--line);
   padding: 10px 15px 11px;
-  background: #10111635;
+  background: var(--assignment);
   height: 112px;
   min-height: 112px;
   overflow: hidden;
@@ -158,7 +166,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #737683;
+  background: var(--offline);
 }
 .bus-title i.present {
   background: var(--accent);
@@ -185,8 +193,8 @@
 }
 .tile,
 .pad-item [data-sound] {
-  background: color-mix(in srgb, var(--tint) 13%, #1c1e28);
-  color: color-mix(in srgb, var(--tint) 84%, white);
+  background: color-mix(in srgb, var(--tint) 13%, var(--tile-base));
+  color: color-mix(in srgb, var(--tint) var(--ink-mix), var(--ink-base));
   gap: 5px;
   user-select: none;
   cursor: grab;
@@ -249,7 +257,7 @@
 }
 .pad-item button[aria-pressed="true"] {
   background: var(--tint);
-  color: var(--bg);
+  color: var(--on-accent);
 }
 .pad-item [data-lost] {
   border-radius: 0 7px 7px 0;
@@ -403,7 +411,7 @@ legend {
 
 .pad-item [data-sound][aria-pressed="true"] {
   background: var(--tint);
-  color: var(--bg);
+  color: var(--on-accent);
   transition: none;
 }
 #preferences-btn {
@@ -415,7 +423,7 @@ legend {
 #preferences-btn:hover,
 .pref-head button:hover {
   color: var(--text);
-  background: #ffffff10;
+  background: var(--soft-hover);
 }
 #transport {
   gap: 12px;
@@ -427,8 +435,8 @@ legend {
   margin-left: auto;
 }
 .bank .strip.master {
-  --accent: #cab9ff;
-  background: #20212c;
+  --accent: var(--master);
+  background: var(--master-panel);
 }
 .master .striphead {
   justify-content: center;
@@ -462,22 +470,22 @@ legend {
   font-variant-numeric: tabular-nums;
 }
 .outside .bus-title {
-  color: #a7a9b5;
+  color: var(--outside);
 }
 .tile.unmanaged {
-  background: #282a34;
-  color: #a0a4b4;
-  border: 1px solid #ffffff0a;
+  background: var(--outside-fill);
+  color: var(--outside-text);
+  border: 1px solid var(--outside-line);
   padding-inline: 6px;
 }
 .tile.unmanaged svg {
-  color: #858895;
+  color: var(--outside-icon);
   flex: none;
 }
 .tile.unmanaged:hover,
 .tile.unmanaged:focus-visible {
-  color: #e4e6f0;
-  background: #383a48;
+  color: var(--outside-hover-text);
+  background: var(--outside-hover);
 }
 @media (max-width: 625px) {
   .outside .bus-title {
@@ -514,9 +522,9 @@ legend {
 .pref-status,
 #setup-hint {
   font-size: 13px;
-  color: #e3dafc;
+  color: var(--hint);
   line-height: 1.45;
-  background: #302d40;
+  background: var(--hint-bg);
   border-radius: 8px;
   margin: 14px 0;
   padding: 10px 12px;
@@ -532,14 +540,14 @@ legend {
 }
 .pref-status button,
 #setup-hint button {
-  background: #ffffff10;
+  background: var(--soft-hover);
   white-space: nowrap;
   gap: 6px;
   min-height: 30px;
 }
 .pref-status button:hover,
 #setup-hint button:hover {
-  background: #ffffff20;
+  background: var(--strong-hover);
 }
 #preferences .field {
   display: grid;
@@ -574,7 +582,7 @@ legend {
 #settings-note:not(:empty) {
   position: sticky;
   bottom: 0;
-  background: #302d40;
+  background: var(--hint-bg);
   padding: 10px;
 }
 @media (max-width: 900px) {
@@ -661,7 +669,7 @@ legend {
 #stream-mode {
   font-size: 14px;
   min-height: 38px;
-  background: #1f212b;
+  background: var(--mode);
   padding-inline: 12px;
   gap: 9px;
 }
@@ -671,7 +679,7 @@ legend {
   width: 30px;
   height: 17px;
   border-radius: 12px;
-  background: #484957;
+  background: var(--mode-toggle);
   padding: 3px;
 }
 #stream-mode i:after {
@@ -679,18 +687,18 @@ legend {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #e2e4ed;
+  background: var(--mode-knob);
 }
 #stream-mode[aria-checked="true"] {
-  color: #8ce5c7;
-  background: #1f3633;
+  color: var(--mode-on);
+  background: var(--mode-on-bg);
 }
 #stream-mode[aria-checked="true"] i {
-  background: #75dfbe;
+  background: var(--mode-on-toggle);
   justify-content: flex-end;
 }
 #stream-mode[aria-checked="true"] i:after {
-  background: #162e28;
+  background: var(--mode-on-knob);
 }
 #stream-mode:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--quiet);
@@ -789,20 +797,20 @@ legend {
   min-width: 66px;
 }
 .lane-actions button.send[aria-pressed="true"] {
-  color: color-mix(in srgb, var(--accent) 84%, white);
-  background: color-mix(in srgb, var(--accent) 15%, #20212a);
+  color: color-mix(in srgb, var(--accent) var(--ink-mix), var(--ink-base));
+  background: color-mix(in srgb, var(--accent) 15%, var(--send-base));
 }
 .lane-actions .send[aria-pressed="false"] svg {
   opacity: 0.7;
 }
 .lane-actions .send[aria-pressed="false"] {
-  background: #22242d;
-  color: #a6a8b8;
-  border-color: #393b48;
+  background: var(--send-off);
+  color: var(--scale);
+  border-color: var(--send-line);
 }
 .lane-actions .solo[aria-pressed="true"] {
   background: var(--accent);
-  color: #171923;
+  color: var(--solo-ink);
 }
 .lane-actions button:hover:not(:disabled) {
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -828,7 +836,7 @@ legend {
 .console-body .link:hover,
 .console-body .link[aria-pressed="true"] {
   color: var(--accent);
-  background: #ffffff0b;
+  background: var(--link-hover);
 }
 .streaming .console-body:before {
   content: "";
@@ -951,6 +959,7 @@ legend {
   visibility: hidden;
 }
 .lane .scale i {
+  white-space: nowrap;
   line-height: 1;
 }
 @media (min-width: 741px) {
@@ -1003,7 +1012,7 @@ legend {
   z-index: 10;
   pointer-events: none;
   will-change: transform;
-  box-shadow: 0 6px 16px #0007;
+  box-shadow: 0 6px 16px var(--ghost-shadow);
   opacity: 0.97;
 }
 .tile.drag-ghost span {
@@ -1013,4 +1022,59 @@ legend {
 }
 #login-hint {
   margin: 0 0 14px;
+}
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 9px;
+  padding: 3px;
+  background: var(--raised);
+}
+.theme-options label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  gap: 7px;
+  color: var(--quiet);
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.theme-options input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.theme-options label:hover {
+  color: var(--text);
+}
+.theme-options label:has(:checked) {
+  background: var(--panel);
+  color: var(--brand);
+  box-shadow: 0 1px 3px var(--track-shadow);
+}
+.theme-options label:has(:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+:root[data-theme="light"] .lane.silent .fader {
+  opacity: 1;
+  --accent: #737e96;
+  filter: none;
+}
+:root[data-theme="light"] .tile.idle:not(.moving) {
+  opacity: 1;
+  color: var(--quiet);
+  background: color-mix(in srgb, var(--tint) 6%, var(--panel));
+}
+:root[data-theme="light"] .chat input::-webkit-slider-thumb {
+  border: 1px solid var(--quiet);
+  box-shadow: 0 2px 4px var(--thumb-shadow);
 }

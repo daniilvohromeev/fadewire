@@ -20,6 +20,10 @@ const choices = [
   "master",
   "mic",
 ];
+// Profiles store the original palette IDs, independent of the display theme.
+function swatch(color) {
+  return `var(--swatch-${palette.indexOf(color)}, ${color})`;
+}
 const slotPresets = {
   1: ["Игра", "game", 0],
   2: ["Чат", "chat", 1],
@@ -238,7 +242,7 @@ function syncLayout() {
   const p = profile();
   names = p.channels.map((c) => esc(c.name));
   symbols = p.channels.map((c) => c.symbol);
-  colors = p.channels.map((c) => c.color);
+  colors = p.channels.map((c) => swatch(c.color));
   for (const bus of p.mix.buses) bus.solo[mic()] = false;
   const chat = p.channels.findIndex((c) => c.slot === 2);
   p.mix.chat = chat > 0 ? chat : null;
