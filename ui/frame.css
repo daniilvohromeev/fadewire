@@ -213,15 +213,8 @@ dialog[open] {
     padding: 0 10px;
     gap: 5px;
   }
-  .eqtop .title {
-    font-size: 14px;
-  }
   .tools select {
     max-width: 140px;
-  }
-  .editor .dynamic {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 15px;
   }
 
   .section .actions {
@@ -287,32 +280,11 @@ dialog[open] {
     min-width: 0;
     font-size: 13px;
   }
-  .shape {
-    grid-template-columns: minmax(0, 1fr) 179px;
-  }
-  .params {
-    padding: 6px 9px;
-  }
-  .params label {
-    font-size: 12px;
-    gap: 3px;
-  }
-  .params select,
-  .params input {
-    width: 81px;
-    padding: 0 3px !important;
-  }
   .graph {
     margin: 16px 18px 30px 34px;
   }
   .graph .hz:nth-of-type(even):not(:nth-of-type(10)) {
     display: none;
-  }
-  .eqtop .title svg {
-    display: none;
-  }
-  .eqtop .plain {
-    padding: 0 6px;
   }
   .tools select {
     max-width: 115px;
@@ -413,41 +385,11 @@ dialog[open] {
     max-width: 103px;
     padding: 0 4px;
   }
-  .eqtop .plain,
-  .tools select {
-    font-size: 12px;
-  }
-  .eqtop .title {
-    font-size: 13px;
-  }
-  .shape {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .editor {
     flex: auto;
   }
   .graph {
     min-height: 120px;
-  }
-  .params {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 7px;
-    border: 0;
-    border-top: 1px solid var(--line);
-    padding: 10px;
-  }
-  .params label {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    font-size: 11px;
-  }
-  .params input,
-  .params select {
-    width: 100%;
-  }
-  .editor .dynamic {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   dialog .actions {

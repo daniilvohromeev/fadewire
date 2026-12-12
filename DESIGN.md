@@ -118,13 +118,13 @@ Each source has a color, an icon and a name. The editor repeats these cues so th
 
 ## Colors
 
-The gear opens the theme selector. Dark is the initial theme. Light uses a cool gray canvas, white work surfaces and dark navy text. Keep the structure, spacing and input hit targets identical across themes. The global theme preference lives outside the profile.
+The gear opens the theme selector. Dark Cobalt is the fresh-install default. Six palettes each provide a light and a dark appearance. Store the mode and palette choices independently of audio profiles. Keep the structure, spacing and input hit targets identical across themes. The global theme preference lives outside the profile.
 
-[Theme tokens](ui/theme.css) define canvas, panel, controls, captions, notices, scales, graph and signal colors. Each stored palette ID resolves to an accent appropriate for its background. The active stream switch uses mint in the dark theme and deeper teal in the light theme.
+[Theme tokens](ui/theme.css) define canvas, panel, controls, captions, notices, scales, graph and signal colors. Each stored palette ID resolves to an accent appropriate for its background. The [Focus palettes](ui/palettes.css) assign those roles to Cobalt, Copper, Cherry, Graphite & Lime and Mint. Classic keeps the original colors.
 
-**The Channel Color Rule.** Carry game violet, chat mint, media amber, AUX blue or microphone coral from the source icon through the fader, meter and EQ curve.
+**The Channel Color Rule.** Carry each selected channel color from the source icon through the fader, meter and EQ curve.
 
-Master uses lavender or violet. Red signals overload, errors and stop or delete actions. Use fine dividers to separate adjacent controls and quieter ink for units and device names.
+Master has its own palette token. Red signals overload, errors and stop or delete actions. Use fine dividers to separate adjacent controls and quieter ink for units and device names.
 
 ## Typography
 
@@ -134,9 +134,9 @@ Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section he
 
 ## Layout
 
-The master uses a narrower column. Every program strip uses the same fixed width within each breakpoint. Center the desk, and scroll the bank horizontally on overflow. Keep the 112 px application section fixed with internal scrolling. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
+A 138 px master and 214 px program strips share a fixed 112 px application section with internal scrolling. The centered bank uses the available height. In compact personal mode use 108 px and 174 px widths. Overflow scrolls horizontally.
 
-At widths up to 1040px, tighten the toolbar and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep the two starting strips visible.
+The 330 px Focus inspector and 14 px gap slide in from the right. The bank moves as one unit. Open in 350 ms with a decelerating curve and close in 215 ms. Switching channels updates content in place. At 965 px and below overlay the bank with a dismissible scrim. Respect reduced motion, keep a visible close control and return focus on dismissal.
 
 ## Elevation & Depth
 
@@ -162,13 +162,13 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 
 ## Compact channel controls
 
-Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep solo controls on program strips only. Keep the EQ type selector close to the frequency and gain controls. Use settings disclosures for spatial setup, microphone tests and device priority.
+Use a 24 × 11 px thumb with a thin center mark on a 3 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep solo controls on program strips only. Keep the EQ type selector close to the frequency and gain controls. Use settings disclosures for spatial setup, microphone tests and device priority.
 
 ## Window frame
 
-Keep the brand, settings gear, profile selector and three caption buttons in the same fixed header. The 60 px header compresses to 52 px in short windows. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
+Keep the brand, settings gear, profile selector and three caption buttons in the same fixed header. The header is 56 px tall. Keep at least 24 px of dedicated drag space. The logo opens the Windows system menu and the wordmark remains draggable. Use neutral 16 px line icons for minimize, maximize, restore and close. Reserve red for hovering and pressing close. The muted divider separates these system commands from profile editing.
 
-The caption stays on one row at all supported widths. Keep Game and Mic visible down to a 480 px window, with the EQ parameters below the curve. Only the workspace scrolls. A profile editor makes the mixer controls inert and leaves the window controls active.
+The caption stays on one row at all supported widths. Keep Game and Mic visible down to a 480 px window, with the EQ parameters below the curve. The workspace and inspector scroll independently. A profile editor makes the mixer controls inert and leaves the window controls active.
 
 ## Configurable mixer
 

@@ -87,7 +87,7 @@ try {
 }
 let channel = 0,
   band = 6,
-  dynamics = false,
+  effectsOpen = true,
   running = false,
   busy = false,
   devices = { inputs: [], outputs: [] },
@@ -151,15 +151,6 @@ async function update() {
   } finally {
     posting = false;
   }
-}
-function selectChannel(i) {
-  padsOpen = false;
-  $("#show-pads").setAttribute("aria-pressed", false);
-  channel = i;
-  $$(".channel").forEach((el, k) =>
-    el.classList.toggle("selected", k === channel),
-  );
-  editor();
 }
 function render() {
   $("#preferences-btn").innerHTML = icon("gear", 19);
@@ -238,97 +229,104 @@ function editor() {
   const s = strip(),
     el = $(".editor");
   el.style.setProperty("--accent", colors[channel]);
-  el.innerHTML = `<div class="eqtop"><div class="title">${icon(symbols[channel], 20)}${names[channel]}</div>
-    <button class="plain ${dynamics ? "" : "on"}" id="eq">Эквалайзер</button><button class="plain ${dynamics ? "on" : ""}" id="fx">Обработка</button>
-    <div class="tools">${
-      dynamics
-        ? ""
-        : `<select id="preset" aria-label="Пресет эквалайзера">${Object.keys(
-            presets,
-          )
-            .map((n) => `<option>${n}</option>`)
-            .join("")}<option disabled>Свой</option></select>`
-    }
-    <button id="reset" title="Сбросить ${dynamics ? "обработку" : "эквалайзер"}">${icon("reset", 16)}</button>
-    ${dynamics ? "" : `<input type="checkbox" class="toggle" aria-label="Включить EQ" ${s.eq ? "checked" : ""}>`}</div></div>`;
-  $("#eq").onclick = () => {
-    dynamics = false;
-    editor();
-  };
+  el.dataset.slot = profile().channels[channel].slot;
+  el.setAttribute(
+    "aria-label",
+    "Настройки канала " + profile().channels[channel].name,
+  );
+  const effects = [
+    ["trim", "Усиление", -18, 12, 1, " дБ"],
+    ["width", "Ширина", 0, 200, 100, "%"],
+    ["compression", "Компрессия", 0, 100, 100, "%"],
+    ["gate", "Порог гейта", -80, 0, 1, " дБ"],
+    ["pan", "Панорама", -100, 100, 100, "%"],
+    ["normalize", "Автогромкость", 0, 100, 100, "%"],
+    ["crossfeed", "Кроссфид", 0, 100, 100, "%"],
+  ];
+  el.innerHTML = `<div class="drawer-head">
+    <h2>${icon(symbols[channel], 22)}<span>${names[channel]}</span></h2>
+    <button id="panel-close" aria-label="Закрыть настройки канала" title="Закрыть · Esc">${icon("close")}</button>
+  </div>
+  <button id="drawer-device" title="Выбрать устройство">${icon(channel === mic() ? "mic" : "headphones", 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
+  <div class="eqhead">
+    <h3>Эквалайзер</h3>
+    <button class="plain" id="reset" title="Сбросить эквалайзер" aria-label="Сбросить эквалайзер">${icon("reset", 15)}</button>
+    <input type="checkbox" class="toggle" aria-label="Включить EQ" ${s.eq ? "checked" : ""}>
+  </div>
+  <select id="preset" aria-label="Пресет эквалайзера">${Object.keys(presets)
+    .map((n) => `<option>${n}</option>`)
+    .join("")}<option disabled>Свой</option></select>
+  <div class="graph" aria-label="АЧХ при 48 кГц"></div>
+  <div class="params">
+    <label class="band-picker">Полоса <select aria-label="Полоса">${options(
+      s.bands.map((_, i) => String(i + 1).padStart(2, "0")),
+      band,
+    )}</select></label>
+    <select id="kind" aria-label="Фильтр">${Object.entries(kinds)
+      .map(([v, n]) => `<option value="${v}">${n}</option>`)
+      .join("")}</select>
+    ${[
+      ["hz", "Частота, Гц", 20, 20000, 1],
+      ["db", "Уровень, дБ", -12, 12, 0.1],
+      ["q", "Добр. Q", 0.2, 12, 0.05],
+    ]
+      .map(
+        ([k, n, min, max, step]) =>
+          `<label>${n}<input type="number" data-key="${k}" min="${min}" max="${max}" step="${step}"></label>`,
+      )
+      .join("")}
+  </div>
+  <div class="eqhead">
+    <button id="fx" aria-controls="effects" aria-expanded="${effectsOpen}">Обработка ${icon("down", 15)}</button>
+    <button class="plain" id="reset-fx" aria-label="Сбросить обработку" title="Сбросить обработку">${icon("reset", 15)}</button>
+  </div>
+  <div class="dynamic" id="effects" ${effectsOpen ? "" : "hidden"}>
+    ${effects.map(([k, n, min, max, scale]) => `<label>${n}<input type="range" min="${min}" max="${max}" value="${Math.round(s[k] * scale)}"><output></output></label>`).join("")}
+  </div>`;
+  $("#panel-close").onclick = closeDrawer;
+  $("#drawer-device").onclick = () => openDevices(channel);
   $("#fx").onclick = () => {
-    dynamics = true;
-    editor();
+    effectsOpen = !effectsOpen;
+    $("#fx").setAttribute("aria-expanded", effectsOpen);
+    $("#effects").hidden = !effectsOpen;
   };
   $("#reset").onclick = () => {
-    if (dynamics)
-      Object.assign(s, {
-        gate: -80,
-        compression: 0,
-        width: 1,
-        pan: 0,
-        trim: 0,
-        normalize: 0,
-        crossfeed: 0,
-      });
-    else s.bands = bands("Ровный");
-    editor();
+    s.bands = bands("Ровный");
+    changed();
+  };
+  $("#reset-fx").onclick = () => {
+    const initial = stripDefaults();
+    for (const [key] of effects) s[key] = initial[key];
+    refreshEffects();
     update();
   };
-  if (dynamics) {
-    const params = [
-      ["trim", "Усиление", -18, 12, 1, " дБ"],
-      ["gate", "Порог гейта", -80, 0, 1, " дБ"],
-      ["compression", "Компрессия", 0, 100, 100, "%"],
-      ["width", "Ширина стерео", 0, 200, 100, "%"],
-      ["pan", "Панорама", -100, 100, 100, "%"],
-      ["normalize", "Автогромкость", 0, 100, 100, "%"],
-      ["crossfeed", "Кроссфид", 0, 100, 100, "%"],
-    ];
-    el.insertAdjacentHTML(
-      "beforeend",
-      `<div class="dynamic">${params.map(([k, n, min, max, scale]) => `<label>${n}<output></output><input type="range" min="${min}" max="${max}" value="${Math.round(s[k] * scale)}"></label>`).join("")}</div>`,
-    );
-    $$(".dynamic input").forEach((x, i) => {
-      const [k, , , , scale, unit] = params[i],
-        label = () =>
-          (x.previousElementSibling.textContent =
-            k === "gate" && x.value == -80 ? "Выкл." : x.value + unit);
-      x.oninput = () => {
-        s[k] = x.value / scale;
-        label();
+  function refreshEffects() {
+    $$("#effects input").forEach((input, i) => {
+      const [key, , , , scale, unit] = effects[i];
+      input.value = Math.round(s[key] * scale);
+      const sync = () => {
+        input.nextElementSibling.textContent =
+          key === "gate" && input.value == -80 ? "Выкл." : input.value + unit;
+        input.style.setProperty(
+          "--position",
+          (100 * (+input.value - input.min)) / (input.max - input.min) + "%",
+        );
+      };
+      input.oninput = () => {
+        s[key] = input.value / scale;
+        sync();
         update();
       };
-      label();
+      sync();
     });
-    return;
   }
-  el.insertAdjacentHTML(
-    "beforeend",
-    `<div class="shape"><div class="graph" aria-label="АЧХ при 48 кГц"></div><div class="params">
-  <label>Полоса<select>${options(
-    s.bands.map((_, i) => String(i + 1).padStart(2, "0")),
-    band,
-  )}</select></label>
-  <label>Фильтр<select id="kind">${Object.entries(kinds)
-    .map(([v, n]) => `<option value="${v}">${n}</option>`)
-    .join("")}</select></label>
-  ${[
-    ["hz", "Частота, Гц", 20, 20000, 1],
-    ["db", "Уровень, дБ", -12, 12, 0.1],
-    ["q", "Добр. Q", 0.2, 12, 0.05],
-  ]
-    .map(
-      ([k, n, min, max, step]) =>
-        `<label>${n}<input type="number" data-key="${k}" min="${min}" max="${max}" step="${step}"></label>`,
-    )
-    .join("")}</div></div>`,
-  );
+  refreshEffects();
   $("#preset").value = presetName();
   $("#preset").onchange = (e) => {
     s.bands = bands(e.target.value);
     s.eq = true;
-    editor();
-    update();
+    $(".editor .toggle").checked = true;
+    changed();
   };
   $(".editor .toggle").onchange = (e) => {
     s.eq = e.target.checked;
@@ -642,6 +640,7 @@ async function activate(i) {
   if (running) await stop();
   data.index = i;
   channel = 0;
+  channelOpen = padsOpen = false;
   syncLayout();
   if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
   if (micOff) mix().mic_off = true;

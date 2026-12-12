@@ -258,7 +258,60 @@ const { chromium } = require("playwright"),
         .evaluate((s) => s.clientWidth);
     const initialWidth = await width();
     assert.equal(await page.locator('[data-slot="5"] .solo').count(), 0);
+    const drawer = page.locator("#inspector");
+    const waitOpen = async () =>
+      page.waitForFunction(
+        () =>
+          document.querySelector(".desk").classList.contains("drawer-open") &&
+          getComputedStyle(document.querySelector("#inspector")).opacity ===
+            "1" &&
+          !document.querySelector(".drawer-slot").getAnimations().length,
+      );
+    const waitClosed = async () =>
+      page.waitForFunction(
+        () =>
+          getComputedStyle(document.querySelector("#inspector")).visibility ===
+            "hidden" &&
+          !document.querySelector(".drawer-slot").getAnimations().length,
+      );
+    assert.ok(!(await drawer.isVisible()));
     await snap("empty");
+    await click(".stripname");
+    await waitOpen();
+    assert.ok(await drawer.isVisible());
+    await click('[data-slot="5"] .stripname');
+    assert.equal(await drawer.locator("h2").textContent(), "Микрофон");
+    await click("#drawer-device");
+    await page.waitForSelector("#sheet-mic-source");
+    await page.keyboard.press("Escape");
+    assert.ok(await drawer.isVisible());
+    await page.keyboard.press("Escape");
+    await waitClosed();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await click(".stripname");
+    assert.equal(
+      await page.evaluate(
+        () => document.querySelector(".drawer-slot").getAnimations().length,
+      ),
+      0,
+    );
+    await click("#panel-close");
+    await waitClosed();
+    await click("#show-pads");
+    await click("#pad-close");
+    await waitClosed();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(async () => {
+      const first = document.querySelector(".stripname");
+      first.click();
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      document.querySelector("#panel-close").click();
+      first.click();
+    });
+    await waitOpen();
+    assert.equal(await drawer.locator("h2").textContent(), "Игра");
+    await click("#panel-close");
+    await waitClosed();
     await click("#preferences-btn");
     const alt = theme === "light" ? "dark" : "light";
     await click("input[name=theme][value=" + alt + "]");
@@ -555,7 +608,23 @@ const { chromium } = require("playwright"),
     });
     await checkTheme(theme);
     assert.ok(await page.isChecked("input[name=theme][value=" + theme + "]"));
+    assert.equal(await page.locator("input[name=palette]").count(), 6);
     await snap("settings");
+    await click("#pair-themes");
+    await click("[value=copper]");
+    await click("input[name=theme][value=" + alt + "]");
+    assert.ok(await page.isChecked("[value=cobalt]"));
+    await click("[value=cherry]");
+    assert.equal(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("fadewire.palettes")).linked,
+      ),
+      false,
+    );
+    await click("input[name=theme][value=" + theme + "]");
+    assert.ok(await page.isChecked("[value=copper]"));
+    await click("#pair-themes");
+    await click("[value=cobalt]");
     await page.selectOption("#startup-mode", "tray");
     assert.equal(
       await page.evaluate(() => sessionStorage.getItem("startup")),
@@ -698,83 +767,110 @@ const { chromium } = require("playwright"),
     await masterFader.fill("100");
     await click(".stripname");
     await page.selectOption("#preset", "Погружение");
-    await page.waitForTimeout(280);
+    await waitOpen();
     await page.mouse.move(8, 8);
     await snap("desktop");
     // Convert resolved color-mix() results to sRGB pixels in Chromium.
-    const contrast = await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 1;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      const luma = (color) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(0, 0, 1, 1);
-        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (x) => {
-          const v = x / 255;
-          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-        });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      };
-      const checks = [];
-      function measure(label, a, b, minimum = 4.5) {
-        const x = luma(a),
-          y = luma(b);
-        checks.push({
-          label,
-          ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05),
-          minimum,
-        });
-      }
-      const root = getComputedStyle(document.documentElement);
-      const token = (name) => root.getPropertyValue("--" + name).trim();
-      for (const [text, fill] of [
-        ["text", "panel"],
-        ["quiet", "bg"],
-        ["quiet", "raised"],
-        ["on-primary", "brand"],
-        ["red", "danger-bg"],
-        ["hint", "hint-bg"],
-        ["outside-text", "outside-fill"],
-        ["mode-on", "mode-on-bg"],
-      ]) {
-        measure(text + "/" + fill, token(text), token(fill));
-      }
-      const strip = document.querySelector(".channel.selected");
-      const original = strip.style.getPropertyValue("--accent");
-      const color = (selector) =>
-        getComputedStyle(strip.querySelector(selector)).backgroundColor;
-      const probe = document.createElement("span");
-      strip.append(probe);
-      probe.style.backgroundColor =
-        "color-mix(in srgb,var(--accent) 10%,var(--panel))";
-      for (const [index, id] of palette.entries()) {
-        strip.style.setProperty("--accent", swatch(id));
-        const active = strip.querySelector(".send");
-        const accent = color(".rail i");
-        measure("fader " + index, accent, token("track"), 3);
-        measure("meter " + index, accent, token("meter"), 3);
-        measure(
-          "channel " + index,
-          accent,
-          getComputedStyle(probe).backgroundColor,
-        );
-        measure(
-          "send " + index,
-          getComputedStyle(active).color,
-          getComputedStyle(active).backgroundColor,
-        );
-      }
-      strip.style.setProperty("--accent", original);
-      probe.remove();
-      return checks;
-    });
-    const violations = contrast.filter((x) => x.ratio < x.minimum);
+    const contrast = async () =>
+      page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        const luma = (color) => {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = Array.from(
+            ctx.getImageData(0, 0, 1, 1).data,
+            (x) => {
+              const v = x / 255;
+              return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+            },
+          );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const checks = [];
+        function measure(label, a, b, minimum = 4.5) {
+          const x = luma(a),
+            y = luma(b);
+          checks.push({
+            label,
+            ratio: (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05),
+            minimum,
+          });
+        }
+        const root = getComputedStyle(document.documentElement);
+        const token = (name) => root.getPropertyValue("--" + name).trim();
+        for (const [text, fill] of [
+          ["text", "panel"],
+          ["quiet", "bg"],
+          ["quiet", "raised"],
+          ["on-primary", "brand"],
+          ["red", "danger-bg"],
+          ["hint", "hint-bg"],
+          ["outside-text", "outside-fill"],
+          ["mode-on", "mode-on-bg"],
+        ]) {
+          measure(text + "/" + fill, token(text), token(fill));
+        }
+        const strip = document.querySelector(".channel.selected");
+        const original = strip.style.getPropertyValue("--accent");
+        const color = (selector) =>
+          getComputedStyle(strip.querySelector(selector)).backgroundColor;
+        const probe = document.createElement("span");
+        strip.append(probe);
+        probe.style.backgroundColor =
+          "color-mix(in srgb,var(--accent) 10%,var(--panel))";
+        for (const [index, id] of palette.entries()) {
+          strip.style.setProperty("--accent", swatch(id));
+          const active = strip.querySelector(".send");
+          const accent = color(".rail i");
+          measure("fader " + index, accent, token("track"), 3);
+          measure("meter " + index, accent, token("meter"), 3);
+          measure(
+            "channel " + index,
+            accent,
+            getComputedStyle(probe).backgroundColor,
+          );
+          measure(
+            "send " + index,
+            getComputedStyle(active).color,
+            getComputedStyle(active).backgroundColor,
+          );
+        }
+        strip.style.setProperty("--accent", original);
+        probe.remove();
+        return checks;
+      });
+    const allChecks = [];
+    for (const id of [
+      "cobalt",
+      "copper",
+      "cherry",
+      "lime",
+      "mint",
+      "classic",
+    ]) {
+      await page.evaluate((id) => choosePalette(id), id);
+      await page.waitForTimeout(175);
+      const checks = await contrast();
+      console.log(
+        "Contrast",
+        theme,
+        id,
+        checks.filter((x) => x.ratio < x.minimum),
+      );
+      allChecks.push(...checks);
+      if (id !== "cobalt") await snap("focus-" + id);
+    }
+    await page.evaluate(() => choosePalette("cobalt"));
+    await page.waitForTimeout(190);
+    const violations = allChecks.filter((x) => x.ratio < x.minimum);
     console.log(
       "Contrast pairs",
-      contrast.length,
+      allChecks.length,
       "minimum text",
       Math.min(
-        ...contrast.filter((x) => x.minimum === 4.5).map((x) => x.ratio),
+        ...allChecks.filter((x) => x.minimum === 4.5).map((x) => x.ratio),
       ).toFixed(2),
     );
     assert.deepEqual(violations, []);
@@ -881,6 +977,20 @@ const { chromium } = require("playwright"),
         await snap("snap-" + width);
     }
     await page.setViewportSize({ width: 1200, height: 812 });
+    await page.waitForFunction(() => !document.querySelector(".bank").inert);
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .querySelector(".desk")
+          .getAnimations({ subtree: true })
+          .filter(
+            (x) =>
+              x.transitionProperty === "max-width" ||
+              x.transitionProperty === "flex-basis",
+          )
+          .map((x) => x.finished.catch(() => {})),
+      ),
+    );
     const track = page.locator(".channel .fader input").first();
     const rect = await track.boundingBox();
     assert.equal(rect.width, 47);
@@ -891,7 +1001,13 @@ const { chromium } = require("playwright"),
     assert.ok(Math.abs(+(await track.inputValue()) - 48) < 3);
     await track.fill("82");
     await page.setViewportSize({ width: 920, height: 660 });
+    await page.waitForFunction(() => document.querySelector(".bank").inert);
     await snap("compact");
+    await page.mouse.click(100, 270);
+    await waitClosed();
+    assert.ok(
+      await page.evaluate(() => !document.querySelector(".bank").inert),
+    );
     await click(game + " .to-stream");
     await page.waitForFunction(() => applied.buses[1].muted[0]);
     assert.deepEqual(
@@ -938,6 +1054,8 @@ const { chromium } = require("playwright"),
       shortcut(1);
       shortcut(2);
     });
+    await click(game + " .stripname");
+    await waitOpen();
     const box = await page.locator(".dot").nth(3).boundingBox();
     await page.mouse.move(box.x + 6, box.y + 6);
     await page.mouse.down();
@@ -948,6 +1066,8 @@ const { chromium } = require("playwright"),
     assert.ok(await page.locator("[data-key=db]").isDisabled());
     await page.selectOption("#kind", "low_shelf");
     assert.ok(await page.locator("[data-key=db]").isEnabled());
+    await click("#panel-close");
+    await waitClosed();
     await click(".link");
     const handle = page.locator(".channel .fader input").first();
     const before = await page.evaluate(() => mix().buses[1].levels[0]);
@@ -959,6 +1079,9 @@ const { chromium } = require("playwright"),
     );
     await page.evaluate(() => window.handlers["midi-cc"]({ payload: [0, 64] }));
     assert.equal(await handle.inputValue(), "50");
+    await page.setViewportSize({ width: 1200, height: 850 });
+    await click(game + " .stripname");
+    await waitOpen();
     await click("#show-pads");
     await click('[data-sound="-1"]');
     await page.waitForFunction(() => window.padBytes > 10000);
@@ -989,7 +1112,21 @@ const { chromium } = require("playwright"),
     assert.equal(await page.evaluate(() => window.padBytes), 0);
     await click("#pad-close");
     await click("#fx");
+    assert.ok(!(await page.locator("#effects").isVisible()));
+    await click("#fx");
+    await page.locator("#effects input").first().fill("3");
+    assert.equal(await page.evaluate(() => strip().trim), 3);
+    await click("#reset-fx");
+    assert.equal(await page.evaluate(() => strip().trim), 0);
+    const finalEffect = page.locator("#effects input").last();
+    await finalEffect.press("ArrowRight");
+    assert.equal(await page.evaluate(() => strip().crossfeed), 0.01);
+    await click("#reset-fx");
+    assert.equal(await page.evaluate(() => strip().crossfeed), 0);
+    await drawer.evaluate((el) => (el.scrollTop = 0));
     await snap("fx");
+    await click(game + " .stripname");
+    await waitClosed();
     await click("#manage");
     await snap("profiles");
     assert.equal(
@@ -1010,6 +1147,10 @@ const { chromium } = require("playwright"),
     await page.reload();
     await page.waitForSelector(".strip");
     await checkTheme(theme);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.dataset.palette),
+      "cobalt",
+    );
     assert.equal(await page.locator("#profile").inputValue(), "1");
     await click("footer .end");
     assert.ok(

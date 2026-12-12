@@ -99,20 +99,18 @@ async function playPad(id) {
 async function drawPads() {
   const panel = $(".editor");
   if (!panel) return;
-  panel.innerHTML = `<div class="eqtop"><strong class="title">${icon("pads")}Звуки</strong>
+  panel.style.removeProperty("--accent");
+  panel.setAttribute("aria-label", "Звуки");
+  panel.innerHTML = `<div class="drawer-head"><h2>${icon("pads")}Звуки</h2><button id="pad-close" title="Закрыть звуки" aria-label="Закрыть звуки">${icon("close")}</button></div><div class="eqtop">
  <label class="pad-gain">Громкость<input type="range" min="0" max="100" value="${Math.round(padGain * 100)}" id="pad-gain"><output>${Math.round(padGain * 100)}%</output></label>
- <div class="tools"><button id="pad-add">${icon("plus", 15)}Файлы</button><button id="pad-stop">Стоп</button><button id="pad-close" title="Вернуться к эквалайзеру">${icon("close")}</button></div>
+ <div class="tools"><button id="pad-add">${icon("plus", 15)}Файлы</button><button id="pad-stop">Стоп</button></div>
  <input id="pad-file" type="file" accept="audio/*" multiple hidden></div>
  <div class="pad-wall"></div><small class="pad-note">Звуки добавляются к голосу после обработки. Файлы хранятся на этом компьютере.</small>`;
   $("#pad-gain").oninput = (e) => {
     padGain = e.target.value / 100;
     e.target.nextElementSibling.textContent = e.target.value + "%";
   };
-  $("#pad-close").onclick = () => {
-    padsOpen = false;
-    $("#show-pads").setAttribute("aria-pressed", false);
-    editor();
-  };
+  $("#pad-close").onclick = togglePads;
   $("#pad-stop").onclick = () => stopPad().catch(notify);
   $("#pad-add").onclick = () => $("#pad-file").click();
   $("#pad-file").onchange = async (e) => {

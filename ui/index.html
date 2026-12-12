@@ -11,6 +11,8 @@
     <script defer src="frame.js"></script>
     <script defer src="features.js"></script>
     <link rel="stylesheet" href="mixes.css" />
+    <link rel="stylesheet" href="palettes.css" />
+    <link rel="stylesheet" href="focus.css" />
     <script defer src="model.js"></script>
     <script defer src="mixer.js"></script>
     <script defer src="settings.js"></script>
@@ -120,6 +122,20 @@
             <div class="skeleton-channels"><i></i><i></i></div>
             <div class="skeleton-eq"></div>
             <span>Подключаем аудиоустройства…</span>
+          </div>
+          <button
+            type="button"
+            class="drawer-shade"
+            aria-label="Закрыть панель"
+            tabindex="-1"
+            hidden
+          ></button>
+          <div class="drawer-slot" inert aria-hidden="true">
+            <aside
+              class="editor"
+              id="inspector"
+              aria-label="Настройки канала"
+            ></aside>
           </div>
         </main>
         <footer></footer>

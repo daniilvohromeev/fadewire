@@ -80,13 +80,7 @@
   background: var(--secondary-hover);
 }
 .desk {
-  --master-width: 180px;
-  --strip-width: 268px;
   width: 100%;
-  max-width: calc(
-    var(--master-width) + var(--count) * var(--strip-width) + 2 * var(--pad) +
-      2px
-  );
   margin-inline: auto;
 }
 .bank {
@@ -227,12 +221,6 @@
 }
 .editor {
   min-height: 230px;
-}
-.editor .title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 23vw;
 }
 .pad-gain {
   color: var(--quiet);
@@ -375,9 +363,6 @@ legend {
   }
   .pad-gain output {
     font-size: 12px;
-  }
-  .editor .title {
-    max-width: 18vw;
   }
   .pad-item [data-sound] {
     max-width: 170px;
@@ -838,113 +823,12 @@ legend {
   color: var(--accent);
   background: var(--link-hover);
 }
-.streaming .console-body:before {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  top: 46px;
-  bottom: 49px;
-  left: 50%;
-  width: 1px;
-  background: var(--line);
-}
 .desk:not(.streaming) .master-label {
   visibility: hidden;
 }
-.desk:not(.streaming) .channel .lane {
-  grid-template-columns: 1fr 1fr;
-  grid-template-rows: 1fr 1fr;
-  align-items: center;
-  gap: 10px;
-}
-.desk:not(.streaming) .channel .fader {
-  grid-column: 1;
-  grid-row: 1/3;
-  justify-self: end;
-}
-.desk:not(.streaming) .channel .readout {
-  grid-row: 1;
-  grid-column: 2;
-  align-self: end;
-  font-size: 29px;
-}
-.desk:not(.streaming) .channel .lane-actions {
-  grid-row: 2;
-  grid-column: 2;
-  align-self: start;
-}
 @media (max-width: 1100px) {
-  .desk {
-    --strip-width: 246px;
-    --master-width: 160px;
-  }
   .stream-status {
     display: none;
-  }
-}
-@media (max-width: 940px) {
-  .desk {
-    --strip-width: 232px;
-    --master-width: 154px;
-  }
-  .desk:not(.streaming) {
-    --strip-width: 220px;
-    --master-width: 144px;
-  }
-  .lane .scale {
-    display: none;
-  }
-  .lane .fader {
-    width: 74px;
-  }
-  .master .fader {
-    width: 53px;
-  }
-  .lane-actions button {
-    padding-inline: 4px;
-  }
-  .lane-actions .send {
-    min-width: 63px;
-  }
-}
-@media (max-width: 740px) {
-  .desk {
-    --strip-width: 220px;
-    --master-width: 144px;
-  }
-  .desk:not(.streaming) {
-    --strip-width: 174px;
-    --master-width: 108px;
-  }
-  .desk:not(.streaming) .channel .lane {
-    display: grid;
-    grid-template-rows: 28px 1fr 30px;
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-  .desk:not(.streaming) .channel .lane > * {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: center;
-  }
-  .desk:not(.streaming) .channel .readout {
-    font-size: 24px;
-  }
-  .lane .readout {
-    font-size: 22px;
-  }
-  .lane-actions {
-    gap: 3px;
-  }
-  .master-note {
-    font-size: 11px;
-  }
-  .master-label {
-    font-size: 11px;
-    gap: 3px;
-  }
-  .bank .console-body {
-    padding-inline: 4px;
   }
 }
 @media (max-width: 625px) {
@@ -961,39 +845,6 @@ legend {
 .lane .scale i {
   white-space: nowrap;
   line-height: 1;
-}
-@media (min-width: 741px) {
-  .desk:not(.streaming) .master .master-note {
-    display: none;
-  }
-  .desk:not(.streaming) .master .console-body {
-    grid-row: 2 / span 2;
-    padding-top: 4px;
-  }
-  .desk:not(.streaming) .master .lane {
-    grid-template-rows: 30px 1fr;
-    gap: 8px;
-  }
-  .desk:not(.streaming) .master .lane-actions {
-    display: none;
-  }
-}
-@media (max-height: 850px) {
-  .lane .scale i:nth-child(2) {
-    display: none;
-  }
-}
-@media (max-width: 1100px) {
-  .desk .eqtop {
-    gap: 9px;
-    padding-inline: 12px;
-  }
-}
-.desk .eqtop .title {
-  min-width: 0;
-  max-width: 22%;
-  overflow: hidden;
-  white-space: nowrap;
 }
 .tile {
   touch-action: none;

@@ -65,24 +65,105 @@ function masterStrip() {
     </div>
   </section>`;
 }
-function bindTools() {
-  $("#add-channel").onclick = () => openChannel(-1);
-  $("#show-pads").onclick = () => {
-    padsOpen = !padsOpen;
-    $("#show-pads").setAttribute("aria-pressed", padsOpen);
-    drawPanel();
-  };
+// The drawer lives outside the replaceable bank. Re-enumerating devices
+// should not replay its entrance or interrupt an EQ gesture.
+let channelOpen = false;
+const narrowDrawer = matchMedia("(max-width: 965px)");
+function drawerActive() {
+  return channelOpen || padsOpen;
+}
+function syncDrawer() {
+  const open = drawerActive(),
+    compact = narrowDrawer.matches;
+  $(".desk").classList.toggle("drawer-open", open);
+  $(".drawer-slot").inert = !open;
+  $(".drawer-slot").setAttribute("aria-hidden", !open);
+  $(".drawer-shade").hidden = !(open && compact);
+  if ($(".bank")) $(".bank").inert = busy || (open && compact);
+  $$(".channel").forEach((el, i) => {
+    const selected = channelOpen && !padsOpen && i === channel;
+    el.classList.toggle("selected", selected);
+    el.querySelector(".stripname").setAttribute("aria-expanded", selected);
+  });
+  $("#show-pads")?.setAttribute("aria-pressed", padsOpen);
 }
 function drawPanel() {
+  syncDrawer();
+  if (!drawerActive()) return;
+  const panel = $(".editor");
+  panel.classList.toggle("soundboard", padsOpen);
   if (padsOpen) drawPads();
   else editor();
 }
+function ensureStripVisible() {
+  if (!channelOpen || padsOpen || narrowDrawer.matches) return;
+  const strip = $$(".channel")[channel],
+    bank = $(".bank");
+  if (!strip || !bank) return;
+  const bounds = bank.getBoundingClientRect(),
+    selected = strip.getBoundingClientRect();
+  if (selected.right > bounds.right)
+    bank.scrollLeft += Math.ceil(selected.right - bounds.right) + 1;
+  else if (selected.left < bounds.left)
+    bank.scrollLeft -= Math.ceil(bounds.left - selected.left) + 1;
+}
+function drawerFocus() {
+  $(".editor").scrollTop = 0;
+  requestAnimationFrame(ensureStripVisible);
+  if (narrowDrawer.matches)
+    (padsOpen ? $("#pad-close") : $("#panel-close"))?.focus({
+      preventScroll: true,
+    });
+}
+function selectChannel(i) {
+  if (channelOpen && !padsOpen && i === channel) return closeDrawer();
+  padsOpen = false;
+  channelOpen = true;
+  channel = i;
+  drawPanel();
+  drawerFocus();
+}
+function closeDrawer() {
+  const wasPads = padsOpen;
+  padsOpen = false;
+  channelOpen = false;
+  syncDrawer();
+  const back = wasPads ? $("#show-pads") : $$(".stripname")[channel];
+  back?.focus({ preventScroll: true });
+}
+function togglePads() {
+  if (padsOpen && !channelOpen) return closeDrawer();
+  padsOpen = !padsOpen;
+  drawPanel();
+  drawerFocus();
+}
+function bindTools() {
+  $("#add-channel").onclick = () => openChannel(-1);
+  $("#show-pads").onclick = togglePads;
+  $(".drawer-shade").onclick = closeDrawer;
+  $(".drawer-slot").ontransitionend = (e) => {
+    if (e.propertyName === "flex-basis") ensureStripVisible();
+  };
+}
+narrowDrawer.addEventListener("change", syncDrawer);
+document.addEventListener("keydown", (event) => {
+  if (
+    event.key === "Escape" &&
+    !event.defaultPrevented &&
+    drawerActive() &&
+    !$("dialog[open]") &&
+    !dragging
+  ) {
+    event.preventDefault();
+    closeDrawer();
+  }
+});
 function bank() {
   clearDrag();
   const x = $(".bank")?.scrollLeft || 0;
   $(".desk").style.setProperty("--count", names.length);
   $(".desk").classList.toggle("streaming", streaming());
-  $("main").innerHTML =
+  $(".bank, .boot").outerHTML =
     `<section class="bank" aria-label="Каналы" data-count="${names.length}">${masterStrip()}
  ${names
    .map((n, i) => {
@@ -90,7 +171,7 @@ function bank() {
        label = esc(hardwareSummary(i));
      return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${swatch(c.color)}">
    <div class="striphead">
-     <button class="stripname" title="Эквалайзер и обработка · ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
+     <button class="stripname" aria-controls="inspector" aria-expanded="false" title="Эквалайзер и обработка · ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
      <button class="configure" aria-label="Оформление · ${n}" title="Название, значок и цвет">${icon("dots", 18)}</button>
    </div>
    <button class="source" aria-label="${i === mic() ? "Вход" : "Выход"} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
@@ -100,13 +181,17 @@ function bank() {
      ${i === mic() ? `<button class="mic-path" title="Эхоподавление и тестовая запись">${icon("mic", 15)}Обработка голоса</button>` : `<div class="tiles" aria-label="Приложения · ${n}"></div>`}
    </div></section>`;
    })
-   .join("")}</section><section class="editor"></section>`;
+   .join("")}</section>`;
   $(".bank").scrollLeft = x;
   $(".bank").inert = busy;
   bindTools();
   $$(".channel").forEach((el, i) => {
     const q = (s) => el.querySelector(s);
-    q(".stripname").onclick = () => selectChannel(i);
+    q(".stripname").onclick = (e) => {
+      selectChannel(i);
+      if (!e.detail && channelOpen)
+        $("#panel-close").focus({ preventScroll: true });
+    };
     q(".source").onclick = () => openDevices(i);
     q(".configure").onclick = () => openChannel(i);
     if (i === mic())
@@ -154,7 +239,14 @@ function bank() {
   });
   showLevels();
   renderTiles();
-  drawPanel();
+  if (
+    channelOpen &&
+    !padsOpen &&
+    $(".editor").contains(document.activeElement) &&
+    $(".editor").dataset.slot === String(profile().channels[channel].slot)
+  )
+    syncDrawer();
+  else drawPanel();
 }
 function stripIndex(el) {
   const index = el.closest(".strip").dataset.index;

@@ -405,18 +405,6 @@ main {
   padding: 0 21px;
   border-bottom: 1px solid var(--line);
 }
-.eqtop .title {
-  font-weight: 620;
-  font-size: 16px;
-  color: var(--accent);
-}
-.eqtop .plain {
-  font-size: 13px;
-}
-.eqtop .plain.on {
-  background: var(--tab);
-  color: var(--text);
-}
 .tools {
   margin-left: auto;
   gap: 7px;
@@ -450,11 +438,6 @@ main {
 .toggle:checked:before {
   transform: translateX(14px);
   background: var(--knob-on);
-}
-.shape {
-  display: grid;
-  grid-template-columns: 1fr 240px;
-  flex: 1;
 }
 .graph {
   margin: 18px 26px 30px 51px;
@@ -507,49 +490,6 @@ main {
 }
 .graph.off {
   opacity: 0.55;
-}
-.params {
-  border-left: 1px solid var(--line);
-  padding: 12px 20px;
-  display: grid;
-  align-content: center;
-  gap: 8px;
-}
-.params label,
-.dynamic label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  color: var(--label);
-  font-size: 13px;
-}
-.params select,
-.params input {
-  width: 103px;
-  min-height: 30px !important;
-  padding: 0 8px !important;
-  color: var(--text);
-}
-.dynamic {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 26px;
-  padding: 22px;
-  align-content: center;
-  flex: 1;
-}
-.dynamic label {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 5px;
-}
-.dynamic input {
-  grid-column: span 2;
-  width: 100%;
-}
-.dynamic output {
-  color: var(--accent);
 }
 footer {
   height: 47px;
@@ -672,12 +612,6 @@ dialog .actions {
     gap: 8px;
     padding: 0 14px;
   }
-  .shape {
-    grid-template-columns: 1fr 210px;
-  }
-  .params {
-    padding: 10px;
-  }
 }
 @media (max-height: 755px) {
   header {
@@ -709,10 +643,6 @@ dialog .actions {
   .eqtop {
     height: 47px;
   }
-  .params {
-    gap: 5px;
-    padding-block: 8px;
-  }
   main {
     gap: 12px;
   }
@@ -726,18 +656,12 @@ dialog .actions {
   }
 }
 
-.dynamic {
-  grid-template-columns: repeat(4, 1fr);
-}
 .chat small {
   white-space: nowrap;
 }
 @media (max-height: 760px) {
   .row {
     padding: 7px 0;
-  }
-  .dynamic {
-    gap: 16px;
   }
 }
 .brand .wordmark {
@@ -758,14 +682,6 @@ input::placeholder {
   }
 }
 
-.params {
-  gap: 4px;
-  padding-block: 8px;
-}
-.params select,
-.params input {
-  min-height: 28px !important;
-}
 details {
   border-top: 1px solid var(--line);
   padding: 0 3px;
@@ -829,17 +745,6 @@ summary:focus-visible {
 }
 .obs input {
   color: var(--text);
-}
-@media (max-height: 755px) {
-  .params {
-    gap: 3px;
-    padding-block: 6px;
-  }
-  .params select,
-  .params input {
-    min-height: 25px !important;
-    height: 25px;
-  }
 }
 
 #advanced details[open] {
