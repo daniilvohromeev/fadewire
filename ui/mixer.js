@@ -27,6 +27,11 @@ function lane(i, side) {
     input = i === mic(),
     name = main ? "Мастер" : names[i];
   const target = side ? "Эфир" : input ? "Чат" : "Мне";
+  const mixName = side
+    ? "Микс для зрителей"
+    : input
+      ? "Микрофон в чат"
+      : "Личный микс";
   const label = side
     ? "Fadewire Stream"
     : input
@@ -35,7 +40,7 @@ function lane(i, side) {
   const glyph = icon(side ? "stream" : input ? "mic" : "headphones", 15);
   const control = main
     ? `<span class="master-label">${glyph}${target}</span>`
-    : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${label}" title="Включить или отключить · ${label}">${glyph}<span>${target}</span></button>
+    : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${label}" title="Включить или отключить · ${label}">${glyph}<span>${target}</span><span class="mix-name">${mixName}</span></button>
     ${input ? "" : `<button class="solo" aria-label="Соло · ${name} · ${label}" title="Оставить только выбранные каналы · ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
    <div class="readout"><span></span><small>%</small></div>
@@ -183,8 +188,7 @@ function bank() {
  <div class="programs">
   <div class="row-captions" aria-hidden="true">
     <span>Канал и приложения</span>
-    <div><span>${icon("headphones", 16)}Личный микс</span>
-    ${streaming() ? `<span>${icon("stream", 16)}Микс для зрителей</span>` : ""}</div>
+    <span>${streaming() ? "Громкость" : "Личный микс"}</span>
   </div>
  ${names
    .map((n, i) => {

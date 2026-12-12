@@ -213,11 +213,15 @@ function footer() {
     return;
   }
   const output = backupActive || routes().monitor;
+  const micAction =
+    (mix().mic_off ? "Включить микрофон" : "Отключить микрофон") +
+    (data.keys[0] ? " · " + data.keys[0] : "");
   $("footer").innerHTML =
     `<i class="led ${running ? "live" : ""}"></i>${!native ? "Предпросмотр" : running ? "Звук включён" : "Звук остановлен"}
     <button class="device">${backupActive ? "Резерв · " : ""}${esc(display(output) || "Выбрать выход")}</button>
-    <span>${drops ? "Пропущено сэмплов · " + drops : ""}</span>
-    <button class="end ${mix().mic_off ? "danger" : ""}">${icon("mic", 15)}${mix().mic_off ? "Включить микрофон" : "Отключить микрофон"}${data.keys[0] ? " · " + esc(data.keys[0]) : ""}</button>`;
+    ${drops ? `<span class="drops" title="Пропущено сэмплов · ${drops}">Пропущено сэмплов · ${drops}</span>` : ""}
+    <button class="end ${mix().mic_off ? "danger" : ""}" aria-label="${esc(micAction)}" title="${esc(micAction)}">${icon("mic", 15)}<span>${esc(micAction)}</span></button>
+    <span class="app-version" title="Версия Fadewire">${esc(updates.version)}</span>`;
   $(".device").onclick = openSettings;
   $("footer .end").onclick = () => shortcut(0);
   const hint = $("#setup-hint");
@@ -581,19 +585,21 @@ async function stop() {
   backupActive = false;
   drops = 0;
 }
+async function startPlayback() {
+  await connectVirtual();
+  if (connectionError) throw Error(connectionError);
+  if (!requiredSlots().every(readySlot)) throw Error(setupStatus());
+  await startGraph(chooseRoutes());
+  update();
+  poll();
+}
 async function power() {
   if (busy) return;
   busy = true;
   render();
   try {
     if (running) await stop();
-    else {
-      await connectVirtual();
-      if (connectionError) throw Error(connectionError);
-      await startGraph(chooseRoutes());
-      update();
-      poll();
-    }
+    else await startPlayback();
   } catch (e) {
     notify(e);
     backupActive = false;
@@ -779,24 +785,35 @@ async function boot() {
   }
   native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
   window.addEventListener("focus", scheduleDevices);
-  const launch = invoke("launch_mode").catch(() => "off");
   render();
-  const initial = connectVirtual();
-  setTimeout(() => {
+  const waiting = setTimeout(() => {
     if (skeleton) {
       $("footer [role=status]").textContent =
         "Ожидание аудиоустройств Windows…";
     }
   }, 6000);
-  await initial;
+  const launch = await invoke("launch_mode").catch(() => "off");
+  if (launch === "tray") await connectVirtual();
+  else {
+    // At sign-in Windows may still be starting its audio service. Retry once
+    // while the controls are inert, never after a manual stop.
+    for (const delay of [0, 750]) {
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+      try {
+        await startPlayback();
+        break;
+      } catch (e) {
+        backupActive = false;
+        if (delay) notify(e);
+      }
+    }
+  }
+  clearTimeout(waiting);
   skeleton = false;
   render();
   connectControls();
   updates.init();
-  if ((await launch) === "audio" && !running && !busy) {
-    await power();
-    if (!running) await invoke("show_window").catch(notify);
-  }
+  if (launch === "audio" && !running) await invoke("show_window").catch(notify);
   native.event
     .listen("shortcut", (e) => receiveShortcut(e.payload))
     .then(() => invoke("shortcuts", { keys: data.keys }))

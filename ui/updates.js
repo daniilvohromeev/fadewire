@@ -55,6 +55,8 @@ const updates = (() => {
     timer = setTimeout(() => check(true), wait);
   }
   function draw() {
+    const footerVersion = $("footer .app-version");
+    if (footerVersion) footerVersion.textContent = updates.version;
     const badge = $("#preferences-btn");
     badge?.classList.toggle("update-available", !!status.version);
     if (badge)
@@ -64,7 +66,7 @@ const updates = (() => {
     const box = $("#updates");
     if (!box) return;
     const current = box.querySelector(".current-version");
-    current.textContent = status.current ? "v" + status.current : "";
+    current.textContent = updates.version;
     $("#update-mode").value = config.mode;
     $("#update-channel").value = config.previews ? "preview" : "stable";
     $("#update-hours").value = config.hours;
@@ -213,5 +215,11 @@ const updates = (() => {
     $("#update-action").onclick = act;
     draw();
   }
-  return { init: () => configure(), mount };
+  return {
+    init: () => configure(),
+    mount,
+    get version() {
+      return status.current ? "v" + status.current : "";
+    },
+  };
 })();

@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.1-alpha.15"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.2-alpha.16"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -23,7 +23,7 @@ Click a strip name to open the inspector on the right. Only the effects list scr
 
 ## Compact mixer
 
-Below 1150 px wide or at 610 px tall and below, the bank switches to rows. The master stays on the left. The two mixes stack inside each row on the narrowest screens. The inspector overlays the mixer. Loading placeholders follow the saved profile and window size.
+Below 1150 px wide or at 610 px tall and below, the bank switches to rows. The master stays on the left. Each row places the personal fader above the audience fader whenever streaming is on. The inspector overlays the mixer. Loading placeholders follow the saved profile and window size.
 
 ![Compact channel rows with simulated audio sessions](docs/rows.png)
 
@@ -73,12 +73,12 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.1-alpha.15/Fadewire-0.8.1-alpha.15-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.2-alpha.16/Fadewire-0.8.2-alpha.16-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
 1. Save your work, pause USB transfers and calls, and create a restore point as [recommended upstream](https://github.com/vadimgrn/usbip-win2#install-usbip). Setup installs the bundled USB/IP components with an elevation prompt if needed. USB hubs restart during installation. Reboot after first installation. WebView2 is required.
-2. Launch Fadewire. It attaches the virtual channels automatically. Use the gear beside the profile selector to check your headphones and physical microphone. Press **Запустить**.
+2. Launch Fadewire. It connects the virtual channels and starts audio with the last profile, preserving microphone mute and broadcast sends. Check **Звук включён** at the bottom left and the installed version at the bottom right. To change devices, stop playback, use the gear beside the profile selector, then press **Запустить**.
 3. Choose **Fadewire Game** in the game or set it as the Windows output for apps using the default. Apps that play directly to hardware bypass Fadewire. Windows defaults stay under your control.
 4. Add a Chat mix for Discord and choose **Fadewire Mic** as its recording device. Turn on **Стрим**, enable **Эфир** for each desired channel and select **Fadewire Stream** as an audio input in OBS. Capture the mix once.
 
@@ -117,7 +117,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.1-alpha.15-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.2-alpha.16-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

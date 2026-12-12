@@ -136,7 +136,7 @@ Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section he
 
 Use vertical strips at 1150 px or wider when height exceeds 610 px. Start at 138 px for the master and 214 px for program strips. Allocate half the remaining horizontal space to the bank with a 330 px growth cap. The 98 px application section scrolls independently of faders. The outer padding is 1.2vw clamped to 6–18 px.
 
-In smaller windows, keep a fixed vertical master on the left and place the channel name, device, application tiles and horizontal faders on each row. Pin the mix labels above the scrollable list. At widths up to 755 px, stack the personal and stream lanes in each row. Preserve control identity, keyboard access and volume when resizing.
+In smaller windows, keep a fixed vertical master on the left and place the channel name, device, application tiles and horizontal faders on each row. Pin the column headings above the scrollable list. Stack the personal lane above the stream lane in every row. Shorten the send labels when space is limited. Keep the installed version at the right edge of the footer. Preserve control identity, keyboard access and volume when resizing.
 
 The 330 px Focus inspector and 7 px gap slide in from the right. Open in 350 ms with a decelerating curve and close in 215 ms. Switching channels updates content in place. In the compact layout, overlay the bank with a dismissible scrim. Only the effect list scrolls within the channel inspector. Keep the header, EQ and band inputs visible. Loading uses the same bank and saved channel structure with inert controls.
 

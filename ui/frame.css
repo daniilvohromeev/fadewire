@@ -314,15 +314,13 @@ dialog[open] {
   footer {
     height: auto;
     min-height: 42px;
-    flex-wrap: wrap;
     gap: 5px;
   }
   footer .led {
     margin-right: 0;
   }
-  footer .end {
-    max-width: 175px;
-    white-space: normal;
+  footer .end span {
+    display: none;
   }
 }
 @media (max-width: 625px) {

@@ -85,7 +85,7 @@ const { chromium } = require("playwright"),
               window.updaterPolicy = args;
               if (changed)
                 window.releaseStatus = {
-                  current: "0.8.1-alpha.15",
+                  current: "0.8.2-alpha.16",
                   ready: false,
                   version: null,
                 };
@@ -95,7 +95,7 @@ const { chromium } = require("playwright"),
               if (window.badManifest)
                 throw Error("Подпись обновления недействительна");
               window.releaseStatus.version = window.updaterPolicy.previews
-                ? "0.8.2-alpha.16"
+                ? "0.8.3-alpha.17"
                 : null;
               return structuredClone(window.releaseStatus);
             }
@@ -122,6 +122,13 @@ const { chromium } = require("playwright"),
             if (key === "system_menu")
               window.captionLog.push(args.atCursor ? "cursor-menu" : "menu");
             if (key === "connect_channels") {
+              window.connections = (window.connections || 0) + 1;
+              if (
+                sessionStorage.getItem("audioFailure") === "persistent" ||
+                (sessionStorage.getItem("audioFailure") === "once" &&
+                  window.connections === 1)
+              )
+                throw Error("USB/IP unavailable");
               window.slots = args.slots;
               if (window.rejectStream && args.slots.includes(6))
                 throw Error("No stream port");
@@ -150,6 +157,7 @@ const { chromium } = require("playwright"),
             if (key === "midi_ports") return ["Desk"];
             if (key === "obs_url") return "http://127.0.0.1:49731/test.wav";
             if (key === "start") {
+              window.starts = (window.starts || 0) + 1;
               window.started = structuredClone(args);
               const r = args.routes;
               const playback = r.channels.slice(0, -1);
@@ -258,6 +266,31 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator(".boot .channel").count(), 2);
     assert.ok(await page.locator(".bank").evaluate((el) => el.inert));
     await page.waitForSelector(".tile");
+    const installed = "v" + require("../tauri.conf.json").version;
+    await page.waitForSelector("footer .app-version:not(:empty)");
+    assert.equal(await page.textContent("footer .app-version"), installed);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        running,
+        window.starts,
+        window.connections,
+        window.started.routes.monitor,
+      ]),
+      [true, 1, 1, "Studio Headphones"],
+    );
+    await snap("empty");
+    await click("#power");
+    await page.waitForFunction(() => !busy && !running);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      // Exercise device setup with playback stopped on subsequent reloads.
+      sessionStorage.setItem("login", "tray");
+    });
+    await page.waitForTimeout(500);
+    assert.deepEqual(await page.evaluate(() => [running, window.starts]), [
+      false,
+      1,
+    ]);
     assert.equal(await page.locator(".channel").count(), 2);
     assert.equal(await page.locator(".bank > .master:first-child").count(), 1);
     assert.equal(
@@ -317,7 +350,6 @@ const { chromium } = require("playwright"),
     assert.ok(
       Math.abs((await page.locator(".bank").boundingBox()).x - 158) < 2,
     );
-    await snap("empty");
     await click(".stripname");
     await waitOpen();
     assert.ok(await drawer.isVisible());
@@ -1173,9 +1205,13 @@ const { chromium } = require("playwright"),
       await page.evaluate(() => !document.querySelector(".bank").inert),
     );
     for (const [w, h] of [
+      [1150, 610],
+      [1149, 720],
       [1100, 720],
       [920, 660],
       [760, 810],
+      [756, 680],
+      [755, 680],
       [680, 680],
       [480, 800],
       [480, 400],
@@ -1194,6 +1230,40 @@ const { chromium } = require("playwright"),
         getComputedStyle(document.querySelector("#master-level")).writingMode,
       ]);
       assert.deepEqual(orientation, ["horizontal-tb", "vertical-lr"]);
+      assert.ok(
+        await page.locator(".bank .channel").evaluateAll((channels) =>
+          channels.every((el) => {
+            const top = el
+              .querySelector(".personal input")
+              .getBoundingClientRect();
+            const bottom = el
+              .querySelector(".broadcast input")
+              .getBoundingClientRect();
+            return (
+              top.bottom <= bottom.top &&
+              top.left === bottom.left &&
+              top.width === bottom.width
+            );
+          }),
+        ),
+        "stacked mixes at " + w + "x" + h,
+      );
+      assert.equal(await page.textContent("footer .app-version"), installed);
+      assert.ok(
+        await page.locator("footer .app-version").evaluate((el) => {
+          const v = el.getBoundingClientRect();
+          const mic = document
+            .querySelector("footer .end")
+            .getBoundingClientRect();
+          return (
+            v.width > 0 &&
+            v.right <= innerWidth &&
+            v.bottom <= innerHeight &&
+            mic.right <= v.left
+          );
+        }),
+        "footer at " + w + "x" + h,
+      );
       const input = page.locator(game + " .personal input");
       const r = await input.boundingBox();
       assert.ok(r.width >= 72 && r.height >= 26, JSON.stringify([w, h, r]));
@@ -1612,21 +1682,55 @@ const { chromium } = require("playwright"),
     assert.ok(
       await page.evaluate(() => mix().buses.every((b) => !b.solo[mic()])),
     );
-    for (const mode of ["tray", "audio"]) {
+    await page.evaluate(() => {
+      mix().mic_off = true;
+      save();
+    });
+    for (const mode of ["tray", "audio", "off"]) {
       await page.evaluate(
         (mode) => sessionStorage.setItem("login", mode),
         mode,
       );
       await page.reload();
       await page.waitForFunction(() => !!window.handlers.shortcut && !busy);
-      assert.equal(await page.evaluate(() => running), mode === "audio");
+      assert.equal(await page.evaluate(() => running), mode !== "tray");
+      if (mode !== "tray")
+        assert.equal(
+          await page.evaluate(() => window.started.mix.mic_off),
+          true,
+        );
       await click("#win-close");
       assert.equal(
         await page.evaluate(() => window.captionLog.at(-1)),
         "hide_window",
       );
-      assert.equal(await page.evaluate(() => running), mode === "audio");
+      assert.equal(await page.evaluate(() => running), mode !== "tray");
     }
+    await page.evaluate(() => sessionStorage.setItem("audioFailure", "once"));
+    await page.reload();
+    await page.waitForFunction(() => !!window.handlers.shortcut);
+    assert.deepEqual(
+      await page.evaluate(() => [running, window.connections, window.starts]),
+      [true, 2, 1],
+    );
+    await page.evaluate(() => {
+      sessionStorage.setItem("audioFailure", "persistent");
+      sessionStorage.setItem("login", "audio");
+    });
+    await page.reload();
+    await page.waitForFunction(() => !!window.handlers.shortcut);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        running,
+        window.connections,
+        !!window.starts,
+        window.captionLog.includes("show_window"),
+      ]),
+      [false, 2, false, true],
+    );
+    await page.evaluate(() => sessionStorage.removeItem("audioFailure"));
+    await click("#power");
+    await page.waitForFunction(() => running && !busy);
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {

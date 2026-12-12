@@ -495,10 +495,20 @@ main {
 }
 footer {
   height: 47px;
+  white-space: nowrap;
   gap: 15px;
   font-size: 12px;
   color: var(--quiet);
   padding: 0 var(--pad);
+}
+footer .app-version {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+footer .app-version:empty {
+  display: none;
 }
 footer .led {
   width: 7px;
@@ -516,6 +526,7 @@ footer button {
 footer .end {
   margin-left: auto;
 }
+footer .drops,
 footer .device {
   overflow: hidden;
   text-overflow: ellipsis;

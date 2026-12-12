@@ -68,6 +68,7 @@ Tile movement captures the pointer locally. A pending destination is drawn befor
 Run on a disposable Windows 11 x64 system before deploying to a daily-use workstation. Record the OS build, USB/IP version, hardware model and sample format. No native run has been completed for this alpha.
 
 - [ ] Create a restore point, pause USB transfers and verify installer hashes. Check the embedded publisher, catalog trust and driver status on Windows. Test elevation refusal, a clean installation, reboot and a second install with USB/IP present.
+- [ ] Launch normally with a muted microphone. Verify playback starts once, the mic stays muted and the footer shows the installed version. Stop manually and verify that restoring focus leaves playback stopped.
 - [ ] Verify close, Alt+F4, system close, tray restore and exit during playback. Test login disabled, tray-only, tray with audio, reopening via Start, and removal on uninstall.
 - [ ] Drag between virtual channels, reverse immediately, cancel via Escape and try a program with its own device override. Solo a program and verify both Mic and Stream continue carrying voice.
 - [ ] Under a standard account, launch twice across separate sessions. Verify stable endpoint IDs, friendly names, correct directions, exclusive ownership, WebView2, system menu, keyboard and Snap Layouts.
