@@ -13,10 +13,12 @@
     <link rel="stylesheet" href="mixes.css" />
     <link rel="stylesheet" href="palettes.css" />
     <link rel="stylesheet" href="focus.css" />
+    <link rel="stylesheet" href="rows.css" />
     <script defer src="model.js"></script>
     <script defer src="mixer.js"></script>
     <script defer src="settings.js"></script>
     <script defer src="pads.js"></script>
+    <script defer src="shortcuts.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -117,12 +119,7 @@
         <div id="transport"></div>
         <div id="setup-hint" hidden></div>
         <main>
-          <div class="boot" role="status" aria-busy="true">
-            <div class="skeleton-bar"></div>
-            <div class="skeleton-channels"><i></i><i></i></div>
-            <div class="skeleton-eq"></div>
-            <span>Подключаем аудиоустройства…</span>
-          </div>
+          <div class="boot"></div>
           <button
             type="button"
             class="drawer-shade"

@@ -22,7 +22,7 @@ node tests/console.cjs
 THEME=light node tests/console.cjs
 ```
 
-Both runs check the Focus inspector, keyboard dismissal, rapid reversal, reduced motion, palette linking, persistence and all eight channel colors across six palettes. In PowerShell, set `$env:THEME = "light"` before the light run. The console screenshots in `docs/` are captures from this test. The app icons are rasterizations of `icons/mark.svg`. The console lettering and banner are original SVG paths.
+Both runs check shortcut capture and rollback, loading placeholders, live processing controls, vertical and horizontal faders, scrolling inside the Focus inspector, keyboard dismissal, rapid reversal, reduced motion, palette linking, persistence and all eight channel colors across six palettes. In PowerShell, set `$env:THEME = "light"` before the light run. The console screenshots in `docs/` are captures from this test. The app icons are rasterizations of `icons/mark.svg`. The console lettering and banner are original SVG paths.
 
 ## Offline installer
 

@@ -144,7 +144,19 @@ async function update() {
   try {
     while (dirty && running) {
       dirty = false;
-      await invoke("apply", { mix: mix() });
+      const { echo, echo_delay } = routes();
+      const channels = profile().channels.map(
+        ({ slot, denoise, spatial, angle }) => ({
+          slot,
+          denoise,
+          spatial,
+          angle,
+        }),
+      );
+      await invoke("apply", {
+        mix: mix(),
+        processing: { channels, echo, echo_delay },
+      });
     }
   } catch (e) {
     notify(e);
@@ -153,15 +165,19 @@ async function update() {
   }
 }
 function render() {
+  $(".desk").classList.toggle("boot", skeleton);
+  $("main").setAttribute("aria-busy", skeleton);
+  $("#transport").inert = skeleton;
+
   $("#preferences-btn").innerHTML = icon("gear", 19);
   $("#preferences-btn").onclick = openSettings;
-  $("#preferences-btn").disabled = busy;
+  $("#preferences-btn").disabled = busy || skeleton;
   $("#profile").innerHTML = options(
     data.profiles.map((p) => p.name),
     data.index,
   );
-  $("#profile").disabled = busy;
-  $("#manage").disabled = busy;
+  $("#profile").disabled = busy || skeleton;
+  $("#manage").disabled = busy || skeleton;
   $("#transport").innerHTML =
     `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="Виртуальный выход для OBS и отдельные уровни для зрителей">${icon("stream", 18)}Стрим<i></i></button>${streaming() ? `<span class="stream-status" title="В OBS добавьте устройство захвата входного аудиопотока Fadewire Stream">${readySlot(6) ? "Fadewire Stream" : "Нет выхода"}</span>` : ""}</div>
     <div class="chat">${icon("game", 20)}Игра<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="Баланс игры и чата"><small></small></label>Чат${icon("chat", 19)}</div>
@@ -191,6 +207,11 @@ function render() {
   footer();
 }
 function footer() {
+  if (skeleton) {
+    $("footer").innerHTML =
+      '<i class="led"></i><span role="status">Подключаем аудиоустройства…</span>';
+    return;
+  }
   const output = backupActive || routes().monitor;
   $("footer").innerHTML =
     `<i class="led ${running ? "live" : ""}"></i>${!native ? "Предпросмотр" : running ? "Звук включён" : "Звук остановлен"}
@@ -234,6 +255,7 @@ function editor() {
     "aria-label",
     "Настройки канала " + profile().channels[channel].name,
   );
+  const source = profile().channels[channel];
   const effects = [
     ["trim", "Усиление", -18, 12, 1, " дБ"],
     ["width", "Ширина", 0, 200, 100, "%"],
@@ -280,9 +302,16 @@ function editor() {
     <button id="fx" aria-controls="effects" aria-expanded="${effectsOpen}">Обработка ${icon("down", 15)}</button>
     <button class="plain" id="reset-fx" aria-label="Сбросить обработку" title="Сбросить обработку">${icon("reset", 15)}</button>
   </div>
-  <div class="dynamic" id="effects" ${effectsOpen ? "" : "hidden"}>
-    ${effects.map(([k, n, min, max, scale]) => `<label>${n}<input type="range" min="${min}" max="${max}" value="${Math.round(s[k] * scale)}"><output></output></label>`).join("")}
+  <div class="dynamic" id="effects" role="region" aria-label="Обработка звука" tabindex="0" ${effectsOpen ? "" : "hidden"}>
+    <label class="noise-control" title="Подавление фонового шума для речи">Шумоподавление<input class="toggle" type="checkbox" data-noise="${channel}" ${source.denoise ? "checked" : ""}></label>
+    ${channel !== mic() ? spatialControls(source, channel) : ""}
+    ${effects.map(([k, n, min, max, scale]) => `<label>${n}<input type="range" data-effect="${k}" min="${min}" max="${max}" value="${Math.round(s[k] * scale)}"><output></output></label>`).join("")}
   </div>`;
+  $("#effects [data-noise]").onchange = (e) => {
+    source.denoise = e.target.checked;
+    update();
+  };
+  bindSpatial(el);
   $("#panel-close").onclick = closeDrawer;
   $("#drawer-device").onclick = () => openDevices(channel);
   $("#fx").onclick = () => {
@@ -297,11 +326,16 @@ function editor() {
   $("#reset-fx").onclick = () => {
     const initial = stripDefaults();
     for (const [key] of effects) s[key] = initial[key];
+    source.denoise = false;
+    source.spatial = 0;
+    source.angle = 30;
+    $("#effects [data-noise]").checked = false;
+    syncSpatial(channel);
     refreshEffects();
     update();
   };
   function refreshEffects() {
-    $$("#effects input").forEach((input, i) => {
+    $$("#effects [data-effect]").forEach((input, i) => {
       const [key, , , , scale, unit] = effects[i];
       input.value = Math.round(s[key] * scale);
       const sync = () => {
@@ -454,11 +488,10 @@ async function refreshApps() {
   renderTiles();
 }
 function keyboard() {
-  const row = (a, i) =>
-    `<label class="row"><span>${a}</span><input data-keymap="${i}" placeholder="Не назначено" maxlength="45" value="${esc(data.keys[i] || "")}"></label>`;
-  $("#key-editor").innerHTML =
-    `<section class="key-panel"><div class="section"><button id="register" class="primary">Применить</button></div>
-  <p>Например, Ctrl+Alt+M. Оставьте поле пустым, чтобы снять назначение.</p>
+  const row = shortcutRow;
+  $("#key-editor").innerHTML = `<section class="key-panel">
+  <p>Нажмите «Назначить», затем сочетание или F1–F24. Esc отменяет запись, Delete снимает назначение. Изменения сохраняются сразу.</p>
+  <div id="key-status" role="status"></div>
   ${actions.slice(0, 8).map(row).join("")}
   ${[0, 1]
     .map(
@@ -473,6 +506,7 @@ function keyboard() {
     )
     .join("")}
   ${midiSettings()}</section>`;
+  bindKeys();
   $("#rescan").onclick = async () => {
     try {
       midiPorts = await invoke("midi_ports");
@@ -482,7 +516,6 @@ function keyboard() {
     }
   };
   $("#register").onclick = async () => {
-    const keys = $$("[data-keymap]").map((x) => x.value.trim());
     const cc = $$("[data-cc]").map((x) =>
         x.value === "" ? null : x.valueAsNumber,
       ),
@@ -495,23 +528,15 @@ function keyboard() {
         cc.filter((x) => x !== null).length
     )
       return notify("Укажите уникальные номера MIDI CC от 0 до 127");
-    if (
-      keys.some(
-        (k) => k && !/^(ctrl|control|shift|alt|super|cmdorctrl)\+/i.test(k),
-      )
-    )
-      return notify("Добавьте Ctrl, Shift или Alt к каждой клавише");
     try {
-      await invoke("shortcuts", { keys });
       await invoke("midi", { name });
-      Object.assign(data, { keys, midi: name, cc });
+      Object.assign(data, { midi: name, cc });
       saveBindings();
       save();
       footer();
       notify("Назначения сохранены");
     } catch (e) {
       notify(e);
-      await invoke("shortcuts", { keys: data.keys }).catch(notify);
       await invoke("midi", { name: data.midi || "" }).catch(notify);
     }
   };
@@ -622,9 +647,11 @@ async function poll() {
         i = side * names.length * 2 + index;
       const x = status.peaks[side]?.[index] || 0;
       fade[i] = Math.max(x, (fade[i] || 0) * 0.72);
-      m.style.height =
+      m.style.setProperty(
+        "--peak",
         clamp(100 + (20 * Math.log10(fade[i] || 1e-8) * 100) / 48, 0, 100) +
-        "%";
+          "%",
+      );
       m.classList.toggle("hot", x >= 1);
     });
   } catch (e) {
@@ -753,12 +780,12 @@ async function boot() {
   native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
   window.addEventListener("focus", scheduleDevices);
   const launch = invoke("launch_mode").catch(() => "off");
+  render();
   const initial = connectVirtual();
   setTimeout(() => {
     if (skeleton) {
-      skeleton = false;
-      render();
-      notify("Ожидание аудиоустройств Windows…");
+      $("footer [role=status]").textContent =
+        "Ожидание аудиоустройств Windows…";
     }
   }, 6000);
   await initial;
@@ -770,7 +797,7 @@ async function boot() {
     if (!running) await invoke("show_window").catch(notify);
   }
   native.event
-    .listen("shortcut", (e) => shortcut(e.payload))
+    .listen("shortcut", (e) => receiveShortcut(e.payload))
     .then(() => invoke("shortcuts", { keys: data.keys }))
     .catch(notify);
   const pollSessions = async () => {

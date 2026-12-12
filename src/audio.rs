@@ -29,13 +29,72 @@ struct Shared {
     peaks: [Vec<AtomicU32>; 2],
     mic: usize,
     has_mic: bool,
+    echo_reference: bool,
 
     pads: Pads,
 
     failed: AtomicBool,
     drops: AtomicU32,
 }
+// Update processing independently of the stream/device topology.
+#[derive(serde::Deserialize, Default)]
+pub struct Processing {
+    channels: Vec<ChannelFx>,
+    echo: bool,
+    echo_delay: u32,
+}
+#[derive(serde::Deserialize)]
+struct ChannelFx {
+    slot: u32,
+    denoise: bool,
+    spatial: f32,
+    angle: i32,
+}
+impl From<&Routes> for Processing {
+    fn from(r: &Routes) -> Self {
+        Self {
+            channels: r
+                .channels
+                .iter()
+                .map(|c| ChannelFx {
+                    slot: c.slot,
+                    denoise: c.denoise,
+                    spatial: c.spatial,
+                    angle: c.angle,
+                })
+                .collect(),
+            echo: r.echo,
+            echo_delay: r.echo_delay,
+        }
+    }
+}
+impl Processing {
+    fn check(&self, current: &Self, has_reference: bool) -> Response<()> {
+        if self.channels.len() != current.channels.len()
+            || self
+                .channels
+                .iter()
+                .zip(&current.channels)
+                .any(|(a, b)| a.slot != b.slot)
+        {
+            return Err("Изменился состав каналов".into());
+        }
+        if self.echo_delay > 200
+            || self
+                .channels
+                .iter()
+                .any(|c| !(0.0..=1.).contains(&c.spatial) || !(15..=75).contains(&c.angle))
+        {
+            return Err("Проверьте параметры обработки".into());
+        }
+        if self.echo && !has_reference {
+            return Err("Для эхоподавления выберите микрофон и основной выход".into());
+        }
+        Ok(())
+    }
+}
 struct Compiled {
+    processing: Processing,
     filters: Vec<Filter>,
     gain: [Vec<f32>; 2],
     mic_off: bool,
@@ -44,6 +103,7 @@ impl Compiled {
     fn new(m: &Mix) -> Self {
         Self {
             mic_off: m.mic_off,
+            processing: Processing::default(),
             filters: m.strips.iter().map(|s| Filter::new(*s, 48000.)).collect(),
             gain: std::array::from_fn(|b| (0..m.strips.len()).map(|i| m.gain(b, i)).collect()),
         }
@@ -262,7 +322,9 @@ fn mixer(
         for frame in data.chunks_exact_mut(channels) {
             // The UI scales the individual gains. Never multiply a second time.
             let y = limiter.run([frame[0], frame[1 % channels]]);
-            if let Some(tx) = reference.as_mut() {
+            if control.processing.echo
+                && let Some(tx) = reference.as_mut()
+            {
                 let _ = tx.push(y);
             }
             let count = channels.min(2);
@@ -307,6 +369,32 @@ impl ChannelInput {
         let channels_used = channels.min(8);
         let mut input = [0.; 8];
         let is_mic = self.i == self.shared.mic;
+        let processing = &control.processing;
+        if let Some(fx) = processing.channels.get(self.i) {
+            if let Some(voice) = &mut self.voice {
+                voice.enable(fx.denoise);
+            }
+            if !is_mic {
+                self.renderer.configure(fx.spatial, fx.angle);
+            }
+        }
+        if let Some((filter, tap)) = &mut self.echo {
+            let target = if processing.echo {
+                (processing.echo_delay as f64 * 48. * tap.ratio)
+                    .round()
+                    .clamp(2., 64000.) as usize
+            } else {
+                0
+            };
+            if tap.target != target {
+                tap.reset();
+                tap.target = target;
+                for _ in 0..tap.rx.slots() {
+                    let _ = tap.rx.pop();
+                }
+                **filter = crate::voice::Echo::default();
+            }
+        }
         let mut mic_peaks = [0.0f32; 2];
         let mut pad = self.shared.pads.reader();
         for frame in data.chunks_exact(channels) {
@@ -315,12 +403,18 @@ impl ChannelInput {
                     input[j] = self.last[j] + (frame[j] - self.last[j]) * self.phase as f32;
                 }
                 self.phase += self.step;
+                if !is_mic && let Some(v) = &mut self.voice {
+                    let dry = [input[0], input[1]];
+                    input[..2].copy_from_slice(&v.run(dry));
+                }
                 let mut x = self.renderer.run(&input[..channels_used]);
-                if let Some((filter, ref_tap)) = &mut self.echo {
+                if processing.echo
+                    && let Some((filter, ref_tap)) = &mut self.echo
+                {
                     let reference = ref_tap.next(ref_tap.ratio);
                     x = filter.clean((reference[0] + reference[1]) * 0.5, x);
                 }
-                if let Some(v) = &mut self.voice {
+                if is_mic && let Some(v) = &mut self.voice {
                     x = v.run(x);
                 }
                 let mut y = self.proc.run(x, &control.filters[self.i]);
@@ -455,7 +549,14 @@ impl Engine {
             }
         }
         let shared = Arc::new(Shared {
-            mix: ArcSwap::from_pointee(Compiled::new(&m)),
+            mix: ArcSwap::from_pointee(Compiled {
+                processing: Processing::from(&r),
+                ..Compiled::new(&m)
+            }),
+            echo_reference: !r.microphone.is_empty()
+                && groups
+                    .iter()
+                    .any(|(bus, name, _)| *bus == 0 && name == &r.monitor),
             clip: Default::default(),
 
             peaks: std::array::from_fn(|_| {
@@ -494,7 +595,7 @@ impl Engine {
                     taps.push(Tap::new(*i, rx, 48000. / rate as f64, RESERVE));
                 }
             }
-            let reference = if bus == 0 && name == r.monitor && r.echo {
+            let reference = if bus == 0 && name == r.monitor && !r.microphone.is_empty() {
                 let (tx, rx) = RingBuffer::new(65536);
                 echo = Some((
                     Box::default(),
@@ -538,7 +639,12 @@ impl Engine {
                 tx,
                 shared: shared.clone(),
                 proc: Processor::default(),
-                voice: r.channels[i].denoise.then(crate::voice::Voice::new),
+                // Allocate the speech model before the callback starts.
+                voice: Some(if i == plan.mic {
+                    crate::voice::Voice::new()
+                } else {
+                    crate::voice::Voice::stereo()
+                }),
                 echo: if i == plan.mic { echo.take() } else { None },
                 renderer: Renderer::new(count as usize, r.channels[i].spatial, r.channels[i].angle),
                 step: rate as f64 / 48000.,
@@ -568,17 +674,21 @@ impl Engine {
         *self.active.lock().map_err(err)? = None;
         Ok(())
     }
-    pub fn apply(&self, m: Mix) -> Response<()> {
+    pub fn apply(&self, m: Mix, processing: Processing) -> Response<()> {
         m.validate()?;
         if let Some(s) = self.active.lock().map_err(err)?.as_ref() {
             if m.strips.len() != s.mic + 1 {
                 return Err("Перезапустите микшер после изменения каналов".into());
             }
+            processing.check(&s.mix.load().processing, s.echo_reference)?;
             if m.mic_off || m.buses[0].muted[s.mic] {
                 s.pads.stop();
             }
 
-            s.mix.store(Arc::new(Compiled::new(&m)));
+            s.mix.store(Arc::new(Compiled {
+                processing,
+                ..Compiled::new(&m)
+            }));
         }
         Ok(())
     }
@@ -638,6 +748,7 @@ mod tests {
             peaks: std::array::from_fn(|_| (0..12).map(|_| AtomicU32::new(0)).collect()),
             mic: 4,
             has_mic: true,
+            echo_reference: true,
 
             pads: Default::default(),
 
@@ -1060,5 +1171,128 @@ mod tests {
             }
         }
         assert!(resumed);
+    }
+    fn fx(denoise: bool, spatial: f32, angle: i32) -> Processing {
+        Processing {
+            channels: (1..=5)
+                .map(|slot| ChannelFx {
+                    slot,
+                    denoise,
+                    spatial,
+                    angle,
+                })
+                .collect(),
+            echo: false,
+            echo_delay: 35,
+        }
+    }
+
+    fn live_channel(i: usize) -> (Engine, ChannelInput, Consumer<Frame>) {
+        let engine = Engine::default();
+        let m = crate::dsp::tests::mix();
+        let shared = state();
+        shared.mix.store(Arc::new(Compiled {
+            processing: fx(false, 0., 30),
+            ..Compiled::new(&m)
+        }));
+        *engine.active.lock().unwrap() = Some(shared.clone());
+        let (queue, rx) = RingBuffer::new(32768);
+        let source = ChannelInput {
+            i,
+            shared,
+            proc: Processor::default(),
+            voice: Some(if i == 4 {
+                crate::voice::Voice::new()
+            } else {
+                crate::voice::Voice::stereo()
+            }),
+            echo: None,
+            renderer: Renderer::new(2, 0., 30),
+            step: 1.,
+            phase: 0.,
+            last: [0.; 8],
+            tx: vec![Sink {
+                queue,
+                on_demand: false,
+                broadcast: false,
+            }],
+        };
+        (engine, source, rx)
+    }
+    #[test]
+    fn spatial_changes_between_blocks_without_reopening_streams() {
+        let (engine, mut source, mut rx) = live_channel(0);
+        let mut impulse = vec![0.; 2048];
+        impulse[1024] = 0.5;
+        let mut sample = |processing| {
+            engine.apply(crate::dsp::tests::mix(), processing).unwrap();
+            source.feed(&impulse, 2);
+            (0..1024).map(|_| rx.pop().unwrap()).collect::<Vec<_>>()
+        };
+        let dry = sample(fx(false, 0., 30));
+        let near = sample(fx(false, 1., 15));
+        let far = sample(fx(false, 1., 75));
+        assert!(dry.iter().all(|v| v[1] == 0.));
+        assert!(near.iter().any(|v| v[1].abs() > 0.001));
+        assert!(
+            near.iter()
+                .zip(&far)
+                .any(|(a, b)| (a[0] - b[0]).abs() > 0.01)
+        );
+        assert_eq!(dry, sample(fx(false, 0., 75)));
+        assert!(
+            engine
+                .apply(crate::dsp::tests::mix(), fx(false, 1.1, 30))
+                .is_err()
+        );
+    }
+    #[test]
+    fn live_noise_reduction_attenuates_stationary_noise_and_bypasses() {
+        let (engine, mut source, mut rx) = live_channel(4);
+        let mut seed = 12345678u32;
+        let noise: Vec<f32> = (0..24000)
+            .map(|_| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                seed as i32 as f32 * 0.02 / i32::MAX as f32
+            })
+            .collect();
+        let mut energy = |enabled| {
+            engine
+                .apply(crate::dsp::tests::mix(), fx(enabled, 0., 30))
+                .unwrap();
+            source.feed(&noise, 1);
+            (0..noise.len())
+                .map(|_| rx.pop().unwrap()[0].powi(2))
+                .skip(12000)
+                .sum::<f32>()
+        };
+        let dry = energy(false);
+        let mut wet = 0.;
+        for _ in 0..6 {
+            wet = energy(true);
+            eprintln!("Noise energy: dry {dry}, processed {wet}");
+        }
+        assert!(dry > 0.1 && wet < dry * 0.5, "dry {dry}, wet {wet}");
+        assert_eq!(energy(false), dry);
+    }
+    #[test]
+    fn live_echo_delay_follows_the_reference_clock() {
+        let (engine, mut source, _) = live_channel(4);
+        let (_tx, rx) = RingBuffer::new(65536);
+        source.echo = Some((Box::default(), Tap::new(0, rx, 44100. / 48000., 0)));
+        for (echo, ms, expected) in [(true, 100, 4410), (true, 20, 882), (false, 20, 0)] {
+            engine
+                .apply(
+                    crate::dsp::tests::mix(),
+                    Processing {
+                        echo,
+                        echo_delay: ms,
+                        ..fx(false, 0., 30)
+                    },
+                )
+                .unwrap();
+            source.feed(&[0.; 12], 1);
+            assert_eq!(source.echo.as_ref().unwrap().1.target, expected);
+        }
     }
 }

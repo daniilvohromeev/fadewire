@@ -1,33 +1,107 @@
-//! Optional 48 kHz mono speech cleanup, before EQ and the split into buses.
+//! 48 kHz speech cleanup. Microphones use mono, program strips keep independent ears.
 use crate::dsp::Frame;
 use nnnoiseless::DenoiseState;
 
 const N: usize = DenoiseState::FRAME_SIZE;
-pub struct Voice {
+struct Denoiser {
     model: Box<DenoiseState<'static>>,
     input: [f32; N],
     output: [f32; N],
     cursor: usize,
+    enabled: bool,
+    discard: bool,
+    speech: f32,
 }
-impl Voice {
+impl Denoiser {
     pub fn new() -> Self {
         Self {
             model: DenoiseState::new(),
             input: [0.; N],
             output: [0.; N],
             cursor: 0,
+            enabled: true,
+            discard: false,
+            speech: 1.,
         }
     }
-    pub fn run(&mut self, frame: Frame) -> Frame {
+    pub fn enable(&mut self, enabled: bool) {
+        if self.enabled != enabled {
+            self.enabled = enabled;
+            self.cursor = 0;
+            self.output.fill(0.);
+            self.discard = true;
+            self.speech = 1.;
+        }
+    }
+    fn sample(&mut self, sample: f32) -> f32 {
+        if !self.enabled {
+            return sample;
+        }
         let i = self.cursor;
-        self.input[i] = ((frame[0] + frame[1]) * 16384.).clamp(-32768., 32767.);
+        self.input[i] = (sample * 32768.).clamp(-32768., 32767.);
         let y = self.output[i] / 32768.;
         self.cursor += 1;
         if self.cursor == N {
-            self.model.process_frame(&mut self.output, &self.input);
+            self.speech = self.model.process_frame(&mut self.output, &self.input);
+            // The first RNNoise output overlaps the previous input block.
+            if self.discard {
+                self.output.fill(0.);
+                self.discard = false;
+            }
             self.cursor = 0;
         }
-        [y; 2]
+        y
+    }
+}
+pub struct Voice {
+    left: Denoiser,
+    gain: f32,
+    right: Option<Box<Denoiser>>,
+}
+impl Voice {
+    pub fn new() -> Self {
+        Self {
+            left: Denoiser::new(),
+            gain: 1.,
+            right: None,
+        }
+    }
+    pub fn stereo() -> Self {
+        Self {
+            left: Denoiser::new(),
+            gain: 1.,
+            right: Some(Box::new(Denoiser::new())),
+        }
+    }
+    pub fn enable(&mut self, enabled: bool) {
+        if !enabled {
+            self.gain = 1.;
+        }
+        self.left.enable(enabled);
+        if let Some(right) = &mut self.right {
+            right.enable(enabled);
+        }
+    }
+    pub fn run(&mut self, frame: Frame) -> Frame {
+        if !self.left.enabled {
+            return frame;
+        }
+        // A shared soft floor suppresses steady noise without hard-gating
+        // syllables or pulling the stereo image to one side.
+        let speech = self
+            .right
+            .as_ref()
+            .map_or(self.left.speech, |r| self.left.speech.max(r.speech));
+        let target = 0.18 + 0.82 * ((speech - 0.10) / 0.40).clamp(0., 1.);
+        self.gain += (target - self.gain) * if target > self.gain { 0.012 } else { 0.00025 };
+        if let Some(right) = &mut self.right {
+            [
+                self.left.sample(frame[0]) * self.gain,
+                right.sample(frame[1]) * self.gain,
+            ]
+        } else {
+            [self.left.sample((frame[0] + frame[1]) * 0.5) * self.gain; 2]
+        }
     }
 }
 #[cfg(test)]

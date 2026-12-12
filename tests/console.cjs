@@ -142,7 +142,14 @@ const { chromium } = require("playwright"),
               return structuredClone(devices);
             }
             if (key === "apps") return structuredClone(window.sessions);
-            if (key === "apply") window.applied = args.mix;
+            if (key === "shortcuts") {
+              if (args.keys.includes("Ctrl+F10")) throw Error("Занято Windows");
+              window.registered = structuredClone(args.keys);
+            }
+            if (key === "apply") {
+              window.applied = structuredClone(args.mix);
+              window.processing = structuredClone(args.processing);
+            }
             if (key === "status")
               return {
                 peaks: [
@@ -220,6 +227,8 @@ const { chromium } = require("playwright"),
     await page.waitForSelector(".boot");
     await checkTheme(theme);
     await snap("boot");
+    assert.equal(await page.locator(".boot .channel").count(), 2);
+    assert.ok(await page.locator(".bank").evaluate((el) => el.inert));
     await page.waitForSelector(".tile");
     assert.equal(await page.locator(".channel").count(), 2);
     assert.equal(await page.locator(".bank > .master:first-child").count(), 1);
@@ -275,6 +284,11 @@ const { chromium } = require("playwright"),
           !document.querySelector(".drawer-slot").getAnimations().length,
       );
     assert.ok(!(await drawer.isVisible()));
+    assert.equal(await page.locator(".master-note").count(), 0);
+    assert.ok(initialWidth >= 213 && initialWidth <= 330);
+    assert.ok(
+      Math.abs((await page.locator(".bank").boundingBox()).x - 158) < 2,
+    );
     await snap("empty");
     await click(".stripname");
     await waitOpen();
@@ -507,7 +521,11 @@ const { chromium } = require("playwright"),
     assert.deepEqual(await external.allTextContents(), ["Spotify"]);
     await page.evaluate(() => (window.failRoute = false));
     await click("#notice");
-    assert.equal(await width(), initialWidth);
+    const threeWidth = await width();
+    assert.ok(threeWidth > 213 && threeWidth < initialWidth);
+    assert.ok(
+      Math.abs((await page.locator(".bank").boundingBox()).x - 104.5) < 2,
+    );
     const geometry = () =>
       page
         .locator(".assignment")
@@ -649,7 +667,57 @@ const { chromium } = require("playwright"),
     await page.waitForSelector("#preferences[open]");
 
     assert.equal(await page.locator("[data-keymap]").count(), 32);
+    await click("#keys summary");
+    const bindKey = async (index, key) => {
+      await click('[data-keymap="' + index + '"]');
+      await page.keyboard.press(key);
+      await page.waitForFunction(() => !rebinding);
+    };
+    await bindKey(0, "Control+Alt+m");
+    assert.equal(await page.evaluate(() => window.registered[0]), "Ctrl+Alt+M");
+    await bindKey(1, "Control+Alt+m");
+    assert.match(
+      await page.locator("#key-status").textContent(),
+      /Уже назначено/,
+    );
     await page.keyboard.press("Escape");
+    assert.ok(await page.locator("#preferences").isVisible());
+    await bindKey(1, "F8");
+    assert.equal(await page.evaluate(() => data.keys[1]), "F8");
+    await bindKey(1, "Control+F10");
+    assert.equal(await page.evaluate(() => window.registered[1]), "F8");
+    await bindKey(1, "Delete");
+    await click('[data-unbind="0"]');
+    await page.waitForFunction(() => !rebinding);
+    assert.equal(
+      await page.evaluate(() => window.registered[0] + window.registered[1]),
+      "",
+    );
+    await bindKey(2, "Shift+F9");
+    await page.locator('[data-keymap="3"]').click();
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Ф",
+          code: "KeyA",
+          ctrlKey: true,
+          cancelable: true,
+        }),
+      ),
+    );
+    await page.waitForFunction(
+      () => window.registered[3] === "Ctrl+A" && !rebinding,
+    );
+    await page.locator('[data-unbind="3"]').click();
+    await page.waitForFunction(() => !rebinding);
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 840, height: 640 });
+    await page.waitForSelector(".desk.rows");
+    assert.equal(await page.locator(".channel .lane").count(), 3);
+    await snap("rows-personal");
+    await page.setViewportSize({ width: 1200, height: 812 });
+    await page.waitForSelector(".desk:not(.rows)");
+    await page.waitForTimeout(300);
     await click("#stream-mode");
     await page.waitForFunction(() => window.slots.includes(6) && !busy);
     assert.equal(await page.locator(".channel .broadcast input").count(), 3);
@@ -657,7 +725,7 @@ const { chromium } = require("playwright"),
       await page.locator(".channel .to-stream[aria-pressed=true]").count(),
       0,
     );
-    assert.equal(await width(), initialWidth);
+    assert.equal(await width(), threeWidth);
     await click("#notice");
     await click(game + " .to-stream");
     await click('[data-slot="5"] .to-stream');
@@ -941,6 +1009,26 @@ const { chromium } = require("playwright"),
           );
         });
       }
+      await page.waitForFunction(
+        ([w, h]) =>
+          document.querySelector(".desk").classList.contains("rows") ===
+          (w < 1150 || h <= 610),
+        [width, height],
+      );
+      const inspectorBounds = await drawer.evaluate((el) => {
+        const area = el.querySelector("#effects");
+        return {
+          overflow: el.scrollHeight - el.clientHeight,
+          effects: area.clientHeight,
+          reachable: area.scrollHeight > 0,
+        };
+      });
+      assert.ok(
+        inspectorBounds.overflow <= 1 &&
+          inspectorBounds.effects >= 28 &&
+          inspectorBounds.reachable,
+        JSON.stringify({ width, height, inspectorBounds }),
+      );
       const issues = await page.evaluate(() => {
         const result = [];
         for (const el of document.querySelectorAll(
@@ -1008,6 +1096,60 @@ const { chromium } = require("playwright"),
     assert.ok(
       await page.evaluate(() => !document.querySelector(".bank").inert),
     );
+    for (const [w, h] of [
+      [1100, 720],
+      [920, 660],
+      [760, 810],
+      [680, 680],
+      [480, 800],
+      [480, 400],
+      [1184, 580],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForSelector(".desk.rows");
+      await page.waitForTimeout(90);
+      assert.ok(
+        await page
+          .locator(".bank")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+      const orientation = await page.evaluate(() => [
+        getComputedStyle(document.querySelector(".channel input")).writingMode,
+        getComputedStyle(document.querySelector("#master-level")).writingMode,
+      ]);
+      assert.deepEqual(orientation, ["horizontal-tb", "vertical-lr"]);
+      const input = page.locator(game + " .personal input");
+      const r = await input.boundingBox();
+      assert.ok(r.width >= 72 && r.height >= 26, JSON.stringify([w, h, r]));
+      await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+      assert.ok(Math.abs(+(await input.inputValue()) - 50) <= 1);
+      assert.equal(
+        await page.locator(game + " .broadcast input").inputValue(),
+        "57",
+      );
+      await input.fill("82");
+      assert.ok(
+        await page
+          .locator(game + " .rail i")
+          .first()
+          .evaluate(
+            (i) =>
+              Math.abs(i.offsetWidth / i.parentElement.clientWidth - 0.82) <
+              0.025,
+          ),
+      );
+      await page.mouse.move(4, 4);
+      if (w === 920 || w === 480 || w === 1184)
+        await snap("rows-" + w + "-" + h);
+    }
+    await page.setViewportSize({ width: 920, height: 660 });
+    await page.waitForTimeout(150);
+    await discord.dragTo(page.locator(game + " .assignment"));
+    await page.waitForFunction(() => pendingMoves.size === 0);
+    await onlyOn(game);
+    await discord.dragTo(page.locator(chat + " .assignment"));
+    await page.waitForFunction(() => pendingMoves.size === 0);
+    await onlyOn(chat);
     await click(game + " .to-stream");
     await page.waitForFunction(() => applied.buses[1].muted[0]);
     assert.deepEqual(
@@ -1114,7 +1256,49 @@ const { chromium } = require("playwright"),
     await click("#fx");
     assert.ok(!(await page.locator("#effects").isVisible()));
     await click("#fx");
-    await page.locator("#effects input").first().fill("3");
+    const beforeFx = await page.evaluate(() => window.stops);
+    await page.locator("#effects [data-noise]").check();
+    const spaceHandle = page.locator("#effects [data-space]");
+    const spaceBounds = await spaceHandle.boundingBox();
+    await page.mouse.move(
+      spaceBounds.x + 5,
+      spaceBounds.y + spaceBounds.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      spaceBounds.x + spaceBounds.width * 0.7,
+      spaceBounds.y + spaceBounds.height / 2,
+      { steps: 8 },
+    );
+    await page.mouse.up();
+    assert.ok(
+      await page.evaluate(() => window.processing.channels[0].spatial > 0.6),
+    );
+    await spaceHandle.fill("65");
+    await page.locator("#effects [data-angle]").fill("60");
+    await page.waitForFunction(() => processing.channels[0].angle === 60);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          processing.channels[0].denoise &&
+          processing.channels[0].spatial === 0.65,
+      ),
+    );
+    const graphY = (await page.locator(".graph").boundingBox()).y;
+    await page.locator("#effects [data-effect=trim]").fill("3");
+    await page
+      .locator("#effects")
+      .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    assert.ok(
+      await page.locator("#effects").evaluate((el) => el.scrollTop > 0),
+    );
+    assert.ok(
+      await drawer.evaluate(
+        (el) => !el.scrollTop && el.scrollHeight <= el.clientHeight + 1,
+      ),
+    );
+    assert.equal((await page.locator(".graph").boundingBox()).y, graphY);
+    assert.equal(await page.evaluate(() => window.stops), beforeFx);
     assert.equal(await page.evaluate(() => strip().trim), 3);
     await click("#reset-fx");
     assert.equal(await page.evaluate(() => strip().trim), 0);
@@ -1123,6 +1307,29 @@ const { chromium } = require("playwright"),
     assert.equal(await page.evaluate(() => strip().crossfeed), 0.01);
     await click("#reset-fx");
     assert.equal(await page.evaluate(() => strip().crossfeed), 0);
+    await page.locator("#effects").evaluate((el) => (el.scrollTop = 0));
+    await click("#preferences-btn");
+    await click("#space summary");
+    await page.locator("#stream-balance").fill("32");
+    assert.equal(await page.evaluate(() => applied.buses[1].balance), 0.32);
+    await page.locator("#stream-balance").fill("0");
+    await page.locator("#space [data-space]").first().fill("44");
+    await page.waitForFunction(() => processing.channels[0].spatial === 0.44);
+    await page.locator("#space [data-space]").first().fill("0");
+    await click("#voice summary");
+    await page.locator("#echo").check();
+    await page.locator("#delay").fill("81");
+    await page.waitForFunction(
+      () => processing.echo && processing.echo_delay === 81,
+    );
+    await page.locator("#echo").uncheck();
+    await page.keyboard.press("Escape");
+    await click('[data-slot="5"] .stripname');
+    await page.locator("#effects [data-noise]").check();
+    await page.waitForFunction(() => processing.channels.at(-1).denoise);
+    await page.locator("#effects [data-noise]").uncheck();
+    await click(game + " .stripname");
+    assert.equal(await page.evaluate(() => window.stops), beforeFx);
     await drawer.evaluate((el) => (el.scrollTop = 0));
     await snap("fx");
     await click(game + " .stripname");
@@ -1152,6 +1359,7 @@ const { chromium } = require("playwright"),
       "cobalt",
     );
     assert.equal(await page.locator("#profile").inputValue(), "1");
+    assert.equal(await page.evaluate(() => data.keys[2]), "Shift+F9");
     await click("footer .end");
     assert.ok(
       await page
@@ -1173,7 +1381,7 @@ const { chromium } = require("playwright"),
     await page.selectOption("#stream", "OBS · Fadewire");
     await page.waitForFunction(() => window.slots.includes(6));
     await click("#space summary");
-    await page.locator("[data-space]").first().press("ArrowRight");
+    await page.locator("#space [data-space]").first().press("ArrowRight");
     await page.keyboard.press("Escape");
     await click("#power");
     await page.waitForFunction(() => !busy);
@@ -1237,7 +1445,12 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator(".channel").count(), 11);
     assert.equal(await page.locator(".channel .broadcast").count(), 11);
     assert.equal(await page.evaluate(() => mix().buses[1].muted[9]), true);
-    assert.equal(await width(), initialWidth);
+    assert.ok((await width()) >= 213);
+    assert.ok(
+      await page
+        .locator(".bank")
+        .evaluate((el) => el.scrollWidth > el.clientWidth),
+    );
     assert.equal(
       await page.evaluate(
         () => new Set(profile().channels.map((c) => c.slot)).size,
@@ -1251,6 +1464,21 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator(".channel").count(), 10);
     assert.equal(await page.evaluate(() => profile().channels.at(-1).slot), 5);
     await page.setViewportSize({ width: 480, height: 480 });
+    await page.waitForSelector(".desk.rows");
+    assert.ok(
+      await page
+        .locator(".programs")
+        .evaluate((el) => el.scrollHeight > el.clientHeight),
+    );
+    await page.evaluate(() => {
+      save();
+    });
+    await page.reload();
+    await page.waitForSelector(".boot");
+    assert.equal(await page.locator(".boot .channel").count(), 10);
+    await snap("rows-boot");
+    await page.waitForSelector(".tile");
+    await page.waitForFunction(() => !skeleton);
 
     await page.evaluate(() => {
       window.unavailable = true;

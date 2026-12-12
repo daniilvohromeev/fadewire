@@ -51,6 +51,12 @@ The first time a profile enables streaming, audience sends start off. An existin
 
 Earlier profiles migrate by folding the previous master level into the displayed levels once. The migration discards old process capture choices and resets unsupported stream targets. Review the selected physical devices after upgrading.
 
+## Live processing
+
+The frontend sends slot IDs and processing settings with each gain or filter update. Rust validates the channel order, range and echo reference before publishing a single immutable snapshot. The next input block picks up the changes. Microphone noise reduction uses mono. Program channels have independent left and right denoisers with linked speech gain before the spatial renderer. Models are initialized before the audio callback starts and bypassed until enabled.
+
+Changing the spatial amount ramps the mix over 240 input frames. Adjusting the angle updates the KEMAR responses. Echo cancellation uses a preallocated reference queue and resets its adaptive state on delay changes. Unit tests compare impulse responses at different angles, measure stationary noise with processing enabled and bypassed, and check echo delay against the reference rate. Listening tests on Windows remain necessary.
+
 ## Window and session lifecycle
 
 Windows sign-in is opt-in. The app reads back its own per-user registration and accepts only its current executable with a fixed tray or audio flag. Closing the main window keeps Tauri, audio and virtual ports alive. The single-instance plugin sends subsequent manual launches to the existing window. The tray exit action ends the process. Uninstall removes the login entry.

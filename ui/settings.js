@@ -109,6 +109,7 @@ function settingsBody() {
   };
   $("#mic-source").onchange = (e) => {
     r.microphone = e.target.value;
+    if (!r.microphone) r.echo = false;
     data.micInitialized = true;
     save();
     render();
@@ -197,9 +198,7 @@ async function refreshDevices(background = false) {
     }
     inventory(next);
     if (!running && !skeleton) {
-      const x = $(".bank")?.scrollLeft || 0;
       bank();
-      $(".bank").scrollLeft = x;
     } else renderTiles();
     footer();
     await refreshApps();

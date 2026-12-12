@@ -47,8 +47,8 @@ fn validate(mix: Mix) -> Result<(), String> {
     mix.validate()
 }
 #[tauri::command]
-fn apply(engine: State<'_, Engine>, mix: Mix) -> Result<(), String> {
-    engine.apply(mix)
+fn apply(engine: State<'_, Engine>, mix: Mix, processing: audio::Processing) -> Result<(), String> {
+    engine.apply(mix, processing)
 }
 #[tauri::command]
 fn status(engine: State<'_, Engine>) -> Result<audio::Status, String> {
@@ -89,25 +89,79 @@ fn sound_settings() -> Result<(), String> {
         Err("Только Windows".into())
     }
 }
-#[tauri::command]
-fn shortcuts(app: tauri::AppHandle, keys: Vec<String>) -> Result<(), String> {
-    let manager = app.global_shortcut();
-    manager.unregister_all().map_err(|e| e.to_string())?;
-    for (id, key) in keys.iter().enumerate() {
-        if key.is_empty() {
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use tauri_plugin_global_shortcut::Shortcut;
+
+#[derive(Default)]
+struct Bindings(Arc<Mutex<HashMap<Shortcut, usize>>>);
+
+fn parse_bindings(keys: &[String]) -> Result<HashMap<Shortcut, usize>, String> {
+    let mut bindings = HashMap::new();
+    for (action, text) in keys.iter().enumerate() {
+        if text.is_empty() {
             continue;
         }
-        if let Err(e) = manager.on_shortcut(key.as_str(), move |app, _, event| {
-            if event.state == ShortcutState::Pressed {
-                let _ = app.emit("shortcut", id);
-            }
-        }) {
-            let _ = manager.unregister_all();
-            return Err(format!("Не удалось назначить {key} — {e}"));
+        let key = text
+            .parse::<Shortcut>()
+            .map_err(|_| format!("Неизвестное сочетание клавиш — {text}"))?;
+        if bindings.insert(key, action).is_some() {
+            return Err(format!("Сочетание {text} уже назначено"));
         }
     }
+    Ok(bindings)
+}
+
+#[tauri::command]
+fn shortcuts(
+    app: tauri::AppHandle,
+    bindings: State<'_, Bindings>,
+    keys: Vec<String>,
+) -> Result<(), String> {
+    let next = parse_bindings(&keys)?;
+    let manager = app.global_shortcut();
+    let mut current = bindings.0.lock().map_err(|e| e.to_string())?;
+    // Register the new combinations first. A conflict with another Windows
+    // app must leave all previously working keys intact.
+    let mut added = Vec::new();
+    for (&key, &action) in &next {
+        if current.contains_key(&key) {
+            continue;
+        }
+        let map = Arc::clone(&bindings.0);
+        if let Err(e) = manager.on_shortcut(key, move |app, key, event| {
+            if event.state == ShortcutState::Pressed {
+                let action = map.try_lock().ok().and_then(|m| m.get(key).copied());
+                if let Some(id) = action {
+                    let _ = app.emit("shortcut", id);
+                }
+            }
+        }) {
+            for new in added {
+                let _ = manager.unregister(new);
+            }
+            return Err(format!("Не удалось назначить {} — {e}", keys[action]));
+        }
+        added.push(key);
+    }
+    let removed: Vec<_> = current
+        .keys()
+        .filter(|k| !next.contains_key(*k))
+        .copied()
+        .collect();
+    for key in removed {
+        if let Err(e) = manager.unregister(key) {
+            for new in added {
+                let _ = manager.unregister(new);
+            }
+            return Err(format!("Не удалось освободить сочетание — {e}"));
+        }
+        current.remove(&key);
+    }
+    *current = next;
     Ok(())
 }
+
 #[tauri::command]
 fn pad(engine: State<'_, Engine>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     match request.body() {
@@ -188,6 +242,7 @@ fn main() {
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Engine::default())
+        .manage(Bindings::default())
         .manage(control::Midi::default())
         .setup(|app| {
             #[cfg(windows)]
@@ -220,4 +275,29 @@ fn main() {
         ])
         .run(context)
         .expect("Fadewire startup failed");
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+    #[test]
+    fn captured_keys_keep_action_indices_and_reject_duplicates() {
+        let keys = [
+            "",
+            "Ctrl+Alt+M",
+            "F8",
+            "Shift+F9",
+            "Ctrl+ArrowUp",
+            "NumpadAdd",
+        ]
+        .map(String::from);
+        let bindings = parse_bindings(&keys).unwrap();
+        assert_eq!(
+            bindings[&"Control+Alt+KeyM".parse::<Shortcut>().unwrap()],
+            1
+        );
+        assert_eq!(bindings[&"F8".parse::<Shortcut>().unwrap()], 2);
+        assert!(parse_bindings(&["Ctrl+M".into(), "Control+KeyM".into()]).is_err());
+        assert!(parse_bindings(&["Ctrl+".into()]).is_err());
+    }
 }

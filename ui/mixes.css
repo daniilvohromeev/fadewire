@@ -4,48 +4,6 @@
 #transport {
   height: 67px;
 }
-.boot {
-  display: grid;
-  grid-template-rows: 48px minmax(280px, 1.35fr) minmax(190px, 1fr) 32px;
-  gap: 14px;
-  min-height: calc(100vh - var(--frame-height) - 70px);
-}
-.boot span {
-  color: var(--quiet);
-  font-size: 13px;
-}
-.skeleton-channels {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-}
-.skeleton-channels i,
-.skeleton-bar,
-.skeleton-eq {
-  background: linear-gradient(
-      105deg,
-      var(--panel) 30%,
-      var(--skeleton) 46%,
-      var(--panel) 60%
-    )
-    100% 0/250% 100%;
-  border-radius: 14px;
-  animation: wait 1.6s ease infinite;
-}
-.skeleton-bar {
-  width: 63%;
-  border-radius: 8px;
-}
-@keyframes wait {
-  to {
-    background-position: -80% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .boot * {
-    animation: none;
-  }
-}
 .desk-actions,
 .striphead,
 .console-body,
@@ -692,14 +650,6 @@ legend {
   white-space: nowrap;
   color: var(--quiet);
   font-size: 12px;
-}
-.master-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--quiet);
 }
 .bank .console-body {
   position: relative;

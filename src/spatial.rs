@@ -18,6 +18,8 @@ pub struct Renderer {
     history: Box<[[f32; N * 2]; 8]>,
     head: usize,
     amount: f32,
+    target: f32,
+    angle: i32,
 }
 impl Renderer {
     pub fn new(channels: usize, amount: f32, angle: i32) -> Self {
@@ -38,10 +40,31 @@ impl Renderer {
             history: Box::new([[0.; N * 2]; 8]),
             head: 0,
             amount,
+            target: amount,
+            angle,
+        }
+    }
+    // Called at block boundaries. Reuse the preallocated impulse responses.
+    pub fn configure(&mut self, amount: f32, angle: i32) {
+        self.target = amount;
+        if self.angle != angle {
+            self.angle = angle;
+            for (dst, az) in self.ir[..2].iter_mut().zip([-angle, angle]) {
+                *dst = [kernel(az, 0), kernel(az, 1)];
+            }
         }
     }
     pub fn run(&mut self, frame: &[f32]) -> Frame {
         let direct = downmix(frame);
+        if self.target != self.amount {
+            self.amount += (self.target - self.amount).clamp(-1. / 240., 1. / 240.);
+            if (self.target - self.amount).abs() < 0.00001 {
+                self.amount = self.target;
+            }
+            if self.amount == 0. {
+                self.history.fill([0.; N * 2]);
+            }
+        }
         if self.amount == 0. {
             return direct;
         }

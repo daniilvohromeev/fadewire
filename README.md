@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.7.0-alpha.12"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.7.1-alpha.13"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -19,7 +19,17 @@ Add a mix when you need one. Choose a color, icon and name, then send it to any 
 
 ## Focus channel panel
 
-Click a strip name to open the inspector on the right. Switch channels in place, adjust the ten-band EQ and scroll through the processing controls. Close with the same name, the panel close button or Escape. At 965 px and below, the panel overlays the bank. The sound library uses the same space.
+Click a strip name to open the inspector on the right. Only the effects list scrolls. The EQ curve and band controls stay visible. Adjust noise suppression, spatial amount and speaker angle without restarting playback. Close with the same name, the panel close button or Escape.
+
+## Compact mixer
+
+Below 1150 px wide or at 610 px tall and below, the bank switches to rows. The master stays on the left. The two mixes stack inside each row on the narrowest screens. The inspector overlays the mixer. Loading placeholders follow the saved profile and window size.
+
+![Compact channel rows with simulated audio sessions](docs/rows.png)
+
+## Shortcut recording
+
+Go to **Горячие клавиши и MIDI** and click **Назначить**. Press a combination or a function key. Escape cancels capture, and Delete clears a binding. MIDI settings have their own apply action.
 
 ## Light and dark themes
 
@@ -63,7 +73,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.7.0-alpha.12/Fadewire-0.7.0-alpha.12-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.7.1-alpha.13/Fadewire-0.7.1-alpha.13-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Private alpha.** Cross-compiled for Windows. Installation, latency, operating system trust and hardware playback still need a Windows test. The app and outer installer are unsigned. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -101,7 +111,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.7.0-alpha.12-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.7.1-alpha.13-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

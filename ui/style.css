@@ -308,6 +308,7 @@ main {
 }
 .rail i {
   width: 100%;
+  height: var(--level, 0%);
   position: absolute;
   bottom: 0;
   left: 0;
@@ -382,6 +383,7 @@ main {
   position: relative;
 }
 .meter i {
+  height: var(--peak, 0%);
   background: var(--accent);
   position: absolute;
   bottom: 0;

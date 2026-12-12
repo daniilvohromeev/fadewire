@@ -25,7 +25,7 @@ function channelTools() {
 function lane(i, side) {
   const main = i === master(),
     input = i === mic(),
-    name = main ? "Мастер без микрофона" : names[i];
+    name = main ? "Мастер" : names[i];
   const target = side ? "Эфир" : input ? "Чат" : "Мне";
   const label = side
     ? "Fadewire Stream"
@@ -57,7 +57,6 @@ function lanes(i) {
 function masterStrip() {
   return `<section class="strip master" aria-label="Мастер" title="Регулирует уровни каналов, кроме микрофона">
     <div class="striphead"><label for="master-level">${icon("mixer", 19)}Мастер</label></div>
-    <div class="master-note">Без микрофона</div>
     ${lanes(master())}
     <div class="assignment outside" hidden>
       <div class="bus-title" title="Громкость этих приложений не зависит от мастера"><i></i>Вне микса<span class="outside-count"></span></div>
@@ -68,18 +67,20 @@ function masterStrip() {
 // The drawer lives outside the replaceable bank. Re-enumerating devices
 // should not replay its entrance or interrupt an EQ gesture.
 let channelOpen = false;
-const narrowDrawer = matchMedia("(max-width: 965px)");
+// Match the room required by the three standard strips, master and inspector.
+const narrowDrawer = matchMedia("(max-width: 1149px), (max-height: 610px)");
 function drawerActive() {
   return channelOpen || padsOpen;
 }
 function syncDrawer() {
   const open = drawerActive(),
     compact = narrowDrawer.matches;
+  $(".desk").classList.toggle("rows", compact);
   $(".desk").classList.toggle("drawer-open", open);
   $(".drawer-slot").inert = !open;
   $(".drawer-slot").setAttribute("aria-hidden", !open);
   $(".drawer-shade").hidden = !(open && compact);
-  if ($(".bank")) $(".bank").inert = busy || (open && compact);
+  if ($(".bank")) $(".bank").inert = skeleton || busy || (open && compact);
   $$(".channel").forEach((el, i) => {
     const selected = channelOpen && !padsOpen && i === channel;
     el.classList.toggle("selected", selected);
@@ -145,7 +146,20 @@ function bindTools() {
     if (e.propertyName === "flex-basis") ensureStripVisible();
   };
 }
-narrowDrawer.addEventListener("change", syncDrawer);
+narrowDrawer.addEventListener("change", () => {
+  clearDrag();
+  syncDrawer();
+  if (
+    drawerActive() &&
+    narrowDrawer.matches &&
+    !$(".editor").contains(document.activeElement) &&
+    !$("dialog[open]")
+  )
+    (padsOpen ? $("#pad-close") : $("#panel-close"))?.focus({
+      preventScroll: true,
+    });
+  requestAnimationFrame(ensureStripVisible);
+});
 document.addEventListener("keydown", (event) => {
   if (
     event.key === "Escape" &&
@@ -161,10 +175,17 @@ document.addEventListener("keydown", (event) => {
 function bank() {
   clearDrag();
   const x = $(".bank")?.scrollLeft || 0;
+  const y = $(".programs")?.scrollTop || 0;
   $(".desk").style.setProperty("--count", names.length);
   $(".desk").classList.toggle("streaming", streaming());
-  $(".bank, .boot").outerHTML =
+  $("main > .bank, main > .boot").outerHTML =
     `<section class="bank" aria-label="Каналы" data-count="${names.length}">${masterStrip()}
+ <div class="programs">
+  <div class="row-captions" aria-hidden="true">
+    <span>Канал и приложения</span>
+    <div><span>${icon("headphones", 16)}Личный микс</span>
+    ${streaming() ? `<span>${icon("stream", 16)}Микс для зрителей</span>` : ""}</div>
+  </div>
  ${names
    .map((n, i) => {
      const c = profile().channels[i],
@@ -178,11 +199,12 @@ function bank() {
    ${lanes(i)}
    <div class="assignment">
      <div class="bus-title"><i class="${readySlot(c.slot) ? "present" : ""}"></i>${channelBadge(c)}</div>
-     ${i === mic() ? `<button class="mic-path" title="Эхоподавление и тестовая запись">${icon("mic", 15)}Обработка голоса</button>` : `<div class="tiles" aria-label="Приложения · ${n}"></div>`}
+     ${i === mic() ? `<button class="mic-path" title="Эхоподавление и тестовая запись">${icon("mic", 15)}Эхо и тест голоса</button>` : `<div class="tiles" aria-label="Приложения · ${n}"></div>`}
    </div></section>`;
    })
-   .join("")}</section>`;
+   .join("")}</div></section>`;
   $(".bank").scrollLeft = x;
+  $(".programs").scrollTop = y;
   $(".bank").inert = busy;
   bindTools();
   $$(".channel").forEach((el, i) => {
@@ -259,7 +281,7 @@ function showLevels() {
     const value = Math.round(100 * (i === master() ? b.scale : b.levels[i]));
     el.querySelector("input").value = value;
     el.querySelector(".readout span").textContent = value;
-    el.querySelector(".rail i").style.height = value + "%";
+    el.querySelector(".rail i").style.setProperty("--level", value + "%");
   });
   states();
 }
@@ -460,7 +482,8 @@ function bindTile(target, app, i) {
       d.ghost.style.width = rect.width + "px";
       document.body.append(d.ghost);
       target.classList.add("moving");
-      d.bank = target.closest(".bank");
+      d.verticalScroll = narrowDrawer.matches;
+      d.bank = d.verticalScroll ? $(".programs") : target.closest(".bank");
       d.bounds = d.bank.getBoundingClientRect();
     }
     dragFrame(d);
@@ -494,15 +517,18 @@ function dragFrame(d) {
     d.over = dest;
   }
   d.ghost.style.transform = `translate3d(${x - d.dx}px,${y - d.dy}px,0)`;
-  if (y < r.top || y > r.bottom) return;
-  const scroll = x < r.left + 32 ? -12 : x > r.right - 32 ? 12 : 0;
-  if (
-    scroll &&
-    (scroll < 0
-      ? bank.scrollLeft > 0
-      : bank.scrollLeft < bank.scrollWidth - bank.clientWidth)
-  ) {
-    bank.scrollLeft += scroll;
+  const vertical = d.verticalScroll;
+  if (vertical ? x < r.left || x > r.right : y < r.top || y > r.bottom) return;
+  const pos = vertical ? y : x,
+    start = vertical ? r.top + 36 : r.left,
+    end = vertical ? r.bottom : r.right;
+  const axis = vertical ? "scrollTop" : "scrollLeft";
+  const scroll = pos < start + 32 ? -12 : pos > end - 32 ? 12 : 0;
+  const limit = vertical
+    ? bank.scrollHeight - bank.clientHeight
+    : bank.scrollWidth - bank.clientWidth;
+  if (scroll && (scroll < 0 ? bank[axis] > 0 : bank[axis] < limit)) {
+    bank[axis] += scroll;
     d.frame = requestAnimationFrame(() => {
       if (dragging === d) dragFrame(d);
     });
@@ -649,6 +675,7 @@ function openDevices(i) {
       await applyTopology(() => {
         if (isMic) {
           routes().microphone = input;
+          if (!input) routes().echo = false;
           data.micInitialized = true;
         } else c.targets = targets;
       });
@@ -719,7 +746,7 @@ function openChannel(i) {
         save();
         render();
       }
-      $(".strip.selected")?.scrollIntoView({
+      $$(".channel")[channel]?.scrollIntoView({
         block: "nearest",
         inline: "nearest",
       });

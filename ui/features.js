@@ -145,6 +145,38 @@ async function recordTest() {
     button.textContent = "Записать 5 с";
   }
 }
+function spatialControls(c, i) {
+  return `<label>Пространство <input type="range" min="0" max="100" data-space="${i}" value="${Math.round(c.spatial * 100)}"><output></output></label>
+ <label>Угол <input type="range" min="15" max="75" step="5" data-angle="${i}" value="${c.angle}"><output></output></label>`;
+}
+function setProgress(x) {
+  x.style.setProperty(
+    "--position",
+    (100 * (+x.value - x.min)) / (x.max - x.min) + "%",
+  );
+}
+function syncSpatial(i) {
+  const c = profile().channels[i];
+  for (const x of $$(`[data-space="${i}"],[data-angle="${i}"]`)) {
+    const angle = x.hasAttribute("data-angle");
+    x.value = angle ? c.angle : Math.round(c.spatial * 100);
+    x.nextElementSibling.textContent = x.value + (angle ? "°" : "%");
+    setProgress(x);
+  }
+}
+function bindSpatial(root) {
+  for (const x of root.querySelectorAll("[data-space],[data-angle]")) {
+    const index = Number(x.dataset.space ?? x.dataset.angle);
+    x.oninput = () => {
+      const c = profile().channels[index];
+      if (x.hasAttribute("data-angle")) c.angle = +x.value;
+      else c.spatial = +x.value / 100;
+      syncSpatial(index);
+      update();
+    };
+    syncSpatial(index);
+  }
+}
 function extras() {
   const p = profile(),
     r = p.routes,
@@ -157,22 +189,20 @@ function extras() {
   ].filter((k) => k !== r.monitor);
   box.innerHTML = `
     ${r.stream === OBS ? `<div class="obs"><label>OBS · источник «Медиа», снимите флажок «Локальный файл»<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">Копировать</button></div><p>Ссылка действует до закрытия Fadewire. Не передавайте её другим программам.</p>` : ""}
-    <details id="noise"><summary>Шумоподавление</summary>
-    ${p.channels.map((c, i) => `<label class="pref-row">${names[i]}<input type="checkbox" class="toggle" data-noise="${i}" ${c.denoise ? "checked" : ""} ${disabled}></label>`).join("")}</details>
     <details id="space"><summary>Пространственный звук</summary>
-    <p>Профиль MIT KEMAR для наушников. Выберите канал, долю бинауральной обработки и угол передних динамиков. При стереосигнале обрабатываются два передних виртуальных динамика.</p>
-    ${names
+    <p>Для наушников. Поднимите долю обработки выше нуля и подберите угол виртуальных динамиков.</p>
+    ${p.channels
       .slice(0, -1)
       .map(
-        (n, i) =>
-          `<div class="line"><strong>${n}</strong><label>Пространство <input type="range" min="0" max="100" data-space="${i}" value="${Math.round(p.channels[i].spatial * 100)}" ${disabled}><output>${Math.round(p.channels[i].spatial * 100)}%</output></label><label>Угол <input type="range" min="15" max="75" step="5" data-angle="${i}" value="${p.channels[i].angle}" ${disabled}><output>${p.channels[i].angle}°</output></label></div>`,
+        (c, i) =>
+          `<div class="line"><strong>${names[i]}</strong>${spatialControls(c, i)}</div>`,
       )
       .join("")}</details>
     <details id="voice"><summary>Микрофон и тестовая запись</summary>
     <p>Для Discord выберите Fadewire Mic в качестве устройства записи. Эхоподавление использует основной выход. Тестируйте в наушниках.</p>
     <div class="line">
-    <label><input id="echo" type="checkbox" class="toggle" ${r.echo ? "checked" : ""} ${disabled}> Эхоподавление</label>
-    <label>Задержка <input type="range" min="0" max="200" value="${r.echo_delay}" id="delay" ${disabled}><output>${r.echo_delay} мс</output></label></div>
+    <label><input id="echo" type="checkbox" class="toggle" ${r.echo ? "checked" : ""}> Эхоподавление</label>
+    <label>Задержка <input type="range" min="0" max="200" value="${r.echo_delay}" id="delay"><output>${r.echo_delay} мс</output></label></div>
     <div class="line"><button id="record" ${recording ? "disabled" : ""}>Записать 5 с</button><audio id="clip" controls ${clipUrl ? `src="${clipUrl}"` : "hidden"}></audio><span>Только в памяти приложения</span></div></details>
     <details id="order"><summary>Приоритет и исключения устройств</summary>
     <p>При отключении основного выхода используется первый доступный резерв из списка. Исключённые устройства не участвуют в переключении.</p>
@@ -187,13 +217,7 @@ function extras() {
         )
         .join("") || "<p>Подключите ещё одно устройство.</p>"
     }</details>`;
-  $$("[data-noise]").forEach(
-    (x) =>
-      (x.onchange = () => {
-        p.channels[x.dataset.noise].denoise = x.checked;
-        save();
-      }),
-  );
+  bindSpatial(box);
   if ($("#copyurl"))
     $("#copyurl").onclick = async () => {
       const field = $("#url");
@@ -242,23 +266,26 @@ function extras() {
         }
       }),
   );
-  $$("[data-space],[data-angle],#delay").forEach(
-    (x) =>
-      (x.oninput = () => {
-        const a = x.dataset.angle,
-          s = x.dataset.space;
-        if (a !== undefined) p.channels[a].angle = +x.value;
-        else if (s !== undefined) p.channels[s].spatial = x.value / 100;
-        else r.echo_delay = +x.value;
-        x.nextElementSibling.textContent =
-          x.value + (a !== undefined ? "°" : s !== undefined ? "%" : " мс");
-        save();
-      }),
-  );
-
+  $("#delay").oninput = (e) => {
+    r.echo_delay = +e.target.value;
+    e.target.nextElementSibling.textContent = r.echo_delay + " мс";
+    update();
+  };
   $("#echo").onchange = (e) => {
+    if (
+      e.target.checked &&
+      (!r.microphone ||
+        (running &&
+          !activeGraph.targets.some((t) =>
+            t.includes(backupActive || r.monitor),
+          )))
+    ) {
+      e.target.checked = false;
+      notify("Выберите физический микрофон и основной выход для эхоподавления");
+      return;
+    }
     r.echo = e.target.checked;
-    save();
+    update();
   };
   $("#record").onclick = recordTest;
 }
@@ -365,5 +392,5 @@ function midiSettings() {
   const labels = [...names, "Мастер", "Баланс игры и чата"];
   return `<details><summary>MIDI · фейдеры и баланс</summary><p>Назначьте номера Control Change на контроллере. Они управляют выбранным миксом.</p>
     <div class="line"><label>Контроллер<select id="midi">${selectHtml(midiPorts, data.midi, "Выключен")}</select></label><button id="rescan">Обновить</button></div>
-    <div class="line">${labels.map((n, i) => `<label>${n} <input data-cc="${i}" type="number" min="0" max="127" value="${data.cc?.[i] ?? ""}"></label>`).join("")}</div></details>`;
+    <div class="line">${labels.map((n, i) => `<label>${n} <input data-cc="${i}" type="number" min="0" max="127" value="${data.cc?.[i] ?? ""}"></label>`).join("")}</div><button id="register" class="primary">Применить MIDI</button></details>`;
 }

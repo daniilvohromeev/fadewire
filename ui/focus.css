@@ -1,6 +1,6 @@
 /* One bank of fixed-width strips and a persistent inspector slot. */
 body {
-  --pad: clamp(12px, 2.4vw, 36px);
+  --pad: clamp(6px, 1.2vw, 18px);
   --frame-height: 56px;
 }
 .desk,
@@ -11,16 +11,22 @@ body {
   --bank-size: calc(
     var(--master-width) + var(--count) * var(--strip-width) + 2px
   );
-  --room: calc(var(--inspector) + 14px);
+  --seam: 7px;
+  --room: calc(var(--inspector) + var(--seam));
+  --allocated: 0px;
+  --content: calc(var(--bank-size) + var(--allocated));
   --slide: 215ms;
   --ease: cubic-bezier(0.22, 0.72, 0.28, 1);
-  max-width: calc(var(--bank-size) + 2 * var(--pad));
+  /* Share unused width between the desk and its gutters, capped on large displays. */
+  max-width: calc(
+    min(50% + var(--content) / 2, var(--content) + 330px) + 2 * var(--pad)
+  );
   transition: max-width var(--slide) var(--ease);
 }
 .desk.drawer-open {
   --slide: 350ms;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
-  max-width: calc(var(--bank-size) + var(--room) + 2 * var(--pad));
+  --allocated: var(--room);
 }
 .desk main {
   position: relative;
@@ -65,9 +71,6 @@ body {
 .desk .master label {
   font-size: 16px;
 }
-.desk .master-note {
-  font-size: 11px;
-}
 .desk .assignment {
   padding: 12px 10px 8px;
 }
@@ -88,9 +91,9 @@ body {
   font-size: 11px;
 }
 .desk .console-body {
-  --edge: clamp(9px, calc(7vh - 28px), 28px);
-  --lane-gap: clamp(8px, calc(4.5vh - 14px), 22px);
-  padding: var(--edge) 4px clamp(10px, 2.3vh, 20px);
+  --edge: clamp(5px, calc(3.5vh - 14px), 14px);
+  --lane-gap: clamp(5px, calc(2.25vh - 7px), 11px);
+  padding: var(--edge) 4px clamp(6px, 1.15vh, 10px);
   gap: 0;
 }
 .desk .lane {
@@ -165,7 +168,7 @@ body {
 .desk.streaming .channel .personal .scale {
   display: block;
   position: absolute;
-  inset: 10px auto 10px calc(50% + 51px);
+  inset: 10px auto 10px calc(50% + 50cqw);
   width: 28px;
   transform: translateX(-50%);
   pointer-events: none;
@@ -210,9 +213,6 @@ body {
   display: block;
   right: 32px;
 }
-.desk:not(.streaming) .master .master-note {
-  display: flex;
-}
 .desk:not(.streaming) .master .console-body {
   grid-row: 3;
 }
@@ -227,12 +227,8 @@ body {
   justify-content: flex-start;
   padding-inline: 12px;
 }
-.desk .bank .master .master-note {
-  justify-content: flex-start;
-  padding-left: 13px;
-}
 #transport {
-  height: 68px;
+  height: 54px;
   flex-shrink: 0;
   gap: 10px;
 }
@@ -253,7 +249,7 @@ body {
   display: none;
 }
 .desk footer {
-  height: 44px;
+  height: 36px;
 }
 .drawer-slot {
   overflow: hidden;
@@ -272,9 +268,11 @@ body {
   position: absolute;
   inset: 0 0 0 auto;
   min-height: 0;
-  display: block;
-  padding: 0 17px 18px;
-  overflow: auto;
+  padding: 0 12px 9px;
+  overflow: hidden;
+  container: editor / size;
+  display: flex;
+  flex-direction: column;
   scrollbar-width: thin;
   overscroll-behavior: contain;
   border-radius: 12px;
@@ -303,7 +301,7 @@ body {
   gap: 8px;
 }
 .drawer-head {
-  padding: 13px 0 9px;
+  padding: 7px 0 5px;
   justify-content: space-between;
 }
 .drawer-head h2 {
@@ -340,9 +338,9 @@ body {
 }
 .eqhead {
   border-top: 1px solid var(--line);
-  margin: 16px 0 8px;
-  padding-top: 11px;
-  min-height: 40px;
+  margin: 8px 0 4px;
+  padding-top: 5px;
+  min-height: 35px;
 }
 .eqhead h3,
 #fx {
@@ -374,8 +372,8 @@ body {
   min-height: 33px;
 }
 .editor .graph {
-  height: clamp(112px, 16vh, 164px);
-  margin: 21px 14px 34px 29px;
+  height: clamp(104px, 23cqh, 184px);
+  margin: 13px 12px 26px 28px;
   min-height: 0;
 }
 .editor .graph span {
@@ -452,7 +450,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 5px 0 0;
 }
 .editor #effects label {
   color: var(--label);
@@ -460,7 +464,8 @@ body {
   align-items: center;
   grid-template-columns: 94px minmax(0, 1fr) 53px;
   gap: 8px;
-  height: 33px;
+  height: 31px;
+  flex: 0 0 31px;
   font-size: 12px;
 }
 .editor #effects output {
@@ -468,13 +473,13 @@ body {
   font-size: 12px;
   text-align: right;
 }
-.editor #effects input {
+.editor #effects input[type="range"] {
   width: 100%;
   appearance: none;
   border-radius: 3px;
   position: relative;
 }
-.editor #effects input::-webkit-slider-thumb {
+.editor #effects input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   display: block;
   width: 11px;
@@ -520,16 +525,16 @@ body {
   padding: 4px 0;
   line-height: 1.55;
 }
-@media (min-width: 966px) {
+@media (min-width: 1150px) and (min-height: 611px) {
   .drawer-shade {
     display: none;
   }
 }
-@media (max-width: 965px) {
+@media (max-width: 1149px), (max-height: 610px) {
   .desk,
   .desk.drawer-open {
     --room: 0px;
-    max-width: calc(var(--bank-size) + 2 * var(--pad));
+    max-width: 100%;
   }
   .drawer-slot {
     position: absolute;
@@ -569,10 +574,6 @@ body {
   .desk:not(.streaming) .master label svg {
     display: none;
   }
-  .desk:not(.streaming) .master .master-note {
-    font-size: 10px;
-    padding-left: 9px;
-  }
 }
 @media (max-width: 735px) {
   #transport:has(.chat:not([hidden])) {
@@ -595,20 +596,12 @@ body {
     transition: none !important;
   }
 }
-.drawer-head {
-  position: sticky;
-  top: 0;
-  background: var(--editor);
-  z-index: 2;
-}
-.drawer-slot .editor {
-  scroll-padding-top: 55px;
-}
-.editor #effects input::-webkit-slider-runnable-track {
+
+.editor #effects input[type="range"]::-webkit-slider-runnable-track {
   border: 0;
   height: 100%;
 }
-.editor #effects input {
+.editor #effects input[type="range"] {
   height: 24px;
   background: linear-gradient(
       to right,
@@ -617,10 +610,10 @@ body {
     )
     left center/100% 3px no-repeat;
 }
-.editor #effects input::-webkit-slider-thumb {
+.editor #effects input[type="range"]::-webkit-slider-thumb {
   margin-top: 6px;
 }
-@media (max-width: 965px) and (max-height: 610px) {
+@media (max-height: 610px) {
   .drawer-slot {
     position: fixed;
     inset: calc(var(--frame-height) + 6px) 0 7px auto;
@@ -634,7 +627,7 @@ body {
 }
 /* The panel follows the bank's right edge. Clipping both edges during the
    transition would slice through the controls before the slot has opened. */
-@media (min-width: 966px) {
+@media (min-width: 1150px) and (min-height: 611px) {
   .workspace {
     overflow-x: hidden;
   }
@@ -642,7 +635,7 @@ body {
     overflow: visible;
   }
   .drawer-slot .editor {
-    inset-inline: 14px auto;
+    inset-inline: var(--seam) auto;
     transform: translateX(34px);
     transition:
       transform var(--slide) var(--ease),
@@ -685,7 +678,7 @@ body {
     transition: width var(--slide) var(--ease);
   }
 }
-@media (min-width: 1101px) {
+@media (min-width: 1150px) and (min-height: 611px) {
   .desk.drawer-open .stream-status {
     max-width: 130px;
     opacity: 1;
@@ -702,5 +695,98 @@ body {
   .desk *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+.drawer-slot .editor > :not(#effects, .pad-wall) {
+  flex-shrink: 0;
+}
+.drawer-slot .pad-wall {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.editor #effects:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.editor #effects[hidden] {
+  display: none;
+}
+@container editor (max-height:545px) {
+  .drawer-head {
+    padding: 3px 0;
+  }
+  .drawer-head h2 {
+    font-size: 17px;
+  }
+  .editor .graph {
+    height: clamp(84px, 21cqh, 114px);
+    margin-block: 10px 24px;
+  }
+  .editor .params {
+    gap: 4px 6px;
+  }
+  .eqhead {
+    margin: 5px 0 2px;
+    padding: 0;
+    min-height: 29px;
+  }
+  .eqhead h3,
+  #fx {
+    font-size: 14px;
+  }
+  .editor #preset,
+  #drawer-device {
+    min-height: 28px;
+    height: 28px;
+  }
+  .editor #effects label {
+    flex-basis: 28px;
+    height: 28px;
+  }
+}
+@container editor (max-height:450px) {
+  .editor:not(.soundboard) .drawer-head h2 {
+    max-width: 44%;
+  }
+  #drawer-device {
+    position: absolute;
+    top: 4px;
+    right: 47px;
+    width: 36%;
+    min-height: 26px;
+    height: 26px;
+    font-size: 11px;
+    padding: 0 5px;
+    gap: 4px;
+  }
+  #drawer-device svg:first-child {
+    display: none;
+  }
+  .editor #preset {
+    position: absolute;
+    top: 43px;
+    right: 87px;
+    width: 34%;
+    font-size: 11px;
+    padding: 0 5px;
+    min-height: 25px;
+    height: 25px;
+  }
+  .editor .graph {
+    height: clamp(65px, 19cqh, 88px);
+  }
+  .editor .params input,
+  .editor .params select {
+    min-height: 23px;
+    height: 23px;
+  }
+  .editor .params #kind {
+    font-size: 11px;
+  }
+  .editor .graph .db:nth-last-of-type(2),
+  .editor .graph .db:nth-last-of-type(4) {
+    display: none;
   }
 }
