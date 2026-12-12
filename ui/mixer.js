@@ -629,21 +629,8 @@ function chooseDestination(app, i) {
   dialog.show();
 }
 async function applyTopology(change) {
-  if (busy) return;
-  const live = running;
-  busy = true;
-  try {
-    if (live) await stop();
-    change();
-    syncLayout();
-    save();
-    if (native) await connectVirtual();
-    if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
-  } finally {
-    busy = false;
-    render();
-  }
-  if (live) await power();
+  await switchAudio(change);
+  if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
 }
 function openDevices(i) {
   if (busy) return;

@@ -1,0 +1,258 @@
+/* Common settings shell: tabs and primary actions never scroll away. */
+#preferences[open] {
+  width: min(570px, calc(100vw - 24px));
+  height: min(580px, calc(100vh - var(--frame-height) - 24px));
+  max-height: calc(100vh - var(--frame-height) - 18px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  --gutter: 20px;
+}
+.pref-head {
+  padding: 13px var(--gutter) 6px;
+}
+.pref-head h2,
+#channel-sheet h2 {
+  font-size: 19px;
+}
+.pref-tabs,
+.pref-bottom,
+.route-summary,
+.device-tools,
+.key-filter,
+.key-filter label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pref-tabs {
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.pref-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  padding: 0 8px;
+  min-height: 38px;
+  flex: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--quiet);
+  background: none;
+}
+.pref-tabs button[aria-selected="true"] {
+  color: var(--brand);
+  border-color: currentColor;
+}
+.pref-tabs button:hover {
+  background: var(--soft-hover);
+}
+#pref-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 var(--gutter) 10px;
+  scroll-padding: 8px;
+}
+#preferences section[role="tabpanel"] {
+  padding: 4px 0;
+}
+#preferences .field {
+  font-size: 13px;
+  gap: 8px;
+  margin: 10px 0;
+}
+#preferences .hint,
+#preferences p {
+  font-size: 13px;
+  color: var(--quiet);
+  line-height: 1.45;
+}
+.route-summary {
+  color: var(--quiet);
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.route-summary i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  flex: none;
+}
+.route-summary.warning i {
+  background: var(--red);
+}
+#preferences summary {
+  font-size: 13px;
+  min-height: 24px;
+  line-height: 24px;
+}
+#preferences details {
+  padding: 10px 0;
+}
+.device-tools {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.pref-bottom {
+  border-top: 1px solid var(--line);
+  padding: 10px var(--gutter);
+  font-size: 12px;
+  color: var(--quiet);
+  justify-content: space-between;
+}
+.pref-bottom #apply-devices {
+  margin-left: auto;
+  flex: none;
+}
+#preferences #settings-note {
+  position: static;
+  background: none;
+  color: var(--text);
+  padding: 0;
+  margin: 0;
+  font-size: 12px;
+  max-height: 58px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#settings-note:empty,
+#settings-note:not(:empty) + #apply-hint {
+  display: none;
+}
+#preferences button:not([role="tab"]) {
+  font-size: 13px;
+}
+.key-filter {
+  margin-top: 8px;
+  justify-content: space-between;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.key-filter input[type="search"] {
+  flex: 1;
+  min-width: 120px;
+}
+#preferences select,
+#preferences input[type="search"],
+#channel-sheet select,
+#channel-sheet input {
+  font-size: 13px;
+}
+#preferences input[type="range"] {
+  accent-color: var(--brand);
+  width: 100%;
+  min-width: 75px;
+}
+#voice .line label:has(input[type="range"]) {
+  display: grid;
+  grid-template-columns: auto minmax(70px, 1fr) 56px;
+  gap: 8px;
+  flex: 1;
+}
+#voice .line {
+  gap: 10px;
+}
+#order .line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(96px, 135px) auto auto;
+  gap: 6px;
+}
+#order .line strong {
+  min-width: 0;
+  font-size: 13px;
+}
+#order .line select {
+  width: 100%;
+}
+#profile-editor > form,
+#channel-sheet > form,
+#channel-sheet > .actions {
+  position: sticky;
+  z-index: 2;
+  background: var(--panel);
+}
+#profile-editor > form {
+  top: -18px;
+  margin-top: -18px;
+  padding: 12px 0 6px;
+}
+#channel-sheet {
+  --inset: 20px;
+  padding: 0 var(--inset);
+  scroll-padding: 60px 0 64px;
+  scrollbar-width: thin;
+}
+#channel-sheet > form {
+  top: 0;
+  padding: 13px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+#channel-sheet > .actions {
+  bottom: 0;
+  padding: 10px 0 13px;
+  border-top: 1px solid var(--line);
+}
+#channel-sheet .moves {
+  padding-bottom: 18px;
+}
+#channel-sheet #sheet-error:not(:empty) {
+  position: sticky;
+  bottom: 60px;
+  background: var(--panel);
+  padding: 8px 0;
+}
+@media (max-height: 550px), (max-width: 560px) {
+  #preferences[open] {
+    --gutter: 14px;
+  }
+  .pref-head {
+    padding-block: 5px 0;
+  }
+  .pref-tabs {
+    padding-inline: 7px;
+    gap: 0;
+  }
+  .pref-tabs button {
+    font-size: 12px;
+    padding: 0 5px;
+    min-height: 32px;
+  }
+  .pref-bottom {
+    padding-block: 6px;
+  }
+  .route-summary {
+    font-size: 12px;
+    padding-block: 6px;
+  }
+  #preferences .field {
+    margin: 7px 0;
+  }
+  #preferences .field select {
+    min-height: 30px;
+  }
+  #channel-sheet {
+    --inset: 14px;
+  }
+  #channel-sheet > form,
+  #channel-sheet > .actions {
+    padding-block: 7px;
+  }
+  #channel-sheet .swatches {
+    gap: 4px;
+    margin-block: 7px;
+  }
+  .swatches button {
+    height: 30px;
+    min-height: 30px;
+    width: 34px;
+  }
+}

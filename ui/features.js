@@ -180,25 +180,22 @@ function bindSpatial(root) {
 function extras() {
   const p = profile(),
     r = p.routes,
-    disabled = busy || running ? "disabled" : "";
-  const out = devices.outputs.filter((k) => !p.exclude.includes(k));
+    disabled = busy ? "disabled" : "";
   const box = $("#advanced");
   if (!box) return;
   const ordered = [
-    ...new Set([...p.priority, ...devices.outputs, ...p.exclude]),
-  ].filter((k) => k !== r.monitor);
-  box.innerHTML = `
+    ...new Set([
+      ...prefDraft.priority,
+      ...devices.outputs,
+      ...prefDraft.exclude,
+    ]),
+  ].filter((k) => k !== prefDraft.monitor);
+  $("#stream-extra").innerHTML = `
     ${r.stream === OBS && running && obsUrl ? `<div class="obs"><label>OBS · источник «Медиа», снимите флажок «Локальный файл»<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">Копировать</button></div><p>Проверьте ссылку после перезапуска микшера. Не передавайте её другим программам.</p>` : ""}
     ${r.stream === OBS && !running ? "<p>Запустите микшер, затем откройте настройки, чтобы скопировать ссылку OBS.</p>" : ""}
-    <details id="space"><summary>Пространственный звук</summary>
-    <p>Для наушников. Поднимите долю обработки выше нуля и подберите угол виртуальных динамиков.</p>
-    ${p.channels
-      .slice(0, -1)
-      .map(
-        (c, i) =>
-          `<div class="line"><strong>${names[i]}</strong>${spatialControls(c, i)}</div>`,
-      )
-      .join("")}</details>
+  `;
+
+  box.innerHTML = `
     <details id="voice"><summary>Микрофон и тестовая запись</summary>
     <p>Для Discord выберите Fadewire Mic в качестве устройства записи. Эхоподавление использует основной выход. Тестируйте в наушниках.</p>
     <div class="line">
@@ -213,12 +210,12 @@ function extras() {
           (
             key,
             i,
-          ) => `<div class="line"><strong>${esc(display(key))}</strong><select aria-label="Роль выхода ${i + 1}" data-role="${i}" ${disabled}>${options(["Обычный", "Резерв", "Исключить"], p.priority.includes(key) ? 1 : p.exclude.includes(key) ? 2 : 0)}</select>
-    ${p.priority.includes(key) ? `<button data-up="${i}" ${disabled || p.priority.indexOf(key) === 0 ? "disabled" : ""}>Выше</button><span>№ ${p.priority.indexOf(key) + 1}</span>` : ""}</div>`,
+          ) => `<div class="line"><strong>${esc(display(key))}</strong><select aria-label="Роль выхода ${i + 1}" data-role="${i}" ${disabled}>${options(["Обычный", "Резерв", "Исключить"], prefDraft.priority.includes(key) ? 1 : prefDraft.exclude.includes(key) ? 2 : 0)}</select>
+    ${prefDraft.priority.includes(key) ? `<button data-up="${i}" ${disabled || prefDraft.priority.indexOf(key) === 0 ? "disabled" : ""}>Выше</button><span>№ ${prefDraft.priority.indexOf(key) + 1}</span>` : ""}</div>`,
         )
         .join("") || "<p>Подключите ещё одно устройство.</p>"
     }</details>`;
-  bindSpatial(box);
+
   if ($("#copyurl"))
     $("#copyurl").onclick = async () => {
       const field = $("#url");
@@ -230,11 +227,6 @@ function extras() {
         notify("Нажмите Ctrl+C для копирования");
       }
     };
-  const rebuild = (id) => {
-    save();
-    settingsBody();
-    $("#" + id).open = true;
-  };
   $$("[data-role]").forEach(
     (x) =>
       (x.onchange = () => {
@@ -244,27 +236,23 @@ function extras() {
           [r.stream, ...p.channels.flatMap((c) => c.targets)].includes(k)
         ) {
           notify("Сначала уберите устройство из выходов канала");
-          rebuild("order");
+          x.value = prefDraft.priority.includes(k) ? "1" : "0";
           return;
         }
-        p.priority = p.priority.filter((v) => v !== k);
-        p.exclude = p.exclude.filter((v) => v !== k);
-        if (+x.value === 1) p.priority.push(k);
-        if (+x.value === 2) p.exclude.push(k);
-        rebuild("order");
+        prefDraft.priority = prefDraft.priority.filter((v) => v !== k);
+        prefDraft.exclude = prefDraft.exclude.filter((v) => v !== k);
+        if (+x.value === 1) prefDraft.priority.push(k);
+        if (+x.value === 2) prefDraft.exclude.push(k);
+        settingsBody(true);
       }),
   );
   $$("[data-up]").forEach(
-    (x) =>
-      (x.onclick = () => {
-        const i = p.priority.indexOf(ordered[x.dataset.up]);
-        if (i > 0) {
-          [p.priority[i], p.priority[i - 1]] = [
-            p.priority[i - 1],
-            p.priority[i],
-          ];
-          rebuild("order");
-        }
+    (b) =>
+      (b.onclick = () => {
+        const list = prefDraft.priority;
+        const i = list.indexOf(ordered[b.dataset.up]);
+        if (i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
+        settingsBody(true);
       }),
   );
   $("#delay").oninput = (e) => {
@@ -307,18 +295,17 @@ async function nextDevice() {
     );
   if (opts.length < 2) return notify("Подключите второй выход");
   const next =
-      opts[(opts.indexOf(backupActive || r.monitor) + 1) % opts.length],
-    previous = r.monitor,
-    wasRunning = running;
-  if (wasRunning) await stop();
-  r.monitor = next;
-  profile().priority = [...new Set([previous, ...profile().priority])].filter(
-    (x) => x && x !== next,
+    opts[(opts.indexOf(backupActive || r.monitor) + 1) % opts.length];
+  await switchAudio(
+    () => {
+      const previous = r.monitor;
+      r.monitor = next;
+      profile().priority = [
+        ...new Set([previous, ...profile().priority]),
+      ].filter((x) => x && x !== next);
+    },
+    { reconnect: false },
   );
-
-  save();
-  if (wasRunning) await power();
-  else render();
   notify("Выход · " + display(next));
 }
 async function autoCheck() {
@@ -347,9 +334,7 @@ async function autoCheck() {
     if (idx < 0) manualIndex = null;
     if (target == null || target === data.index || !data.profiles[target])
       return;
-    const wasRunning = running;
     await activate(target);
-    if (wasRunning) await power();
     notify("Автопрофиль · " + profile().name);
   } catch (e) {
     notify(e);

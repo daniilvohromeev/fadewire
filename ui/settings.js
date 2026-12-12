@@ -17,17 +17,106 @@ function setupStatus() {
     return "В Windows выберите Fadewire Game выходом по умолчанию. В игре оставьте системное устройство.";
   return "Основной выход Windows — Fadewire Game.";
 }
-function openSettings() {
+const prefTabs = {
+  sound: "Звук",
+  stream: "Стрим",
+  keys: "Клавиши",
+  look: "Вид",
+  app: "Приложение",
+};
+let prefPage = "sound",
+  prefDraft;
+function deviceSelection() {
+  const { monitor, microphone, stream } = routes();
+  const { priority, exclude } = profile();
+  return {
+    monitor,
+    microphone,
+    stream,
+    priority: priority.slice(),
+    exclude: exclude.slice(),
+  };
+}
+function showPage(key, focus = false) {
+  stopCapture();
+  prefPage = key;
+  for (const tab of $$("#preferences [data-page]")) {
+    const active = tab.dataset.page === key;
+    tab.setAttribute("aria-selected", active);
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+    if (active && focus) tab.focus();
+  }
+  $("#pref-scroll").scrollTop = 0;
+}
+function openSettings(page) {
+  if (busy) return;
+  prefPage = Object.hasOwn(prefTabs, page) ? page : "sound";
   settingsBody();
   const box = $("#preferences");
   if (!box.open) box.show();
 }
-function settingsBody() {
+function markDeviceChanges() {
+  const dirty = JSON.stringify(prefDraft) !== JSON.stringify(deviceSelection());
+  $("#apply-devices").disabled = !dirty || busy;
+  $("#apply-hint").textContent = dirty
+    ? running
+      ? "Звук ненадолго прервётся"
+      : "Изменения устройств не сохранены"
+    : "";
+  if ($("#apply-stream-format"))
+    $("#apply-stream-format").disabled =
+      dirty || !$("#stream-format [data-reconnect]:not([hidden])");
+}
+function settingsBody(keepDraft = false) {
   const box = $("#preferences"),
-    r = routes(),
-    disabled = busy || running ? "disabled" : "";
-  const expanded = [...box.querySelectorAll("details[open]")].map((x) => x.id);
+    r = routes();
+  if (!keepDraft) prefDraft = deviceSelection();
+  const outputs = devices.outputs.filter(
+    (id) => !prefDraft.exclude.includes(id),
+  );
+  const expanded = box.open
+    ? [...box.querySelectorAll("details[open]")].map((x) => x.id)
+    : [];
+  const previousScroll = $("#pref-scroll")?.scrollTop || 0;
   box.innerHTML = `<form method="dialog" class="pref-head"><h2>Настройки</h2><button aria-label="Закрыть настройки">${icon("close")}</button></form>
+  <div class="pref-tabs" role="tablist" aria-label="Разделы настроек">${Object.entries(
+    prefTabs,
+  )
+    .map(
+      ([id, label]) =>
+        `<button role="tab" data-page="${id}" id="tab-${id}" aria-controls="prefs-${id}">${label}</button>`,
+    )
+    .join("")}</div>
+  <div id="pref-scroll">
+  <section id="prefs-sound" role="tabpanel" aria-labelledby="tab-sound">
+  <div class="route-summary"><i></i><span>${esc(setupStatus())}</span></div>
+  <label class="field">Основной выход<select id="monitor">${selectHtml(outputs, prefDraft.monitor, "Выберите выход")}</select></label>
+  <label class="field">Микрофон<select id="mic-source">${selectHtml(devices.inputs, prefDraft.microphone, "Выключен")}</select></label>
+  <label class="field">Резервный выход<select id="backup">${selectHtml(
+    outputs.filter((v) => v !== prefDraft.monitor),
+    prefDraft.priority[0],
+    "Не выбран",
+  )}</select></label>
+  ${backupActive ? `<p class="hint">Используется резерв · ${esc(display(backupActive))}</p>` : ""}
+  <div id="advanced"></div>
+  <div class="device-tools"><button id="sound-settings">Звук Windows</button><button id="refresh">${icon("reset", 15)}Обновить устройства</button></div>
+  </section>
+  <section id="prefs-stream" role="tabpanel" aria-labelledby="tab-stream">
+  ${
+    streaming()
+      ? `<label class="field">Выход для зрителей<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>Fadewire Stream + ссылка OBS</option></select></label>
+  <details id="stream-format"><summary>Формат Fadewire Stream · ${esc(cableText(6))}</summary>
+  ${formatFields(6)}<button class="primary" id="apply-stream-format">Применить формат</button></details>
+  ${mix().chat !== null ? `<label class="field">Игра / чат в эфире<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}
+  <p class="hint">В OBS выберите вход Fadewire Stream. Используйте только один источник звука микшера.</p>`
+      : `<p>Включите стрим, чтобы настроить выход для зрителей.</p><button id="enable-stream" class="primary">Включить стрим</button>`
+  }
+  <div id="stream-extra"></div></section>
+  <section id="prefs-keys" role="tabpanel" aria-labelledby="tab-keys"><div id="keys">
+  <div class="key-filter"><input type="search" id="find-key" aria-label="Поиск команды" placeholder="Поиск команды"><label><input id="assigned" type="checkbox">Только назначенные</label></div>
+  <div id="key-editor"></div></div></section>
+  <section id="prefs-look" role="tabpanel" aria-labelledby="tab-look">
  <div class="field theme-field">
    <span id="theme-label">Тема</span>
    <div class="theme-options" role="radiogroup" aria-labelledby="theme-label">
@@ -46,25 +135,32 @@ function settingsBody() {
    )
    .join("")}</div>
  <label class="palette-link"><input type="checkbox" class="toggle" id="pair-themes" ${choicesByTheme.linked ? "checked" : ""}>Одна палитра для обеих тем</label>
- <div class="pref-status"><span>${esc(setupStatus())}</span>
- <div class="actions"><button id="sound-settings">Звук Windows</button><button id="refresh" title="Переподключить каналы" ${disabled}>${icon("reset", 16)}Обновить</button></div></div>
- <label class="field">Наушники или колонки<select id="monitor" ${disabled}>${selectHtml(availableOutputs(), r.monitor, "Выберите выход")}</select></label>
- <label class="field">Микрофон<select id="mic-source" ${disabled}>${selectHtml(devices.inputs, r.microphone, "Выключен")}</select></label>
- ${
-   streaming()
-     ? `<label class="field">Выход для зрителей<select id="stream" ${disabled}><option value="virtual" ${selected("virtual", r.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, r.stream)}>Fadewire Stream + ссылка OBS</option></select></label>
- <details id="stream-format"><summary>Формат Fadewire Stream · ${esc(cableText(6))}</summary>
- ${formatFields(6)}<button class="primary" id="apply-stream-format">Применить формат</button></details>
- <p class="hint">В OBS выберите вход Fadewire Stream. Используйте только один источник звука микшера.</p>
- ${mix().chat !== null ? `<label class="field">Игра / чат в эфире<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}`
-     : ""
- }
- <p class="hint">${running ? "Остановите микшер, чтобы изменить устройства." : "Для голосового чата выберите Fadewire Mic в качестве входа."}</p>
+
+  </section><section id="prefs-app" role="tabpanel" aria-labelledby="tab-app">
  <label class="field">Автозапуск с Windows<select id="startup-mode" disabled>
    <option value="off">Выключен</option><option value="tray">В трее</option><option value="audio">В трее со звуком</option>
  </select></label>
  <p class="hint login-hint" id="login-hint"></p>
- <details id="updates"></details><div id="advanced"></div><details id="keys"><summary>Горячие клавиши и MIDI</summary><div id="key-editor"></div></details><div role="status" id="settings-note"></div>`;
+
+  <details id="updates"></details></section></div>
+  <div class="pref-bottom"><div role="status" id="settings-note"></div><span id="apply-hint"></span><button class="primary" id="apply-devices">Применить</button></div>`;
+  for (const tab of box.querySelectorAll("[role=tab]")) {
+    tab.onclick = () => showPage(tab.dataset.page);
+    tab.onkeydown = (e) => {
+      const ids = Object.keys(prefTabs),
+        i = ids.indexOf(prefPage);
+      const next = {
+        ArrowLeft: (i + ids.length - 1) % ids.length,
+        ArrowRight: (i + 1) % ids.length,
+        Home: 0,
+        End: ids.length - 1,
+      }[e.key];
+      if (next !== undefined) {
+        e.preventDefault();
+        showPage(ids[next], true);
+      }
+    };
+  }
   const paletteOptions = box.querySelectorAll('input[name="palette"]');
   const refreshSelection = () => {
     for (const choice of paletteOptions)
@@ -98,49 +194,70 @@ function settingsBody() {
   refreshSelection();
   bindStartup();
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
-  $("#refresh").onclick = async () => {
-    await connectVirtual();
-    settingsBody();
-    render();
+  const guarded = async (action) => {
+    box.inert = true;
+    let message = "";
+    try {
+      await action();
+    } catch (e) {
+      message = String(e);
+    } finally {
+      box.inert = false;
+      settingsBody();
+      if (message) notify(message);
+      if (box.open) $("#tab-" + prefPage).focus();
+    }
   };
+  $("#refresh").onclick = () =>
+    guarded(async () => {
+      if (running) await refreshDevices();
+      else await connectVirtual();
+      render();
+    });
   $("#monitor").onchange = (e) => {
-    r.monitor = e.target.value;
-    save();
-    render();
-    settingsBody();
+    prefDraft.monitor = e.target.value;
+    prefDraft.priority = prefDraft.priority.filter(
+      (v) => v !== prefDraft.monitor,
+    );
+    settingsBody(true);
   };
   $("#mic-source").onchange = (e) => {
-    r.microphone = e.target.value;
-    if (!r.microphone) r.echo = false;
-    data.micInitialized = true;
-    save();
-    render();
-    settingsBody();
+    prefDraft.microphone = e.target.value;
+    markDeviceChanges();
+  };
+  $("#backup").onchange = (e) => {
+    const id = e.target.value;
+    prefDraft.priority = id
+      ? [id, ...prefDraft.priority.filter((v) => v !== id)]
+      : [];
+    settingsBody(true);
   };
   if ($("#stream"))
     $("#stream").onchange = (e) => {
-      r.stream = e.target.value;
-      save();
-      render();
-      settingsBody();
+      prefDraft.stream = e.target.value;
+      markDeviceChanges();
     };
+  if ($("#enable-stream"))
+    $("#enable-stream").onclick = () => guarded(() => toggleStreaming());
+  $("#apply-devices").onclick = () =>
+    guarded(() =>
+      switchAudio(
+        () => {
+          const { monitor, microphone, stream, priority, exclude } = prefDraft;
+          Object.assign(routes(), { monitor, microphone, stream });
+          if (!microphone) routes().echo = false;
+          data.micInitialized = true;
+          Object.assign(profile(), { priority, exclude });
+          chooseRoutes();
+        },
+        { reconnect: false },
+      ),
+    );
   if ($("#stream-format")) {
     const button = $("#apply-stream-format");
     const read = bindFormat($("#stream-format"), button);
-    button.onclick = async () => {
-      button.disabled = true;
-      box.inert = true;
-      try {
-        await changeCable(6, read());
-        settingsBody();
-        notify("Fadewire Stream · " + cableText(6));
-      } catch (error) {
-        settingsBody();
-        notify(error);
-      } finally {
-        box.inert = false;
-      }
-    };
+    button.onclick = () => guarded(() => changeCable(6, read()));
+    $("#stream-format").onchange = markDeviceChanges;
   }
   if ($("#stream-balance"))
     $("#stream-balance").oninput = (e) => {
@@ -150,9 +267,29 @@ function settingsBody() {
   updates.mount();
   extras();
   keyboard();
+  const filterKeys = () => {
+    const query = $("#find-key").value.trim().toLowerCase();
+    const assigned = $("#assigned").checked;
+    for (const row of $$("#keys .key-row")) {
+      row.hidden =
+        !row.textContent.toLowerCase().includes(query) ||
+        (assigned &&
+          !data.keys[+row.querySelector("[data-keymap]").dataset.keymap]);
+    }
+    for (const group of $$("#keys details")) {
+      if (!group.querySelector(".key-row")) continue;
+      group.hidden = !group.querySelector(".key-row:not([hidden])");
+      if (query || assigned) group.open = !group.hidden;
+    }
+  };
+  $("#find-key").oninput = filterKeys;
+  $("#assigned").onchange = filterKeys;
+  showPage(prefPage);
+  markDeviceChanges();
   for (const key of expanded)
     if (key && document.getElementById(key))
       document.getElementById(key).open = true;
+  if (box.open) $("#pref-scroll").scrollTop = previousScroll;
 }
 function scheduleDevices() {
   clearTimeout(refreshTimer);

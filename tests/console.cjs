@@ -85,7 +85,7 @@ const { chromium } = require("playwright"),
               window.updaterPolicy = args;
               if (changed)
                 window.releaseStatus = {
-                  current: "0.8.4-alpha.18",
+                  current: "0.9.0-alpha.19",
                   ready: false,
                   version: null,
                 };
@@ -95,7 +95,7 @@ const { chromium } = require("playwright"),
               if (window.badManifest)
                 throw Error("Подпись обновления недействительна");
               window.releaseStatus.version = window.updaterPolicy.previews
-                ? "0.8.5-alpha.19"
+                ? "1.0.0-alpha.99"
                 : null;
               return structuredClone(window.releaseStatus);
             }
@@ -165,6 +165,10 @@ const { chromium } = require("playwright"),
             if (key === "midi_ports") return ["Desk"];
             if (key === "obs_url") return "http://127.0.0.1:49731/test.wav";
             if (key === "start") {
+              if (window.failNextStart) {
+                window.failNextStart = false;
+                throw Error("Unavailable device");
+              }
               window.starts = (window.starts || 0) + 1;
               window.started = structuredClone(args);
               const r = args.routes;
@@ -408,12 +412,14 @@ const { chromium } = require("playwright"),
     await click("#panel-close");
     await waitClosed();
     await click("#preferences-btn");
+    await click("#tab-look");
     const alt = theme === "light" ? "dark" : "light";
     await click("input[name=theme][value=" + alt + "]");
     await page.reload();
     await checkTheme(alt);
     await page.waitForSelector(".tile");
     await click("#preferences-btn");
+    await click("#tab-look");
     await click("input[name=theme][value=" + theme + "]");
     await page.keyboard.press("Escape");
     await checkTheme(theme);
@@ -718,7 +724,7 @@ const { chromium } = require("playwright"),
     await page.keyboard.press("Escape");
 
     await click("#preferences-btn");
-    await page.waitForSelector("#startup-mode:enabled");
+    await page.waitForSelector("#startup-mode:enabled", { state: "attached" });
     assert.equal(await page.inputValue("#startup-mode"), "off");
     await page.evaluate(() => {
       document
@@ -729,6 +735,7 @@ const { chromium } = require("playwright"),
     assert.ok(await page.isChecked("input[name=theme][value=" + theme + "]"));
     assert.equal(await page.locator("input[name=palette]").count(), 6);
     await snap("settings");
+    await click("#tab-app");
     await click("#updates summary");
     assert.equal(await page.inputValue("#update-mode"), "auto");
     assert.equal(await page.inputValue("#update-hours"), "24");
@@ -776,7 +783,7 @@ const { chromium } = require("playwright"),
     await page.selectOption("#update-channel", "stable");
     await page.selectOption("#update-mode", "manual");
     await click("#updates summary");
-
+    await click("#tab-look");
     await click("#pair-themes");
     await click("[value=copper]");
     await click("input[name=theme][value=" + alt + "]");
@@ -792,6 +799,7 @@ const { chromium } = require("playwright"),
     assert.ok(await page.isChecked("[value=copper]"));
     await click("#pair-themes");
     await click("[value=cobalt]");
+    await click("#tab-app");
     await page.selectOption("#startup-mode", "tray");
     assert.equal(
       await page.evaluate(() => sessionStorage.getItem("startup")),
@@ -816,7 +824,7 @@ const { chromium } = require("playwright"),
     await page.waitForSelector("#preferences[open]");
 
     assert.equal(await page.locator("[data-keymap]").count(), 32);
-    await click("#keys summary");
+    await click("#tab-keys");
     const bindKey = async (index, key) => {
       await click('[data-keymap="' + index + '"]');
       await page.keyboard.press(key);
@@ -945,6 +953,7 @@ const { chromium } = require("playwright"),
     );
     await page.evaluate(() => (window.rejectFormat = ""));
     await click("#preferences-btn");
+    await click("#tab-stream");
     await click("#stream-format summary");
     await page.selectOption("#stream-format [data-encoding]", "pcm32");
     await page.selectOption("#stream-format [data-rate]", "96000");
@@ -1171,6 +1180,7 @@ const { chromium } = require("playwright"),
       original = await colors();
     const inverse = theme === "light" ? "dark" : "light";
     await click("#preferences-btn");
+    await click("#tab-look");
     await click("input[name=theme][value=" + inverse + "]");
     await checkTheme(inverse);
     assert.equal(
@@ -1591,13 +1601,15 @@ const { chromium } = require("playwright"),
     assert.equal(await page.evaluate(() => strip().crossfeed), 0);
     await page.locator("#effects").evaluate((el) => (el.scrollTop = 0));
     await click("#preferences-btn");
-    await click("#space summary");
+    await click("#tab-stream");
     await page.locator("#stream-balance").fill("32");
     assert.equal(await page.evaluate(() => applied.buses[1].balance), 0.32);
     await page.locator("#stream-balance").fill("0");
-    await page.locator("#space [data-space]").first().fill("44");
+    await page.keyboard.press("Escape");
+    await page.locator("#effects [data-space]").first().fill("44");
     await page.waitForFunction(() => processing.channels[0].spatial === 0.44);
-    await page.locator("#space [data-space]").first().fill("0");
+    await page.locator("#effects [data-space]").first().fill("0");
+    await click("#preferences-btn");
     await click("#voice summary");
     await page.locator("#echo").check();
     await page.locator("#delay").fill("81");
@@ -1616,6 +1628,40 @@ const { chromium } = require("playwright"),
     await snap("fx");
     await click(game + " .stripname");
     await waitClosed();
+    await click("#preferences-btn");
+    await page.selectOption("#monitor", "Speakers");
+    await page.selectOption("#mic-source", "In · Webcam");
+    assert.equal(
+      await page.evaluate(() => routes().monitor),
+      "Studio Headphones",
+    );
+    await click("#apply-devices");
+    await page.waitForFunction(
+      () => !busy && running && routes().monitor === "Speakers",
+    );
+    assert.equal(
+      await page.evaluate(() => window.started.routes.microphone),
+      "In · Webcam",
+    );
+    await page.evaluate(() => (window.failNextStart = true));
+    await page.selectOption("#monitor", "Studio Headphones");
+    await click("#apply-devices");
+    await page.waitForFunction(() => !busy && running && !window.failNextStart);
+    assert.deepEqual(
+      await page.evaluate(() => [
+        routes().monitor,
+        window.started.routes.monitor,
+      ]),
+      ["Speakers", "Speakers"],
+    );
+    assert.match(await page.textContent("#settings-note"), /Возвращены/);
+    await page.selectOption("#monitor", "Studio Headphones");
+    await page.selectOption("#mic-source", "In · USB Microphone");
+    await click("#apply-devices");
+    await page.waitForFunction(
+      () => !busy && running && routes().monitor === "Studio Headphones",
+    );
+    await page.keyboard.press("Escape");
     await click("#manage");
     await snap("profiles");
     assert.equal(
@@ -1632,7 +1678,31 @@ const { chromium } = require("playwright"),
     await click("#manage");
     await page.fill("#name", "Студия");
     await click("#copy");
-    await page.waitForTimeout(200);
+    await page.waitForFunction(() => data.index === 1 && !busy && running);
+    await click("#manage");
+    await page.evaluate(
+      () => (document.querySelector("#delete").textContent = "Delete"),
+    );
+    await click("#delete");
+    assert.equal(await page.evaluate(() => data.profiles.length), 2);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      window.failNextStart = true;
+      mix().mic_off = true;
+    });
+    await page.selectOption("#profile", "0");
+    await page.waitForFunction(() => !busy && !window.failNextStart);
+    assert.deepEqual(
+      await page.evaluate(() => [data.index, running, mix().mic_off]),
+      [1, true, true],
+    );
+    await page.selectOption("#profile", "0");
+    await page.waitForFunction(() => data.index === 0 && running && !busy);
+    assert.equal(await page.evaluate(() => started.mix.mic_off), true);
+    await page.selectOption("#profile", "1");
+    await page.waitForFunction(() => data.index === 1 && running && !busy);
+    await click("footer .end");
+    await page.waitForTimeout(230);
     await page.reload();
     await page.waitForSelector(".strip");
     await checkTheme(theme);
@@ -1681,11 +1751,16 @@ const { chromium } = require("playwright"),
       true,
       false,
     ]);
+    await click("#tab-stream");
     await page.selectOption("#stream", "OBS · Fadewire");
+    await click("#apply-devices");
+    await page.waitForFunction(() => !busy && routes().stream === OBS);
     await page.waitForFunction(() => window.slots.includes(6));
     assert.equal(await page.locator("#url").count(), 0);
-    await click("#space summary");
-    await page.locator("#space [data-space]").first().press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await click(game + " .stripname");
+    await waitOpen();
+    await page.locator("#effects [data-space]").first().press("ArrowRight");
     await page.keyboard.press("Escape");
     await click("#power");
     await page.waitForFunction(() => !busy);
@@ -1699,6 +1774,7 @@ const { chromium } = require("playwright"),
       ),
     );
     await click("#preferences-btn");
+    await click("#tab-stream");
     assert.equal(
       await page.inputValue("#url"),
       "http://127.0.0.1:49731/test.wav",

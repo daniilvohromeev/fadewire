@@ -132,6 +132,7 @@ function notify(message) {
 }
 $("#notice").onclick = () => ($("#notice").hidden = true);
 function save() {
+  if (switching) return;
   try {
     localStorage.setItem("fadewire.v3", JSON.stringify(data));
   } catch {
@@ -676,23 +677,6 @@ async function poll() {
   }
   if (running) timer = setTimeout(poll, document.hidden ? 500 : 50);
 }
-function mixSafeOff() {
-  return profile()?.mix.mic_off ?? true;
-}
-async function activate(i) {
-  const micOff = mixSafeOff();
-  if (running) await stop();
-  data.index = i;
-  channel = 0;
-  channelOpen = padsOpen = false;
-  syncLayout();
-  if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
-  if (micOff) mix().mic_off = true;
-  save();
-  $("dialog").close();
-  await connectVirtual();
-  render();
-}
 $("#profile").onchange = (e) => activate(+e.target.value).catch(notify);
 $("#manage").innerHTML = icon("edit");
 $("#close").innerHTML = icon("close");
@@ -743,21 +727,24 @@ $("#rename").onclick = () => {
 $("#copy").onclick = () => {
   const name = $("#name").value.trim();
   if (unique(name)) {
-    data.profiles.push({ ...structuredClone(profile()), name, trigger: "" });
-    activate(data.profiles.length - 1).catch(notify);
+    addProfile({ ...structuredClone(profile()), name, trigger: "" });
   }
 };
 $("#delete").onclick = async () => {
   if (data.profiles.length === 1) return;
-  if ($("#delete").textContent === "Удалить") {
+  if (!$("#delete").dataset.confirm) {
+    $("#delete").dataset.confirm = "yes";
     $("#delete").textContent = "Подтвердить";
     return;
   }
-  if (running) await stop();
-  data.profiles.splice(data.index, 1);
-  await activate(0);
+  await activate(0, () => data.profiles.splice(data.index, 1)).catch(
+    profileError,
+  );
 };
-$("dialog").onclose = () => ($("#delete").textContent = "Удалить");
+$("#profile-editor").onclose = () => {
+  delete $("#delete").dataset.confirm;
+  $("#delete").textContent = "Удалить";
+};
 $("#export").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
@@ -780,9 +767,7 @@ $("#file").onchange = async (e) => {
     p.trigger = "";
     await invoke("validate", { mix: p.mix });
     if (!unique(p.name)) return;
-    if (running) await stop();
-    data.profiles.push(p);
-    await activate(data.profiles.length - 1);
+    await addProfile(p);
   } catch {
     $("#issue").textContent = "Не удалось прочитать профиль Fadewire.";
   } finally {
