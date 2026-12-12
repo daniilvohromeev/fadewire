@@ -132,7 +132,7 @@ Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section he
 
 ## Layout
 
-The master uses a narrower column. Other channels divide the remaining width equally. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
+The master uses a narrower column. Every program strip uses the same fixed width within each breakpoint. Center the desk, and scroll the bank horizontally on overflow. Keep the 112 px application section fixed with internal scrolling. The bank and editor grow vertically in a 1.55 to 1 ratio. Side margins follow `clamp(18px, 2.7vw, 54px)`.
 
 At widths up to 1040px, tighten the toolbar and narrow the parameter column from 240px to 210px. At heights up to 760px, compress settings rows. At 755px and below, shorten the header and faders, reduce readouts to 25px and keep the two starting strips visible.
 
@@ -170,6 +170,6 @@ The caption stays on one row at all supported widths. Keep Game and Mic visible 
 
 ## Configurable mixer
 
-Start with Game and Mic. The master is the leftmost vertical fader. Show its percentage above the rail. Reserve the area beneath it for a muted list of applications outside the mix. Keep their drag and keyboard actions available. Each application appears once across the bank. It scales visible faders in proportion to their original values. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
+Start with Game and Mic. Place the master on the left. Stream mode adds a second fader to every strip including the master. The left lane controls personal audio and the right lane controls broadcast audio. Show its percentage above the rail. Reserve the area beneath it for a muted list of applications outside the mix. Keep their drag and keyboard actions available. Each application appears once across the bank. Each master scales only program levels on its own bus. Microphone levels stay independent. Color, icon and label belong to each strip. A second row of smaller tiles identifies programs assigned to that strip. Preserve the visual distinction between per-program tile colors and the selected strip's color. A tile must work with a mouse drag or keyboard selection. Announce failed Windows moves without changing the displayed destination.
 
 For more channels keep the touch targets intact and scroll the bank horizontally. The sound panel replaces the EQ panel temporarily and leaves the mixer visible. Show the structural loading placeholders before starting device discovery.

@@ -83,8 +83,7 @@ try {
 } catch {
   data = { profiles: [migrate(defaults())], index: 0, keys: fill(7, "") };
 }
-let bus = 0,
-  channel = 0,
+let channel = 0,
   band = 6,
   dynamics = false,
   running = false,
@@ -101,7 +100,8 @@ const profile = () => data.profiles[data.index],
   routes = () => profile().routes,
   mix = () => profile().mix,
   strip = () => mix().strips[channel],
-  current = () => mix().buses[bus];
+  current = () => mix().buses[0],
+  streaming = () => !!routes().stream;
 const selected = (a, b) => (a === b ? "selected" : "");
 const options = (items, x) =>
   items
@@ -170,16 +170,10 @@ function render() {
   $("#profile").disabled = busy;
   $("#manage").disabled = busy;
   $("#transport").innerHTML =
-    `<div class="switch">${["Для меня", "Стрим"].map((n, i) => `<button aria-pressed="${bus === i}" class="${bus === i ? "on" : ""}">${icon(i ? "stream" : "headphones")}${n}</button>`).join("")}</div>
+    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="Виртуальный выход для OBS и отдельные уровни для зрителей">${icon("stream", 18)}Стрим<i></i></button>${streaming() ? `<span class="stream-status" title="В OBS добавьте устройство захвата входного аудиопотока Fadewire Stream">${readySlot(6) ? "Fadewire Stream" : "Нет выхода"}</span>` : ""}</div>
     <div class="chat">${icon("game", 20)}Игра<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="Баланс игры и чата"><small></small></label>Чат${icon("chat", 19)}</div>
     ${channelTools()}<button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? "Подождите" : running ? "Остановить" : "Запустить"}</button>`;
-  $$(".switch button").forEach(
-    (b, i) =>
-      (b.onclick = () => {
-        bus = i;
-        render();
-      }),
-  );
+  $("#stream-mode").onclick = toggleStreaming;
   $(".chat").hidden = mix().chat === null;
   const balance = $(".chat input"),
     label = () =>
@@ -204,20 +198,10 @@ function render() {
   footer();
 }
 function footer() {
-  const output = bus
-    ? running
-      ? routes().stream === "virtual"
-        ? "Fadewire Stream"
-        : activeGraph.stream
-      : routes().stream === "virtual"
-        ? "Fadewire Stream"
-        : routes().stream
-    : backupActive
-      ? backupActive
-      : routes().monitor;
+  const output = backupActive || routes().monitor;
   $("footer").innerHTML =
     `<i class="led ${running ? "live" : ""}"></i>${!native ? "Предпросмотр" : running ? "Звук включён" : "Звук остановлен"}
-    <button class="device">${backupActive && !bus ? "Резерв · " : ""}${esc(display(output) || (bus ? "Выбрать выход стрима" : "Выбрать выход"))}</button>
+    <button class="device">${backupActive ? "Резерв · " : ""}${esc(display(output) || "Выбрать выход")}</button>
     <span>${drops ? "Пропущено сэмплов · " + drops : ""}</span>
     <button id="hide" title="Свернуть в трей">${icon("tray", 16)}</button><button class="end ${mix().mic_off ? "danger" : ""}">${icon("mic", 15)}${mix().mic_off ? "Включить микрофон" : "Отключить микрофон"}${data.keys[0] ? " · " + esc(data.keys[0]) : ""}</button>`;
   $(".device").onclick = openSettings;
@@ -544,7 +528,7 @@ function shortcut(i) {
     if (n === master()) {
       if (action === "mute") toggleBus(side);
       else setLevel(side, n, target.scale + (action === "up" ? 0.05 : -0.05));
-    } else if (action === "mute") target.muted[n] = !target.muted[n];
+    } else if (action === "mute") toggleSend(side, n);
     else setLevel(side, n, target.levels[n] + (action === "up" ? 0.05 : -0.05));
   }
   if (i === 0) m.mic_off = !m.mic_off;
@@ -633,9 +617,12 @@ async function poll() {
       drops = status.drops;
       footer();
     }
-    $$(".channel .meter i").forEach((m, i) => {
-      const x = status.peaks[bus][i] || 0;
-      fade[i] = Math.max(x, fade[i] * 0.72);
+    $$(".channel .meter i").forEach((m) => {
+      const side = Number(m.dataset.bus),
+        index = Number(m.dataset.peak),
+        i = side * names.length * 2 + index;
+      const x = status.peaks[side]?.[index] || 0;
+      fade[i] = Math.max(x, (fade[i] || 0) * 0.72);
       m.style.height =
         clamp(100 + (20 * Math.log10(fade[i] || 1e-8) * 100) / 48, 0, 100) +
         "%";

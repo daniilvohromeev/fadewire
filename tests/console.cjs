@@ -83,6 +83,8 @@ const { chromium } = require("playwright"),
               window.captionLog.push(args.atCursor ? "cursor-menu" : "menu");
             if (key === "connect_channels") {
               window.slots = args.slots;
+              if (window.rejectStream && args.slots.includes(6))
+                throw Error("No stream port");
               if (window.unavailable) throw Error("USB/IP unavailable");
               for (const id of args.slots) devices.sockets[id] ??= "mix" + id;
               if (!window.booted) {
@@ -91,6 +93,7 @@ const { chromium } = require("playwright"),
               }
               return structuredClone(devices);
             }
+            if (key === "stop") window.stops = (window.stops || 0) + 1;
             if (key === "pad") window.padBytes = args.byteLength;
             if (key === "route_app") {
               if (window.failRoute) throw Error("route refused");
@@ -194,15 +197,15 @@ const { chromium } = require("playwright"),
     assert.deepEqual(await external.allTextContents(), ["Spotify"]);
     assert.equal(await page.locator(".channel .unmanaged").count(), 0);
     await masterFader.fill("50");
-    assert.deepEqual(await levels(), [41, 43]);
+    assert.deepEqual(await levels(), [41, 85]);
     assert.deepEqual(
       await page
         .locator(".channel .fader input")
         .evaluateAll((els) => els.map((el) => el.value)),
-      ["41", "43"],
+      ["41", "85"],
     );
     await masterFader.fill("0");
-    assert.deepEqual(await levels(), [0, 0]);
+    assert.deepEqual(await levels(), [0, 85]);
     await masterFader.fill("100");
     assert.deepEqual(await levels(), [82, 85]);
     assert.equal(await page.locator("#master-level").count(), 1);
@@ -210,7 +213,20 @@ const { chromium } = require("playwright"),
     await page.evaluate(() => document.activeElement.blur());
     assert.deepEqual(await external.allTextContents(), ["Spotify"]);
     assert.equal(await page.evaluate(() => window.route), undefined);
+    const width = async () =>
+      page
+        .locator(".channel")
+        .first()
+        .evaluate((s) => s.clientWidth);
+    const initialWidth = await width();
     await snap("empty");
+    await click('[data-slot="1"] .configure');
+    assert.equal(await page.locator("#channel-sheet .target").count(), 0);
+    assert.ok(await page.locator("#mix-name").isVisible());
+    await page.keyboard.press("Escape");
+    await click(".mic-path");
+    assert.ok(await page.locator("#voice[open] #record").isVisible());
+    await page.keyboard.press("Escape");
     assert.equal(
       await page.locator("#titlebar").getAttribute("data-tauri-drag-region"),
       "deep",
@@ -377,6 +393,14 @@ const { chromium } = require("playwright"),
     assert.deepEqual(await external.allTextContents(), ["Spotify"]);
     await page.evaluate(() => (window.failRoute = false));
     await click("#notice");
+    assert.equal(await width(), initialWidth);
+    const geometry = () =>
+      page
+        .locator(".assignment")
+        .evaluateAll((rows) =>
+          rows.map((r) => [r.clientWidth, r.clientHeight, r.offsetTop]),
+        );
+    const normalTiles = await geometry();
     await page.evaluate(async () => {
       const rows = window.sessions;
       window.sessions = [
@@ -402,6 +426,7 @@ const { chromium } = require("playwright"),
       .locator(".assignment")
       .evaluateAll((rows) => rows.map((el) => el.getBoundingClientRect().top));
     assert.ok(Math.max(...dividers) - Math.min(...dividers) < 1);
+    assert.deepEqual(await geometry(), normalTiles);
     await snap("outside");
     await page.evaluate(async () => {
       window.sessions.splice(5);
@@ -429,9 +454,42 @@ const { chromium } = require("playwright"),
     await page.waitForSelector("#preferences[open]");
 
     assert.equal(await page.locator("[data-keymap]").count(), 32);
-    await page.selectOption("#stream", "virtual");
-    await page.waitForFunction(() => window.slots.includes(6));
     await page.keyboard.press("Escape");
+    await click("#stream-mode");
+    await page.waitForFunction(() => window.slots.includes(6) && !busy);
+    assert.equal(await page.locator(".channel .broadcast input").count(), 3);
+    assert.equal(
+      await page.locator(".channel .to-stream[aria-pressed=true]").count(),
+      0,
+    );
+    assert.equal(await width(), initialWidth);
+    await click("#notice");
+    await click(game + " .to-stream");
+    await click('[data-slot="5"] .to-stream');
+    await page.locator(game + " .broadcast input").fill("57");
+    await page.locator('[data-slot="5"] .broadcast input').fill("73");
+    assert.deepEqual(await page.evaluate(() => mix().buses[1].muted), [
+      false,
+      true,
+      false,
+    ]);
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses[0].levels),
+      [0.82, 0.7, 0.85],
+    );
+    const streamMaster = page.locator("#stream-master-level");
+    await streamMaster.fill("0");
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses[1].levels),
+      [0, 0, 0.73],
+    );
+    await page.locator('[data-slot="5"] .broadcast input').fill("78");
+    assert.equal(await streamMaster.inputValue(), "0");
+    await streamMaster.fill("100");
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses[1].levels),
+      [0.57, 0.7, 0.78],
+    );
     await click("#power");
     await page.waitForFunction(() => window.started?.routes?.channels && !busy);
     assert.deepEqual(
@@ -452,13 +510,66 @@ const { chromium } = require("playwright"),
     );
     assert.deepEqual(
       await page.evaluate(() => applied.buses[0].levels),
-      [0.41, 0.35, 0.425],
+      [0.41, 0.35, 0.85],
     );
     await masterFader.fill("100");
     assert.equal(
       await page.evaluate(() => window.started.routes.microphone),
       "In · USB Microphone",
     );
+    await page.waitForFunction(
+      () => window.applied.buses[0].levels[0] === 0.82,
+    );
+    assert.deepEqual(
+      await page.evaluate(() => applied.buses[1].levels),
+      [0.57, 0.7, 0.78],
+    );
+    await click("#stream-mode");
+    await page.waitForFunction(
+      () => !busy && running && !window.slots.includes(6),
+    );
+    assert.equal(await page.locator(".broadcast").count(), 0);
+    const stops = await page.evaluate(() => window.stops);
+    await page.evaluate(() => (window.rejectStream = true));
+    await click("#stream-mode");
+    await page.waitForFunction(
+      () => !busy && running && !window.slots.includes(6),
+    );
+    assert.equal(await page.evaluate(() => routes().stream), "");
+    assert.equal(await page.evaluate(() => window.stops), stops);
+    assert.equal(await page.evaluate(() => window.started.routes.stream), "");
+    await click("#notice");
+    await page.evaluate(() => (window.rejectStream = false));
+    await click("#stream-mode");
+    await page.waitForFunction(
+      () => !busy && running && window.slots.includes(6),
+    );
+    assert.equal(
+      await page.evaluate(() => window.started.routes.stream),
+      "virtual",
+    );
+    assert.deepEqual(
+      await page.evaluate(() => window.started.mix.buses[1].muted),
+      [false, true, false],
+    );
+    await click('[data-slot="5"] .link');
+    await masterFader.fill("0");
+    await streamMaster.fill("0");
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses.map((b) => b.levels.at(-1))),
+      [0.85, 0.78],
+    );
+    await masterFader.fill("100");
+    await streamMaster.fill("100");
+    await click('[data-slot="5"] .link');
+    await page.evaluate(() =>
+      window.handlers["midi-cc"]({ payload: [data.cc[master()], 0] }),
+    );
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses.map((b) => b.levels.at(-1))),
+      [0.85, 0.78],
+    );
+    await masterFader.fill("100");
     await click(".stripname");
     await page.selectOption("#preset", "Погружение");
     await page.waitForTimeout(280);
@@ -534,15 +645,37 @@ const { chromium } = require("playwright"),
     await track.fill("82");
     await page.setViewportSize({ width: 920, height: 660 });
     await snap("compact");
-    await click(".switch button:last-child");
-    await click(".cut");
-    await page.waitForTimeout(60);
+    await click(game + " .to-stream");
+    await page.waitForFunction(() => applied.buses[1].muted[0]);
     assert.deepEqual(
-      await page.evaluate(() => window.applied.buses.map((b) => b.muted[0])),
+      await page.evaluate(() => applied.buses.map((b) => b.muted[0])),
       [false, true],
     );
-    await click(".solo");
-    await click(".switch button:first-child");
+    await click(game + " .to-stream");
+    await click(game + " .cut");
+    assert.deepEqual(
+      await page.evaluate(() => applied.buses.map((b) => b.muted[0])),
+      [true, false],
+    );
+    await click(game + " .cut");
+    await click(game + " .broadcast .solo");
+    assert.deepEqual(
+      await page.evaluate(() => applied.buses.map((b) => b.solo[0])),
+      [false, true],
+    );
+    await click(game + " .broadcast .solo");
+    await page.evaluate(() => {
+      shortcut(1);
+      shortcut(2);
+    });
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses.map((b) => b.levels.at(-1))),
+      [0.85, 0.78],
+    );
+    await page.evaluate(() => {
+      shortcut(1);
+      shortcut(2);
+    });
     const box = await page.locator(".dot").nth(3).boundingBox();
     await page.mouse.move(box.x + 6, box.y + 6);
     await page.mouse.down();
@@ -624,7 +757,17 @@ const { chromium } = require("playwright"),
     );
 
     await click("#preferences-btn");
+    assert.deepEqual(
+      await page.evaluate(() => mix().buses.map((b) => b.levels.at(-1))),
+      [0.85, 0.78],
+    );
+    assert.deepEqual(await page.evaluate(() => mix().buses[1].muted), [
+      false,
+      true,
+      false,
+    ]);
     await page.selectOption("#stream", "OBS · Fadewire");
+    await page.waitForFunction(() => window.slots.includes(6));
     await click("#space summary");
     await page.locator("[data-space]").first().press("ArrowRight");
     await page.keyboard.press("Escape");
@@ -633,6 +776,11 @@ const { chromium } = require("playwright"),
     assert.equal(
       await page.evaluate(() => window.started.routes.channels[0].spatial),
       0.01,
+    );
+    assert.ok(
+      await page.evaluate(
+        () => window.slots.includes(6) && window.started.routes.stream === OBS,
+      ),
     );
     await click("#power");
     await page.evaluate(() => {
@@ -683,6 +831,9 @@ const { chromium } = require("playwright"),
       await page.waitForFunction((n) => master() === n && !busy, 4 + i);
     }
     assert.equal(await page.locator(".channel").count(), 11);
+    assert.equal(await page.locator(".channel .broadcast").count(), 11);
+    assert.equal(await page.evaluate(() => mix().buses[1].muted[9]), true);
+    assert.equal(await width(), initialWidth);
     assert.equal(
       await page.evaluate(
         () => new Set(profile().channels.map((c) => c.slot)).size,

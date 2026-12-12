@@ -213,6 +213,7 @@ struct Sink {
     queue: Producer<Frame>,
     // A USB recording endpoint is idle until a voice or streaming app opens it.
     on_demand: bool,
+    broadcast: bool,
 }
 impl Sink {
     fn send(&mut self, frame: Frame, drops: &AtomicU32) {
@@ -276,7 +277,14 @@ impl ChannelInput {
                     });
                 }
                 for sink in &mut self.tx {
-                    sink.send(y, &self.shared.drops);
+                    // Also gate at ingestion. Unmuting must never reveal samples
+                    // captured while this channel was excluded from the stream.
+                    let frame = if sink.broadcast && control.gain[1][self.i] == 0. {
+                        [0.; 2]
+                    } else {
+                        y
+                    };
+                    sink.send(frame, &self.shared.drops);
                 }
             }
             self.last[..channels_used].copy_from_slice(&frame[..channels_used]);
@@ -414,6 +422,7 @@ impl Engine {
                     sinks[j].push(Sink {
                         queue: tx,
                         on_demand: bus != 0 && name != bridge::ENDPOINT,
+                        broadcast: bus == 1,
                     });
                     taps.push(Tap::new(*i, rx, 48000. / rate as f64, 480));
                 }
@@ -592,6 +601,49 @@ mod tests {
         assert!(audio.iter().all(|v| *v == 0.));
     }
     #[test]
+    fn excluded_program_never_enters_broadcast_queue() {
+        let shared = state();
+        let mut settings = crate::dsp::tests::mix();
+        settings.buses[1].muted[0] = true;
+        shared.mix.store(Arc::new(Compiled::new(&settings)));
+        let (personal, mut phones) = RingBuffer::new(2048);
+        let (stream, mut audience) = RingBuffer::new(2048);
+        let mut input = ChannelInput {
+            i: 0,
+            tx: vec![
+                Sink {
+                    queue: personal,
+                    on_demand: false,
+                    broadcast: false,
+                },
+                Sink {
+                    queue: stream,
+                    on_demand: true,
+                    broadcast: true,
+                },
+            ],
+            shared: shared.clone(),
+            proc: Processor::default(),
+            voice: None,
+            echo: None,
+            renderer: Renderer::new(2, 0., 30),
+            step: 1.,
+            phase: 0.,
+            last: [0.; 8],
+        };
+        input.feed(&[0.4; 1920], 2);
+        settings.buses[1].muted[0] = false;
+        settings.buses[0].muted[0] = true;
+        shared.mix.store(Arc::new(Compiled::new(&settings)));
+        input.feed(&[0.2; 1920], 2);
+        assert!((0..960).any(|_| phones.pop().unwrap()[0] > 0.3));
+        for _ in 0..960 {
+            assert_eq!(audience.pop().unwrap(), [0.; 2]);
+        }
+        assert!((0..960).any(|_| audience.pop().unwrap()[0] > 0.15));
+        assert_eq!(shared.mix.load().gain[0][0], 0.);
+    }
+    #[test]
     fn resampling_before_voice() {
         for rate in [32000, 44100, 48000, 96000] {
             let (tx, rx) = RingBuffer::new(5000);
@@ -600,6 +652,7 @@ mod tests {
                 tx: vec![Sink {
                     queue: tx,
                     on_demand: false,
+                    broadcast: false,
                 }],
                 shared: state(),
                 proc: Processor::default(),
@@ -626,6 +679,7 @@ mod tests {
                 .map(|queue| Sink {
                     queue,
                     on_demand: false,
+                    broadcast: false,
                 })
                 .collect(),
             shared: shared.clone(),
@@ -666,6 +720,7 @@ mod tests {
                 .map(|queue| Sink {
                     queue,
                     on_demand: true,
+                    broadcast: false,
                 })
                 .collect(),
             proc: Processor::default(),
@@ -713,6 +768,7 @@ mod tests {
         let mut sink = Sink {
             queue,
             on_demand: true,
+            broadcast: false,
         };
         for _ in 0..9600 {
             sink.send([0.75; 2], &shared.drops);

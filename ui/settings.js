@@ -5,7 +5,7 @@ let inventoryRevision = 0,
   connectionError = "";
 function requiredSlots() {
   const ids = profile().channels.map((c) => c.slot);
-  if (routes().stream === "virtual") ids.push(6);
+  if (streaming()) ids.push(6);
   return ids;
 }
 function setupStatus() {
@@ -32,7 +32,13 @@ function settingsBody() {
  <div class="actions"><button id="sound-settings">Звук Windows</button><button id="refresh" title="Переподключить каналы" ${disabled}>${icon("reset", 16)}Обновить</button></div></div>
  <label class="field">Наушники или колонки<select id="monitor" ${disabled}>${selectHtml(availableOutputs(), r.monitor, "Выберите выход")}</select></label>
  <label class="field">Микрофон<select id="mic-source" ${disabled}>${selectHtml(devices.inputs, r.microphone, "Выключен")}</select></label>
- <label class="field">Звук для стрима<select id="stream" ${disabled}><option value="">Выключен</option><option value="virtual" ${selected("virtual", r.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, r.stream)}>OBS · локальный поток</option></select></label>
+ ${
+   streaming()
+     ? `<label class="field">Выход для зрителей<select id="stream" ${disabled}><option value="virtual" ${selected("virtual", r.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, r.stream)}>Fadewire Stream + ссылка OBS</option></select></label>
+ <p class="hint">В OBS выберите вход Fadewire Stream. Используйте только один источник звука микшера.</p>
+ ${mix().chat !== null ? `<label class="field">Игра / чат в эфире<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}`
+     : ""
+ }
  <p class="hint">${running ? "Остановите микшер, чтобы изменить устройства." : "Для голосового чата выберите Fadewire Mic в качестве входа."}</p>
  <div id="advanced"></div><details id="keys"><summary>Горячие клавиши и MIDI</summary><div id="key-editor"></div></details><div role="status" id="settings-note"></div>`;
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
@@ -54,13 +60,18 @@ function settingsBody() {
     render();
     settingsBody();
   };
-  $("#stream").onchange = async (e) => {
-    r.stream = e.target.value;
-    save();
-    await connectVirtual();
-    settingsBody();
-    render();
-  };
+  if ($("#stream"))
+    $("#stream").onchange = (e) => {
+      r.stream = e.target.value;
+      save();
+      render();
+      settingsBody();
+    };
+  if ($("#stream-balance"))
+    $("#stream-balance").oninput = (e) => {
+      mix().buses[1].balance = e.target.value / 100;
+      update();
+    };
   extras();
   keyboard();
   for (const key of expanded)
@@ -145,4 +156,74 @@ async function refreshDevices(background = false) {
 async function startGraph(r) {
   activeGraph = await invoke("start", { routes: r, mix: mix() });
   running = true;
+}
+
+// Mode switching changes the device set, not just the visible controls.
+// Keep the previous live graph usable if the extra USB port is unavailable.
+async function toggleStreaming() {
+  if (busy) return;
+  const r = routes(),
+    wasRunning = running,
+    previous = r.stream,
+    stream = mix().buses[1];
+  const before = structuredClone(stream);
+  const initial = !previous && !r.lastStream;
+  busy = true;
+  render();
+  try {
+    // When enabling, attach Stream while the previous personal graph
+    // continues playing. Only stop after Windows exposes the new endpoint.
+    let attached;
+    if (wasRunning && !previous) {
+      attached = await invoke("connect_channels", {
+        slots: [...requiredSlots(), 6],
+      });
+      if (!attached.sockets[6])
+        throw Error("Windows не подключила Fadewire Stream");
+    }
+    if (wasRunning) await stop();
+    r.stream = previous ? "" : r.lastStream === OBS ? OBS : "virtual";
+    if (initial) {
+      stream.muted.fill(true);
+      stream.solo.fill(false);
+    }
+    if (native) {
+      if (attached) inventory(attached);
+      else await connectVirtual();
+      if (connectionError) throw Error(connectionError);
+      if (streaming() && !readySlot(6))
+        throw Error("Windows не подключила Fadewire Stream");
+      if (wasRunning) await startGraph(chooseRoutes());
+    }
+    r.lastStream = previous || r.stream;
+    save();
+    if (initial)
+      notify(
+        "Нажмите «Эфир» под нужными каналами. В OBS выберите вход Fadewire Stream.",
+      );
+  } catch (error) {
+    r.stream = previous;
+    Object.assign(stream, before);
+    if (running && !previous) {
+      // Release a partially attached stream endpoint without touching playback.
+      try {
+        inventory(await invoke("connect_channels", { slots: requiredSlots() }));
+      } catch {}
+    } else if (!running) {
+      await connectVirtual();
+      if (wasRunning) {
+        try {
+          await startGraph(chooseRoutes());
+        } catch (recovery) {
+          notify("Микшер остановлен · " + recovery);
+          return;
+        }
+      }
+    }
+    notify("Не удалось переключить режим · " + error);
+  } finally {
+    busy = false;
+    render();
+    if (running) poll();
+  }
 }

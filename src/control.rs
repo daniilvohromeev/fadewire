@@ -63,8 +63,8 @@ pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
         &[
             &item("show", "Открыть Fadewire")?,
             &item("mic", "Микрофон · вкл/выкл")?,
-            &item("monitor", "Для меня · вкл/выкл")?,
-            &item("stream", "Стрим · вкл/выкл")?,
+            &item("monitor", "Приложения в наушниках · вкл/выкл")?,
+            &item("stream", "Приложения в эфире · вкл/выкл (без микрофона)")?,
             &item("exit", "Выйти")?,
         ],
     )?;

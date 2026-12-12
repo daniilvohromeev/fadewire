@@ -18,11 +18,18 @@ function setLevel(side, i, x) {
     next = clamp(x, 0, 1);
   if (i === master()) {
     b.scale = next;
-    b.levels = b.base.map((v) => clamp(v * next, 0, 1));
+    for (let k = 0; k < mic(); k++) b.levels[k] = clamp(b.base[k] * next, 0, 1);
     return;
   }
+  // The microphone is never a member of either master group. Its two
+  // faders can still be explicitly linked to each other.
   const old = b.levels[i];
   const change = (state, value) => {
+    if (i === mic()) {
+      state.levels[i] = value;
+      state.base[i] = value;
+      return;
+    }
     if (!state.scale && value > 0) {
       state.scale = 1;
       state.base = state.levels.slice();
@@ -31,7 +38,7 @@ function setLevel(side, i, x) {
     state.base[i] = state.scale ? value / state.scale : 0;
   };
   change(b, next);
-  if (profile().linked[i]) {
+  if (streaming() && profile().linked[i]) {
     const other = mix().buses[1 - side];
     change(other, clamp(other.levels[i] + next - old, 0, 1));
   }
@@ -42,16 +49,6 @@ function toggleBus(side) {
     b.restore = b.scale;
     setLevel(side, master(), 0);
   } else setLevel(side, master(), b.restore || 1);
-}
-function showLevels() {
-  $$(".channel").forEach((el, i) => {
-    const n = Math.round(current().levels[i] * 100);
-    el.querySelector("input").value = n;
-    el.querySelector(".readout span").textContent = n;
-    el.querySelector(".rail i").style.height = n + "%";
-  });
-  drawMaster();
-  states();
 }
 function response(bands) {
   const w = (h) => (2 * Math.PI * h) / 48000;
@@ -344,7 +341,7 @@ function connectControls() {
         $(".chat input").value = current().balance * 100;
         $(".chat input").oninput();
       } else {
-        setLevel(bus, i, value / 127);
+        setLevel(0, i, value / 127);
         showLevels();
         update();
       }

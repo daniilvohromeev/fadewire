@@ -10,7 +10,8 @@ flowchart LR
     M[Physical microphone] --> Voice[Voice processing and pads]
     Voice -->|Personal mic fader| Mic[Fadewire Mic]
     Voice --> B
-    B --> S[Fadewire Stream or OBS]
+    B --> S[Fadewire Stream]
+    B --> W[Optional local WAV source]
 ```
 
 ## Local virtual devices
@@ -24,7 +25,11 @@ flowchart LR
 
 ## Level model
 
-Each bus stores a reference level per channel and one scale in profile version 3. Moving the master computes `min(1, reference × scale)` for each fader. Moving an individual fader updates its reference. Pulling the master to zero keeps the references. The engine receives the resulting levels and applies no additional master gain. Mute, solo, chat balance and limiting still operate independently. The physical microphone has no path to the personal speakers. The global microphone switch silences both feeds.
+Each bus stores a reference level per channel and one scale in profile version 3. Moving the master computes `min(1, reference × scale)` for each program fader on its own bus. The microphone is excluded, even at zero and even when its two faders are linked. Moving an individual fader updates its reference. Pulling the master to zero keeps the references. The engine receives the resulting levels and applies no additional master gain. Mute, solo, chat balance and limiting still operate independently. The physical microphone has no path to the personal speakers. The global microphone switch silences both feeds.
+
+Stream mode always includes virtual recording slot 6. The optional OBS bridge receives its own queue. Selecting a source twice in the recording application would duplicate the mix. Mode changes attach the extra port before stopping a live personal graph, then reopen the engine. A brief interruption during graph replacement is possible. Disabling stream mode releases slot 6.
+
+The first time a profile enables streaming, audience sends start off. An existing enabled profile keeps its previous selection. The last stream target and per-channel levels, mute and solo flags survive toggling. The source callback writes silence to a disabled broadcast feed, and the renderer applies its own gain and mute to queued frames. Real-time level and send changes use the existing graph.
 
 Earlier profiles migrate by folding the previous master level into the displayed levels once. The migration discards old process capture choices and resets unsupported stream targets. Review the selected physical devices after upgrading.
 
@@ -35,6 +40,6 @@ Run on a disposable Windows 11 x64 system before deploying to a daily-use workst
 - [ ] Create a restore point, pause USB transfers and verify installer hashes. Check the embedded publisher, catalog trust and driver status on Windows. Test elevation refusal, a clean installation, reboot and a second install with USB/IP present.
 - [ ] Under a standard account, launch twice across separate sessions. Verify stable endpoint IDs, friendly names, correct directions, exclusive ownership, WebView2, system menu, keyboard and Snap Layouts.
 - [ ] Set the game to Game, Discord to Chat and headphones as the personal output. Play a single impulse. Check each hardware sink for exactly one impulse. Mute Game, then bypass it in the game and confirm Fadewire no longer receives the signal.
-- [ ] Use 80% and 60% levels. Move the master to 50%, then 0% and 100%. Verify 40% and 30%, silence and restoration. Check broadcast isolation and a linked individual fader.
+- [ ] Use 80% and 60% levels. Move the master to 50%, then 0% and 100%. Verify 40% and 30%, program silence and restoration. Leave Mic live at two different levels. Neither master should change either Mic level. Check broadcast isolation and a linked individual fader.
 - [ ] Select Fadewire Mic in a call and Stream in OBS. Disable duplicate OBS sources. Check speech, pads, global mute, idle capture, restarting a call and independent stream levels.
 - [ ] Check 44.1/48 kHz hardware, unplug, fallback, sleep, port exhaustion and recovery. Measure impulse latency, load, queue loss and drift over an hour. Verify app exit releases only Fadewire ports and uninstall leaves shared USB/IP available.

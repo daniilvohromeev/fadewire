@@ -186,13 +186,6 @@ dialog[open] {
   .strip {
     padding-inline: 3px;
   }
-  .buttons {
-    gap: 3px;
-  }
-  .buttons button {
-    width: 31px;
-    padding: 0;
-  }
 
   .stripname {
     font-size: 15px;
@@ -209,10 +202,6 @@ dialog[open] {
   }
   .meter b {
     width: 6px;
-  }
-  .switch button {
-    padding: 0 9px;
-    font-size: 13px;
   }
   .chat {
     gap: 8px;
@@ -262,12 +251,6 @@ dialog[open] {
   .brand {
     margin-right: 12px;
   }
-  .buttons button,
-  .buttons .link {
-    width: 26px;
-    height: 27px;
-    min-height: 27px;
-  }
 
   .stripname svg {
     display: none;
@@ -299,9 +282,6 @@ dialog[open] {
   }
   .chat input {
     width: 14vw;
-  }
-  .switch button {
-    padding-inline: 8px;
   }
   #power {
     min-width: 0;
@@ -396,13 +376,6 @@ dialog[open] {
     margin-right: 0;
     gap: 6px;
   }
-  .switch button svg,
-  #power svg {
-    display: none;
-  }
-  .switch button {
-    font-size: 12px;
-  }
   #power {
     padding-inline: 8px;
   }
@@ -415,13 +388,6 @@ dialog[open] {
   }
   #transport {
     height: 65px;
-  }
-  .buttons {
-    gap: 1px;
-  }
-  .buttons button,
-  .buttons .link {
-    width: 23px;
   }
 
   .strip {

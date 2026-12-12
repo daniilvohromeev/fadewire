@@ -114,7 +114,6 @@ header,
 .brand,
 .profiles,
 #transport,
-.switch,
 .chat,
 .section,
 .actions,
@@ -124,7 +123,6 @@ form,
 .eqtop,
 .tools,
 .stripname,
-.buttons,
 .row {
   display: flex;
   align-items: center;
@@ -168,25 +166,6 @@ footer button,
   padding: 0 var(--pad);
   height: 78px;
   justify-content: space-between;
-}
-.switch {
-  background: #1b1d25;
-  border-radius: 10px;
-  padding: 4px;
-  gap: 2px;
-}
-.switch button {
-  background: transparent;
-  color: var(--quiet);
-  padding: 0 17px;
-}
-.switch .on {
-  background: #383347;
-  color: #e3d8ff;
-}
-.switch .on:last-child {
-  color: #9ff4dc;
-  background: #213b39;
 }
 .chat {
   font-size: 13px;
@@ -424,31 +403,7 @@ main {
 .meter i.hot {
   background: var(--red);
 }
-.buttons {
-  gap: 7px;
-}
-.buttons button {
-  width: 48px;
-  color: #c8cad7;
-  font-size: 13px;
-  background: #2c2e39;
-}
 
-.buttons button[aria-pressed="true"] {
-  background: #5b2b39;
-  color: #ffb4bc;
-}
-.buttons button.solo[aria-pressed="true"] {
-  color: #1f1826;
-  background: var(--accent);
-}
-.strip.mute .readout {
-  color: var(--quiet);
-}
-.strip.mute .rail,
-.strip.mute input {
-  filter: grayscale(1);
-}
 .editor {
   min-height: 227px;
   flex: 1;
@@ -734,9 +689,6 @@ dialog .actions {
   .params {
     padding: 10px;
   }
-  .switch button {
-    padding: 0 10px;
-  }
 }
 @media (max-height: 755px) {
   header {
@@ -815,22 +767,6 @@ input::placeholder {
   .brand .wordmark {
     width: 88px;
   }
-}
-.buttons {
-  gap: 5px;
-}
-.buttons button {
-  width: 37px;
-  min-height: 30px;
-}
-.buttons .link {
-  width: 31px;
-  color: var(--quiet);
-  background: transparent;
-}
-.buttons .link[aria-pressed="true"] {
-  color: var(--accent);
-  background: #353444;
 }
 
 .params {

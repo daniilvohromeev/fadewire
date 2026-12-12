@@ -3,19 +3,25 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.4.1-alpha.7"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.5.0-alpha.8"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
   </p>
-  <img src="docs/mixer.png" alt="Fadewire mixing console with application tiles, the master slider and a ten-band parametric EQ" />
+  <img src="docs/mixer.png" alt="Fadewire mixing console with application tiles, paired personal and audience faders and a ten-band parametric EQ" />
   <br/>
   <sub>Actual desktop interface with simulated devices and levels. The current UI is in Russian.</sub>
 </div>
 
 ## Start with Game and Mic
 
-Add a mix when you need one. Choose a color, icon and name, then send it to any combination of physical outputs. The leftmost fader scales every visible level in the selected mix. Pull it to zero and back to restore the balance. Each application gets one tile. Color identifies a channel assignment. Gray tiles under **Вне микса** below the master play outside Fadewire and keep their Windows volume. Drag one into a channel or click it to choose a destination. The tile follows the session Windows reports.
+Add a mix when you need one. Choose a color, icon and name, then send it to any combination of physical outputs. The leftmost master scales program levels proportionally and leaves the microphone untouched. Pull it to zero and back to restore the balance. Each application gets one tile. Color identifies a channel assignment. Gray tiles under **Вне микса** below the master play outside Fadewire and keep their Windows volume. Drag one into a channel or click it to choose a destination. The tile follows the session Windows reports.
+
+## Stream on one screen
+
+Enable **Стрим** to attach the virtual **Fadewire Stream** capture device. Each strip gets a second fader, meter, send and solo control. Use **Мне** for headphones and **Эфир** for the audience. The microphone's **Чат** control feeds **Fadewire Mic**. Both microphone faders remain independent of both masters, including at zero. The footer mic switch cuts both voice feeds.
+
+New stream configurations start with sends off. Add only the channels the audience should hear. Existing configurations retain their selections. The chain links individual fader moves. The two masters stay independent.
 
 <details>
 <summary>Default layout and sound panel</summary>
@@ -39,14 +45,14 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.4.1-alpha.7/Fadewire-0.4.1-alpha.7-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.5.0-alpha.8/Fadewire-0.5.0-alpha.8-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Private alpha.** Cross-compiled for Windows. Installation, latency, operating system trust and hardware playback still need a Windows test. The app and outer installer are unsigned. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
 1. Save your work, pause USB transfers and calls, and create a restore point as [recommended upstream](https://github.com/vadimgrn/usbip-win2#install-usbip). Setup installs the bundled USB/IP components with an elevation prompt if needed. USB hubs restart during installation. Reboot after first installation. WebView2 is required.
 2. Launch Fadewire. It attaches the virtual channels automatically. Use the gear beside the profile selector to check your headphones and physical microphone. Press **Запустить**.
 3. Choose **Fadewire Game** in the game or set it as the Windows output for apps using the default. Apps that play directly to hardware bypass Fadewire. Windows defaults stay under your control.
-4. Add a Chat mix for Discord and choose **Fadewire Mic** as its recording device. For OBS, choose **Fadewire Stream** under the gear or use the local WAV source. Capture the mix once.
+4. Add a Chat mix for Discord and choose **Fadewire Mic** as its recording device. Turn on **Стрим**, enable **Эфир** for each desired channel and select **Fadewire Stream** as an audio input in OBS. Capture the mix once.
 
 <details>
 <summary>Devices, voice processing, shortcuts and MIDI</summary>
@@ -61,7 +67,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 | --- | --- | --- |
 | Game, chat, browser | A separate virtual playback device for each mix | Selected physical outputs and optional broadcast |
 | Physical microphone | Voice processing and sound pads | Fadewire Mic and optional broadcast |
-| Broadcast faders | Independent levels, mute, solo and limiter | Fadewire Stream or local OBS source |
+| Broadcast faders | Independent levels, mute, solo and limiter | Fadewire Stream and optional local OBS source |
 
 Playback devices only receive audio. There is no process capture or automatic copy of a program playing directly to headphones. With the engine stopped, virtual playback is silent. Quit to release the virtual devices. The shared USB/IP installation survives app removal.
 
@@ -73,7 +79,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.4.1-alpha.7-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The only installation artifact is `target/dist/Fadewire-0.5.0-alpha.8-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

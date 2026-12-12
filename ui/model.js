@@ -226,8 +226,8 @@ function validProfile(p) {
 }
 const baseActions = [
   "Микрофон во всех выходах",
-  "Звук для меня",
-  "Звук стрима",
+  "Приложения в наушниках",
+  "Приложения в эфире (кроме микрофона)",
   "Громче для меня",
   "Тише для меня",
   "Больше игры для меня",
@@ -243,7 +243,7 @@ function syncLayout() {
   p.mix.chat = chat > 0 ? chat : null;
   if (!p.mix.chat) for (const b of p.mix.buses) b.balance = 0;
   channel = Math.min(channel, names.length - 1);
-  fade = fill((names.length + 1) * 2, 0);
+  fade = fill(names.length * 4, 0);
   maps = [];
   for (const side of [0, 1])
     for (const [i, n] of [...names, "Мастер"].entries())
@@ -313,7 +313,7 @@ function insertChannel(c) {
   for (const b of p.mix.buses) {
     b.base.splice(index, 0, 0.7);
     b.levels.splice(index, 0, 0.7 * b.scale);
-    b.muted.splice(index, 0, false);
+    b.muted.splice(index, 0, b === p.mix.buses[1]);
     b.solo.splice(index, 0, false);
   }
   channel = index;

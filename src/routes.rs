@@ -104,7 +104,7 @@ impl Routes {
         }
         let stream = match self.stream.as_str() {
             "" => String::new(),
-            "virtual" => d
+            "virtual" | bridge::ENDPOINT => d
                 .sockets
                 .get(&STREAM)
                 .filter(|s| {
@@ -115,17 +115,18 @@ impl Routes {
                 })
                 .ok_or("Не подключён Fadewire Stream")?
                 .clone(),
-            bridge::ENDPOINT => bridge::ENDPOINT.to_string(),
             _ => return Err("Для трансляции выберите Fadewire Stream или OBS".into()),
         };
         if !stream.is_empty() {
-            sinks.push((
-                1,
-                stream.clone(),
-                (0..n)
-                    .filter(|i| *i != mic || !self.microphone.is_empty())
-                    .collect(),
-            ));
+            let sends: Vec<_> = (0..n)
+                .filter(|i| *i != mic || !self.microphone.is_empty())
+                .collect();
+            // The optional WAV bridge has its own output clock. It never replaces
+            // the capture endpoint and must not feed back into the monitor.
+            if self.stream == bridge::ENDPOINT {
+                sinks.push((1, bridge::ENDPOINT.into(), sends.clone()));
+            }
+            sinks.push((1, stream.clone(), sends));
         }
         Ok(Plan {
             sinks,
@@ -193,6 +194,33 @@ mod tests {
                 (2, "".into(), vec![2]),
                 (1, "Stream".into(), vec![0, 1, 2])
             ]
+        );
+    }
+    #[test]
+    fn streamer_mode_always_requires_one_virtual_capture() {
+        let (mut r, mut d) = setup();
+        r.stream = bridge::ENDPOINT.into();
+        let p = r.plan(&d).unwrap();
+        assert_eq!(p.opened.stream, "Stream");
+        assert_eq!(p.sinks.iter().filter(|(bus, _, _)| *bus == 1).count(), 2);
+        for id in ["Stream", bridge::ENDPOINT] {
+            assert_eq!(
+                p.sinks
+                    .iter()
+                    .filter(|(bus, name, _)| *bus == 1 && name == id)
+                    .count(),
+                1
+            );
+        }
+        d.sockets.remove(&STREAM);
+        assert!(r.plan(&d).is_err());
+        r.stream.clear();
+        assert!(
+            r.plan(&d)
+                .unwrap()
+                .sinks
+                .iter()
+                .all(|(bus, _, _)| *bus != 1)
         );
     }
     #[test]
