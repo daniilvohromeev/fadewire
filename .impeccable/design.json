@@ -1,0 +1,416 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T12:49:45Z",
+  "title": "Design System: Fadewire",
+  "extensions": {
+    "colorMeta": {
+      "brand": {
+        "role": "primary",
+        "displayName": "Lavender",
+        "tonalRamp": [
+          "oklch(15% 0.0358 294.46)",
+          "oklch(26% 0.0639 294.46)",
+          "oklch(38% 0.0958 294.46)",
+          "oklch(49% 0.1150 294.46)",
+          "oklch(61% 0.1278 294.46)",
+          "oklch(72% 0.1214 294.46)",
+          "oklch(84% 0.0958 294.46)",
+          "oklch(95% 0.0294 294.46)"
+        ]
+      },
+      "game": {
+        "role": "secondary",
+        "displayName": "Game violet",
+        "tonalRamp": [
+          "oklch(15% 0.0405 296.93)",
+          "oklch(26% 0.0723 296.93)",
+          "oklch(38% 0.1084 296.93)",
+          "oklch(49% 0.1301 296.93)",
+          "oklch(61% 0.1445 296.93)",
+          "oklch(72% 0.1373 296.93)",
+          "oklch(84% 0.1084 296.93)",
+          "oklch(95% 0.0332 296.93)"
+        ]
+      },
+      "chat": {
+        "role": "secondary",
+        "displayName": "Chat mint",
+        "tonalRamp": [
+          "oklch(15% 0.0340 172.39)",
+          "oklch(26% 0.0607 172.39)",
+          "oklch(38% 0.0910 172.39)",
+          "oklch(49% 0.1092 172.39)",
+          "oklch(61% 0.1214 172.39)",
+          "oklch(72% 0.1153 172.39)",
+          "oklch(84% 0.0910 172.39)",
+          "oklch(95% 0.0279 172.39)"
+        ]
+      },
+      "media": {
+        "role": "secondary",
+        "displayName": "Media amber",
+        "tonalRamp": [
+          "oklch(15% 0.0341 67.92)",
+          "oklch(26% 0.0609 67.92)",
+          "oklch(38% 0.0914 67.92)",
+          "oklch(49% 0.1096 67.92)",
+          "oklch(61% 0.1218 67.92)",
+          "oklch(72% 0.1157 67.92)",
+          "oklch(84% 0.0914 67.92)",
+          "oklch(95% 0.0280 67.92)"
+        ]
+      },
+      "aux": {
+        "role": "secondary",
+        "displayName": "AUX blue",
+        "tonalRamp": [
+          "oklch(15% 0.0341 249.67)",
+          "oklch(26% 0.0609 249.67)",
+          "oklch(38% 0.0913 249.67)",
+          "oklch(49% 0.1096 249.67)",
+          "oklch(61% 0.1218 249.67)",
+          "oklch(72% 0.1157 249.67)",
+          "oklch(84% 0.0913 249.67)",
+          "oklch(95% 0.0280 249.67)"
+        ]
+      },
+      "mic": {
+        "role": "secondary",
+        "displayName": "Microphone coral",
+        "tonalRamp": [
+          "oklch(15% 0.0403 9.21)",
+          "oklch(26% 0.0720 9.21)",
+          "oklch(38% 0.1080 9.21)",
+          "oklch(49% 0.1296 9.21)",
+          "oklch(61% 0.1440 9.21)",
+          "oklch(72% 0.1368 9.21)",
+          "oklch(84% 0.1080 9.21)",
+          "oklch(95% 0.0331 9.21)"
+        ]
+      },
+      "master": {
+        "role": "secondary",
+        "displayName": "Master ice",
+        "tonalRamp": [
+          "oklch(15% 0.0057 279.93)",
+          "oklch(26% 0.0101 279.93)",
+          "oklch(38% 0.0152 279.93)",
+          "oklch(49% 0.0182 279.93)",
+          "oklch(61% 0.0203 279.93)",
+          "oklch(72% 0.0193 279.93)",
+          "oklch(84% 0.0152 279.93)",
+          "oklch(95% 0.0047 279.93)"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "Warning red",
+        "tonalRamp": [
+          "oklch(15% 0.0383 14.60)",
+          "oklch(26% 0.0683 14.60)",
+          "oklch(38% 0.1025 14.60)",
+          "oklch(49% 0.1230 14.60)",
+          "oklch(61% 0.1366 14.60)",
+          "oklch(72% 0.1298 14.60)",
+          "oklch(84% 0.1025 14.60)",
+          "oklch(95% 0.0314 14.60)"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "oklch(15% 0.0029 276.38)",
+          "oklch(26% 0.0052 276.38)",
+          "oklch(38% 0.0078 276.38)",
+          "oklch(49% 0.0094 276.38)",
+          "oklch(61% 0.0104 276.38)",
+          "oklch(72% 0.0099 276.38)",
+          "oklch(84% 0.0078 276.38)",
+          "oklch(95% 0.0024 276.38)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel graphite",
+        "tonalRamp": [
+          "oklch(15% 0.0039 272.68)",
+          "oklch(26% 0.0070 272.68)",
+          "oklch(38% 0.0105 272.68)",
+          "oklch(49% 0.0126 272.68)",
+          "oklch(61% 0.0140 272.68)",
+          "oklch(72% 0.0133 272.68)",
+          "oklch(84% 0.0105 272.68)",
+          "oklch(95% 0.0032 272.68)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised slate",
+        "tonalRamp": [
+          "oklch(15% 0.0052 276.22)",
+          "oklch(26% 0.0094 276.22)",
+          "oklch(38% 0.0140 276.22)",
+          "oklch(49% 0.0168 276.22)",
+          "oklch(61% 0.0187 276.22)",
+          "oklch(72% 0.0178 276.22)",
+          "oklch(84% 0.0140 276.22)",
+          "oklch(95% 0.0043 276.22)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Divider slate",
+        "tonalRamp": [
+          "oklch(15% 0.0060 277.68)",
+          "oklch(26% 0.0108 277.68)",
+          "oklch(38% 0.0161 277.68)",
+          "oklch(49% 0.0194 277.68)",
+          "oklch(61% 0.0215 277.68)",
+          "oklch(72% 0.0204 277.68)",
+          "oklch(84% 0.0161 277.68)",
+          "oklch(95% 0.0049 277.68)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Pale white",
+        "tonalRamp": [
+          "oklch(15% 0.0022 286.25)",
+          "oklch(26% 0.0040 286.25)",
+          "oklch(38% 0.0060 286.25)",
+          "oklch(49% 0.0072 286.25)",
+          "oklch(61% 0.0080 286.25)",
+          "oklch(72% 0.0076 286.25)",
+          "oklch(84% 0.0060 286.25)",
+          "oklch(95% 0.0018 286.25)"
+        ]
+      },
+      "quiet": {
+        "role": "neutral",
+        "displayName": "Quiet gray",
+        "tonalRamp": [
+          "oklch(15% 0.0069 277.82)",
+          "oklch(26% 0.0123 277.82)",
+          "oklch(38% 0.0184 277.82)",
+          "oklch(49% 0.0221 277.82)",
+          "oklch(61% 0.0245 277.82)",
+          "oklch(72% 0.0233 277.82)",
+          "oklch(84% 0.0184 277.82)",
+          "oklch(95% 0.0056 277.82)"
+        ]
+      },
+      "action-ink": {
+        "role": "neutral",
+        "displayName": "Action ink",
+        "tonalRamp": [
+          "oklch(15% 0.0115 293.47)",
+          "oklch(26% 0.0206 293.47)",
+          "oklch(38% 0.0308 293.47)",
+          "oklch(49% 0.0370 293.47)",
+          "oklch(61% 0.0411 293.47)",
+          "oklch(72% 0.0390 293.47)",
+          "oklch(84% 0.0308 293.47)",
+          "oklch(95% 0.0095 293.47)"
+        ]
+      },
+      "danger-fill": {
+        "role": "neutral",
+        "displayName": "Dark berry",
+        "tonalRamp": [
+          "oklch(15% 0.0112 347.29)",
+          "oklch(26% 0.0200 347.29)",
+          "oklch(38% 0.0300 347.29)",
+          "oklch(49% 0.0359 347.29)",
+          "oklch(61% 0.0399 347.29)",
+          "oklch(72% 0.0379 347.29)",
+          "oklch(84% 0.0300 347.29)",
+          "oklch(95% 0.0092 347.29)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "readout": {
+        "displayName": "Readout",
+        "purpose": "Level percentages"
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Page and dialog headings"
+      },
+      "channel": {
+        "displayName": "Channel",
+        "purpose": "Source strip titles"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Controls and settings"
+      },
+      "source": {
+        "displayName": "Source",
+        "purpose": "Device names"
+      }
+    },
+    "shadows": [
+      {
+        "name": "track",
+        "value": "inset 0 2px 3px #0006",
+        "purpose": "Recessed fader track"
+      },
+      {
+        "name": "thumb",
+        "value": "0 4px 6px #08080d99",
+        "purpose": "Fader handle"
+      },
+      {
+        "name": "balance",
+        "value": "0 2px 6px #0006",
+        "purpose": "Balance handle"
+      },
+      {
+        "name": "notice",
+        "value": "0 8px 26px #0006",
+        "purpose": "Temporary notice"
+      }
+    ],
+    "motion": [
+      {
+        "name": "button",
+        "value": "background 0.15s, color 0.15s",
+        "purpose": "Button hover"
+      },
+      {
+        "name": "meter",
+        "value": "height 0.09s linear",
+        "purpose": "Stereo meter levels"
+      },
+      {
+        "name": "toggle",
+        "value": "transform 0.18s cubic-bezier(0.15, 1, 0.25, 1)",
+        "purpose": "Switch thumb"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "max-width",
+        "value": "1040px"
+      },
+      {
+        "name": "settings-max-height",
+        "value": "760px"
+      },
+      {
+        "name": "mixer-max-height",
+        "value": "755px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Create a profile copy.",
+      "html": "<button class=\"ds-button-primary\">Создать копию</button>",
+      "css": ".ds-button-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:34px;background:var(--brand,#bba5ff);color:#191429;font:650 14px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif;padding:0 12px;transition:background .15s,color .15s;border:1px solid transparent;border-radius:8px}.ds-button-primary:hover:not(:disabled){background-color:#d1c1ff;color:#191429}.ds-button-primary:active{transform:translateY(1px)}.ds-button-primary:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-button-primary:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-primary,.ds-button-primary::before{transition:none!important}}"
+    },
+    {
+      "name": "Default",
+      "kind": "button",
+      "refersTo": "button-default",
+      "description": "Rename a profile.",
+      "html": "<button class=\"ds-button-default\">Переименовать</button>",
+      "css": ".ds-button-default{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:34px;background:var(--raised,#252731);color:var(--text,#f2f2f8);font:550 14px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif;padding:0 12px;transition:background .15s,color .15s;border:1px solid transparent;border-radius:8px}.ds-button-default:hover:not(:disabled){background-color:#343747;color:white}.ds-button-default:active{transform:translateY(1px)}.ds-button-default:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-button-default:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-default,.ds-button-default::before{transition:none!important}}"
+    },
+    {
+      "name": "Danger",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Delete a profile.",
+      "html": "<button class=\"ds-button-danger\">Удалить</button>",
+      "css": ".ds-button-danger{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:34px;background:#3a232f;color:var(--red,#ff8e99);font:550 14px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif;padding:0 12px;transition:background .15s,color .15s;border:1px solid transparent;border-radius:8px}.ds-button-danger:hover:not(:disabled){background-color:#343747;color:white}.ds-button-danger:active{transform:translateY(1px)}.ds-button-danger:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-button-danger:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-danger,.ds-button-danger::before{transition:none!important}}"
+    },
+    {
+      "name": "Plain",
+      "kind": "button",
+      "refersTo": "button-plain",
+      "description": "Switch processing views.",
+      "html": "<button class=\"ds-button-plain\">Обработка</button>",
+      "css": ".ds-button-plain{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:34px;background:transparent;color:var(--quiet,#aaadbe);font:550 13px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif;padding:0 8px;transition:background .15s,color .15s;border:1px solid transparent;border-radius:8px}.ds-button-plain:hover:not(:disabled){background-color:#343747;color:white}.ds-button-plain:active{transform:translateY(1px)}.ds-button-plain:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-button-plain:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-button-plain,.ds-button-plain::before{transition:none!important}}"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "Current section of the console.",
+      "html": "<button class=\"ds-navigation\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.85\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 3v6m0 4v8M12 3v11m0 4v3M19 3v3m0 4v11M2 9h6v4H2zM9 14h6v4H9zM16 6h6v4h-6z\"/></svg>Микшер</button>",
+      "css": ".ds-navigation{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:34px;background:transparent;color:var(--text,#f2f2f8);font:550 14px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif;padding:0 8px;transition:background .15s,color .15s;position:relative;height:66px;border:0;border-radius:0}.ds-navigation::after{content:\"\";position:absolute;inset:auto 8px 0;height:3px;background:var(--brand,#bba5ff);border-radius:3px 3px 0 0}.ds-navigation:hover:not(:disabled){background-color:#343747;color:white}.ds-navigation:active{transform:translateY(1px)}.ds-navigation:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-navigation:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-navigation,.ds-navigation::before{transition:none!important}}"
+    },
+    {
+      "name": "Profile name",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Edit the current profile name.",
+      "html": "<input class=\"ds-field\" aria-label=\"Название профиля\" placeholder=\"Название профиля\" maxlength=\"32\">",
+      "css": ".ds-field{font:14px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif;color:var(--text,#f2f2f8);background:var(--raised,#252731);border:1px solid transparent;border-radius:8px;min-height:34px;padding:0 12px;caret-color:var(--brand,#bba5ff)}.ds-field::placeholder{color:var(--quiet,#aaadbe);opacity:1}.ds-field:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-field:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-field,.ds-field::before{transition:none!important}}"
+    },
+    {
+      "name": "Settings panel",
+      "kind": "card",
+      "refersTo": "page",
+      "description": "Group related settings.",
+      "html": "<section class=\"ds-page\"><h2>Глобальные клавиши</h2></section>",
+      "css": ".ds-page{background:var(--panel,#191b22);color:var(--text,#f2f2f8);border:1px solid var(--line,#30323e);border-radius:15px;padding:24px 28px;font:14px/1.35 \"Segoe UI Variable\",\"Segoe UI\",-apple-system,system-ui,sans-serif}.ds-page h2{margin:0;font-size:21px;font-weight:610;letter-spacing:-.02em}@media(max-height:760px){.ds-page{padding:14px 20px}}"
+    },
+    {
+      "name": "EQ switch",
+      "kind": "input",
+      "refersTo": "toggle",
+      "description": "Enable or bypass the equalizer.",
+      "html": "<input type=\"checkbox\" class=\"ds-toggle\" aria-label=\"Включить EQ\" checked>",
+      "css": ".ds-toggle { appearance: none; background: #434553; width: 34px; height: 20px; border-radius: 20px; cursor: pointer; padding: 3px; } .ds-toggle:before { content: \"\"; display: block; width: 14px; height: 14px; background: #e7e8ef; border-radius: 50%; transition: transform 0.18s cubic-bezier(0.15, 1, 0.25, 1); } .ds-toggle:checked { background: var(--accent,var(--brand,#bba5ff)); } .ds-toggle:checked:before { transform: translateX(14px); background: #191724; } .ds-toggle:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-toggle:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-toggle,.ds-toggle::before{transition:none!important}}"
+    },
+    {
+      "name": "Fader handle",
+      "kind": "input",
+      "refersTo": "fader-thumb",
+      "description": "Adjust the level on a vertical track.",
+      "html": "<input type=\"range\" class=\"ds-fader\" min=\"0\" max=\"100\" value=\"82\" aria-label=\"Громкость · Игра\">",
+      "css": ".ds-fader { appearance: none; position: relative; inset: 0 auto 0 3px; writing-mode: vertical-lr; direction: rtl; width: 47px; height: 150px;cursor:pointer; background:linear-gradient(#0e0f14,#0e0f14) center / 7px calc(100% - 18px) no-repeat; } .ds-fader::-webkit-slider-thumb { appearance: none; background: linear-gradient( to bottom, color-mix(in srgb, var(--accent,#b99aff), white 22%), var(--accent,#b99aff) 42%, #201d2b 43% 54%, var(--accent,#b99aff) 55%, color-mix(in srgb, var(--accent,#b99aff), black 10%) ); width: 43px; height: 18px; border-radius: 5px; box-shadow: 0 4px 6px #08080d99; } .ds-fader:focus-visible{outline:2px solid var(--accent,var(--brand,#bba5ff));outline-offset:3px}.ds-fader:disabled{opacity:.5;cursor:default}@media(prefers-reduced-motion:reduce){.ds-fader,.ds-fader::before{transition:none!important}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The mixing desk",
+    "overview": "Fadewire keeps levels aligned so players can compare channels at a glance. Pale numbers stand out against a dark, continuous work surface.\n\nEach source has a color, an icon and a name. The editor repeats these cues so the operator can tell which source a change will affect.",
+    "keyCharacteristics": [
+      "Equal-width strips with aligned scales",
+      "Separate monitor and stream selections",
+      "A shared editor in the selected channel color"
+    ],
+    "rules": [
+      {
+        "name": "The Channel Color Rule",
+        "body": "Carry game violet, chat mint, media amber, AUX blue or microphone coral from the source icon through the fader, meter and EQ curve.",
+        "section": "colors"
+      },
+      {
+        "name": "The Readout Rule",
+        "body": "Use tabular figures and keep the percent sign smaller and quieter than the value.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Panel Rule",
+        "body": "Separate fixed panels with tone and borders. Use inset shadow for the fader track and cast shadows for movable handles and temporary notices.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do pair source colors with names and icons.",
+      "Do keep the monitor and stream controls visible together."
+    ],
+    "donts": [
+      "Don't wrap a long device name across rows. Truncate it with an ellipsis.",
+      "Don't add a separate shadow or rounded frame around each strip."
+    ]
+  }
+}

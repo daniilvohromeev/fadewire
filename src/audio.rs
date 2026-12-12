@@ -20,6 +20,7 @@ pub struct Devices {
 #[derive(Deserialize, Clone, Default)]
 pub struct Routes {
     inputs: [String; 5],
+    denoise: [bool; 5],
     monitor: String,
     stream: String,
     overrides: [String; 5],
@@ -74,6 +75,10 @@ pub fn devices() -> Response<Devices> {
         .collect();
     if cfg!(windows) {
         inputs.extend(outputs.iter().map(|n| format!("Loop · {n}")));
+    }
+    #[cfg(windows)]
+    if let Ok(apps) = crate::sessions::capture_sources() {
+        inputs.extend(apps.into_iter().map(|(name, _)| name));
     }
     let default_output = host
         .default_output_device()
@@ -268,35 +273,56 @@ fn output(
     )
     .map_err(err)
 }
-fn input(
-    dev: Device,
-    config: StreamConfig,
+struct ChannelInput {
     i: usize,
-    mut tx: Vec<Producer<Frame>>,
+    tx: Vec<Producer<Frame>>,
     shared: Arc<Shared>,
-) -> Response<Stream> {
-    let channels = config.channels as usize;
-    let mut proc = Processor::default();
-    let error = shared.clone();
-    dev.build_input_stream(
-        &config,
-        move |data: &[f32], _| {
-            let control = shared.mix.load();
-            for frame in data.chunks_exact(channels) {
-                let x = proc.run([frame[0], frame[1 % channels]], &control.filters[i]);
-                for sink in &mut tx {
-                    if sink.push(x).is_err() {
-                        shared.drops.fetch_add(1, Relaxed);
-                    }
+    proc: Processor,
+    voice: Option<crate::voice::Voice>,
+}
+impl ChannelInput {
+    fn feed(&mut self, frames: impl Iterator<Item = Frame>) {
+        let control = self.shared.mix.load();
+        for mut frame in frames {
+            if let Some(v) = &mut self.voice {
+                frame = v.run(frame);
+            }
+            let x = self.proc.run(frame, &control.filters[self.i]);
+            for sink in &mut self.tx {
+                if sink.push(x).is_err() {
+                    self.shared.drops.fetch_add(1, Relaxed);
                 }
             }
-        },
-        move |_| error.failed.store(true, Relaxed),
-        None,
-    )
-    .map_err(err)
+        }
+    }
+    fn connect(mut self, dev: Device, config: StreamConfig) -> Response<Stream> {
+        let channels = config.channels as usize;
+        let error = self.shared.clone();
+        dev.build_input_stream(
+            &config,
+            move |data: &[f32], _| {
+                self.feed(
+                    data.chunks_exact(channels)
+                        .map(|frame| [frame[0], frame[1 % channels]]),
+                )
+            },
+            move |_| error.failed.store(true, Relaxed),
+            None,
+        )
+        .map_err(err)
+    }
 }
-
+enum Source {
+    Device(Device, StreamConfig),
+    #[cfg(windows)]
+    Process(u32),
+}
+#[derive(Default)]
+struct Streams {
+    audio: Vec<Stream>,
+    #[cfg(windows)]
+    apps: Vec<crate::process::Capture>,
+}
 struct Worker {
     stop: std::sync::mpsc::Sender<()>,
     handle: std::thread::JoinHandle<()>,
@@ -325,12 +351,23 @@ impl Engine {
         *worker = Some(Worker { stop, handle });
         Ok(())
     }
-    fn open(r: Routes, m: Mix) -> Response<(Arc<Shared>, Vec<Stream>)> {
+    fn open(r: Routes, m: Mix) -> Response<(Arc<Shared>, Streams)> {
         let groups = r.groups()?;
         let mut rates = [48000.; 5];
         let mut sources = vec![];
         for (i, name) in r.inputs.iter().enumerate() {
             if name.is_empty() {
+                continue;
+            }
+            #[cfg(windows)]
+            if name.starts_with("App · ") {
+                let (_, pid) = crate::sessions::capture_sources()?
+                    .into_iter()
+                    .find(|(n, _)| n == name)
+                    .ok_or_else(|| {
+                        format!("Запустите приложение и выберите источник заново — {name}")
+                    })?;
+                sources.push((i, Source::Process(pid)));
                 continue;
             }
             let (id, cap) = if let Some(n) = name.strip_prefix("Loop · ") {
@@ -340,7 +377,10 @@ impl Engine {
             };
             let (d, c) = find(id, cap)?;
             rates[i] = c.sample_rate.0 as f32;
-            sources.push((i, d, c));
+            if r.denoise[i] && rates[i] != 48000. {
+                return Err(format!("Для шумоподавления установите 48 кГц — {name}"));
+            }
+            sources.push((i, Source::Device(d, c)));
         }
         let shared = Arc::new(Shared {
             mix: ArcSwap::from_pointee(Compiled::new(&m, rates)),
@@ -350,7 +390,7 @@ impl Engine {
             drops: 0.into(),
         });
         let mut sinks: [Vec<Producer<Frame>>; 5] = Default::default();
-        let mut streams = vec![];
+        let mut streams = Streams::default();
         for (bus, name, indices) in groups {
             let (d, c) = find(&name, false)?;
             let mut taps = vec![];
@@ -369,18 +409,31 @@ impl Engine {
                     gain: 0.,
                 });
             }
-            streams.push(output(d, c, bus, taps, shared.clone())?);
+            streams.audio.push(output(d, c, bus, taps, shared.clone())?);
         }
-        for (i, d, c) in sources {
-            streams.push(input(
-                d,
-                c,
+        for (i, src) in sources {
+            let input = ChannelInput {
                 i,
-                std::mem::take(&mut sinks[i]),
-                shared.clone(),
-            )?);
+                tx: std::mem::take(&mut sinks[i]),
+                shared: shared.clone(),
+                proc: Processor::default(),
+                voice: r.denoise[i].then(crate::voice::Voice::new),
+            };
+            match src {
+                Source::Device(d, c) => streams.audio.push(input.connect(d, c)?),
+                #[cfg(windows)]
+                Source::Process(pid) => {
+                    let mut input = input;
+                    let error = shared.clone();
+                    streams.apps.push(crate::process::Capture::open(
+                        pid,
+                        move |frames| input.feed(frames.iter().copied()),
+                        move || error.failed.store(true, Relaxed),
+                    )?);
+                }
+            }
         }
-        for s in &streams {
+        for s in &streams.audio {
             s.play().map_err(err)?;
         }
         Ok((shared, streams))

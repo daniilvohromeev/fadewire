@@ -2,7 +2,10 @@
 
 mod audio;
 mod dsp;
+#[cfg(windows)]
+mod process;
 mod sessions;
+mod voice;
 
 use audio::{Engine, Routes};
 use dsp::Mix;

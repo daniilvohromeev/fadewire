@@ -3,11 +3,26 @@
   "productName": "Fadewire",
   "version": "0.1.0",
   "identifier": "audio.fadewire.desktop",
-  "build": {"frontendDist": "ui"},
+  "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{"title":"Fadewire","width":1200,"height":812,"minWidth":920,"minHeight":660,"backgroundColor":"#101114"}],
-    "security": {"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'"}
+    "windows": [
+      {
+        "title": "Fadewire",
+        "width": 1200,
+        "height": 812,
+        "minWidth": 920,
+        "minHeight": 660,
+        "backgroundColor": "#101114"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+    }
   },
-  "bundle": {"active":true,"targets":["nsis"],"icon":["icons/icon.png","icons/icon.ico"]}
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.png", "icons/icon.ico"]
+  }
 }

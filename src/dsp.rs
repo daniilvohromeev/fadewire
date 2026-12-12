@@ -21,6 +21,8 @@ pub struct Strip {
     pub width: f32,
     pub pan: f32,
     pub trim: f32,
+    pub crossfeed: f32,
+    pub normalize: f32,
 }
 #[derive(Clone, Copy, Deserialize, Serialize, Debug)]
 pub struct Bus {
@@ -57,6 +59,8 @@ impl Mix {
             check(s.width, 0., 2.)?;
             check(s.pan, -1., 1.)?;
             check(s.trim, -18., 12.)?;
+            check(s.crossfeed, 0., 1.)?;
+            check(s.normalize, 0., 1.)?;
             for b in s.bands {
                 check(b.hz, 20., 20000.)?;
                 check(b.db, -12., 12.)?;
@@ -113,6 +117,11 @@ pub struct Filter {
     lr: Frame,
     attack: f32,
     release: f32,
+    delay: usize,
+    crossfeed: f32,
+    pole: f32,
+    normalize: f32,
+    average: f32,
 }
 impl Filter {
     pub fn new(s: Strip, rate: f32) -> Self {
@@ -124,6 +133,11 @@ impl Filter {
             gate: if s.gate <= -80. { 0. } else { linear(s.gate) },
             ratio: 0.85 * s.compression,
             width: s.width,
+            delay: ((rate * 0.00032).round() as usize).clamp(1, 63),
+            crossfeed: s.crossfeed * 0.46,
+            pole: 1. - (-TAU * 1250. / rate).exp(),
+            normalize: s.normalize,
+            average: 1. - (-1. / (rate * 0.4)).exp(),
             lr: [g * (1. - s.pan.max(0.)), g * (1. + s.pan.min(0.))],
             attack: 1. - (-1. / (rate * 0.003)).exp(),
             release: 1. - (-1. / (rate * 0.12)).exp(),
@@ -136,6 +150,35 @@ pub struct Processor {
     delay: [[Frame; 2]; 10],
     envelope: f32,
     open: f32,
+    energy: f32,
+    correction: f32,
+    spatial: Spatial,
+}
+struct Spatial {
+    buf: [Frame; 64],
+    pos: usize,
+    low: Frame,
+}
+impl Default for Spatial {
+    fn default() -> Self {
+        Self {
+            buf: [[0.; 2]; 64],
+            pos: 0,
+            low: [0.; 2],
+        }
+    }
+}
+impl Spatial {
+    // Delayed, low-passed opposite ear for hard-panned headphone sources.
+    fn process(&mut self, x: Frame, f: &Filter) -> Frame {
+        let delayed = self.buf[(self.pos + 64 - f.delay) % 64];
+        self.buf[self.pos] = x;
+        self.pos = (self.pos + 1) % 64;
+        for (lp, v) in self.low.iter_mut().zip(delayed) {
+            *lp += f.pole * (v - *lp);
+        }
+        std::array::from_fn(|i| (x[i] + f.crossfeed * self.low[1 - i]) / (1. + f.crossfeed))
+    }
 }
 impl Processor {
     #[inline]
@@ -152,6 +195,11 @@ impl Processor {
                 *v = out;
             }
         }
+        let x = if f.crossfeed > 0. {
+            self.spatial.process(x, f)
+        } else {
+            x
+        };
         let peak = x[0].abs().max(x[1].abs());
         self.envelope += (peak - self.envelope)
             * if peak > self.envelope {
@@ -171,6 +219,17 @@ impl Processor {
         } else {
             self.open
         };
+        let mut gain = gain;
+        if f.normalize > 0. {
+            self.energy += f.average * (peak * peak - self.energy);
+            let target = if self.energy < 0.0001 {
+                1.
+            } else {
+                (0.126 / self.energy.sqrt()).clamp(0.25, 2.)
+            };
+            self.correction += (target - 1. - self.correction) * f.average;
+            gain *= 1. + f.normalize * self.correction;
+        }
         let m = (x[0] + x[1]) * 0.5;
         let s = (x[0] - x[1]) * 0.5 * f.width;
         [(m + s) * f.lr[0] * gain, (m - s) * f.lr[1] * gain]
@@ -207,6 +266,8 @@ mod tests {
             width: 1.,
             pan: 0.,
             trim: 0.,
+            crossfeed: 0.,
+            normalize: 0.,
         }
     }
     fn mix() -> Mix {
@@ -278,6 +339,20 @@ mod tests {
             p.run([1.; 2], &f);
         }
         assert!(p.run([1.; 2], &f)[0] < 0.4);
+    }
+    #[test]
+    fn headphone_delay_and_leveling() {
+        let mut s = strip();
+        s.normalize = 1.;
+        s.crossfeed = 1.;
+        let f = Filter::new(s, 48000.);
+        let mut p = Processor::default();
+        assert_eq!(p.run([1., 0.], &f)[1], 0.);
+        for _ in 0..96000 {
+            p.run([1., 0.], &f);
+        }
+        let out = p.run([1., 0.], &f);
+        assert!(out[1] > 0. && out[1] < out[0] && out[0] < 0.3);
     }
     #[test]
     fn overload() {

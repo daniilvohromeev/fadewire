@@ -1,28 +1,86 @@
 <!doctype html>
 <html lang="ru">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Fadewire</title>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="app.js"></script>
-</head>
-<body>
-  <header>
-    <div class="brand"><svg viewBox="0 0 56 48" width="38" height="34" aria-hidden="true"><path d="M6 24v7m11-17v26M28 6v26M39 8v16M50 8v5" stroke="currentColor" fill="none" stroke-width="7" stroke-linecap="round"/></svg>Fadewire</div>
-    <nav aria-label="Разделы"></nav>
-    <div class="profiles"><select id="profile" aria-label="Профиль"></select><button id="manage" title="Профили"></button></div>
-  </header>
-  <div id="transport"></div>
-  <main></main>
-  <footer></footer>
-  <div role="alert" hidden id="notice"></div>
-  <dialog>
-    <form method="dialog"><h2>Профили</h2><button aria-label="Закрыть" id="close"></button></form>
-    <p>Профиль хранит оба микса, эффекты и маршруты на этом компьютере. Изменения сохраняются автоматически.</p>
-    <input id="name" maxlength="32" aria-label="Название профиля" placeholder="Название профиля">
-    <div class="actions"><button id="copy" class="primary">Создать копию</button><button id="rename">Переименовать</button><button id="delete">Удалить</button></div>
-    <div class="actions"><button id="export">Экспорт JSON</button><button id="import">Импорт JSON</button><input id="file" type="file" accept=".json" hidden></div>
-    <p id="issue" role="alert"></p>
-  </dialog>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fadewire</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 56 48" width="38" height="34" aria-hidden="true">
+          <path
+            d="M6 24v7m11-17v26M28 6v26M39 8v16M50 8v5"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="7"
+            stroke-linecap="round"
+          />
+        </svg>
+        <svg
+          class="wordmark"
+          width="103"
+          height="25"
+          viewBox="0 0 124 26"
+          role="img"
+          aria-label="Fadewire"
+        >
+          <g
+            stroke="currentColor"
+            stroke-width="3.9"
+            fill="none"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 22V4h12M3 13h9" />
+            <path d="M28 10v12M28 16a6 6 0 1 1-12 0 6 6 0 0 1 12 0" />
+            <path d="M46 3v19M46 16a6 6 0 1 1-12 0 6 6 0 0 1 12 0" />
+            <path id="letter-e" d="M53 16h11c0-8-12-8-12 0 0 6 6 8 11 5" />
+            <path
+              d="m69 10 4 12 5-11 5 11 4-12M92 10v12M92 4v.3M99 10v12M99 16q1-6 7-6"
+            />
+            <path d="M110 16h11c0-8-12-8-12 0 0 6 6 8 11 5" />
+          </g>
+        </svg>
+      </div>
+      <nav aria-label="Разделы"></nav>
+      <div class="profiles">
+        <select id="profile" aria-label="Профиль"></select
+        ><button id="manage" title="Профили"></button>
+      </div>
+    </header>
+    <div id="transport"></div>
+    <main></main>
+    <footer></footer>
+    <div role="alert" hidden id="notice"></div>
+    <dialog>
+      <form method="dialog">
+        <h2>Профили</h2>
+        <button aria-label="Закрыть" id="close"></button>
+      </form>
+      <p>
+        Профиль хранит оба микса, эффекты и маршруты на этом компьютере.
+        Изменения сохраняются автоматически.
+      </p>
+      <input
+        id="name"
+        maxlength="32"
+        aria-label="Название профиля"
+        placeholder="Название профиля"
+      />
+      <div class="actions">
+        <button id="copy" class="primary">Создать копию</button
+        ><button id="rename">Переименовать</button
+        ><button id="delete">Удалить</button>
+      </div>
+      <div class="actions">
+        <button id="export">Экспорт JSON</button
+        ><button id="import">Импорт JSON</button
+        ><input id="file" type="file" accept=".json" hidden />
+      </div>
+      <p id="issue" role="alert"></p>
+    </dialog>
+  </body>
+</html>

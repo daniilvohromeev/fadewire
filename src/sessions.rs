@@ -108,3 +108,20 @@ pub fn sessions(
     .join()
     .map_err(|_| "Ошибка аудиосеанса".to_string())?
 }
+
+#[cfg(windows)]
+pub fn capture_sources() -> Result<Vec<(String, u32)>, String> {
+    let list = sessions(None, None, None)?;
+    Ok(list
+        .iter()
+        .map(|s| {
+            let repeated = list.iter().filter(|x| x.name == s.name).count() > 1;
+            let label = if repeated {
+                format!("{} ({})", s.name, s.pid)
+            } else {
+                s.name.clone()
+            };
+            (format!("App · {label}"), s.pid)
+        })
+        .collect())
+}
