@@ -85,7 +85,7 @@ const { chromium } = require("playwright"),
               window.updaterPolicy = args;
               if (changed)
                 window.releaseStatus = {
-                  current: "0.8.3-alpha.17",
+                  current: "0.8.4-alpha.18",
                   ready: false,
                   version: null,
                 };
@@ -95,7 +95,7 @@ const { chromium } = require("playwright"),
               if (window.badManifest)
                 throw Error("Подпись обновления недействительна");
               window.releaseStatus.version = window.updaterPolicy.previews
-                ? "0.8.4-alpha.18"
+                ? "0.8.5-alpha.19"
                 : null;
               return structuredClone(window.releaseStatus);
             }
@@ -133,6 +133,14 @@ const { chromium } = require("playwright"),
               if (window.rejectStream && args.slots.includes(6))
                 throw Error("No stream port");
               if (window.unavailable) throw Error("USB/IP unavailable");
+              if (
+                window.rejectFormat &&
+                args.formats.some((f) => f.encoding === window.rejectFormat)
+              )
+                throw Error("Format not available");
+              devices.formats = Object.fromEntries(
+                args.slots.map((slot, i) => [slot, args.formats[i]]),
+              );
               for (const id of args.slots) devices.sockets[id] ??= "mix" + id;
               if (!window.booted) {
                 window.booted = true;
@@ -279,6 +287,19 @@ const { chromium } = require("playwright"),
       [true, 1, 1, "Studio Headphones"],
     );
     await snap("empty");
+    assert.equal(
+      await page.textContent('[data-slot="1"] .cable-label'),
+      "16 бит · 48 кГц",
+    );
+    assert.equal(
+      await page
+        .locator("#profile")
+        .evaluate((el) => getComputedStyle(el).appearance),
+      "base-select",
+    );
+    await click("#profile");
+    await page.waitForSelector("#profile:open");
+    await page.keyboard.press("Escape");
     await click("#power");
     await page.waitForFunction(() => !busy && !running);
     await page.evaluate(() => {
@@ -467,6 +488,15 @@ const { chromium } = require("playwright"),
       ["Выключен", "USB Microphone", "Webcam"],
     );
     await click("#apply-channel");
+    await page.evaluate(() => (window.rejectFormat = "pcm32"));
+    await click("#add-channel");
+    await page.selectOption("#channel-sheet [data-encoding]", "pcm32");
+    await click("#apply-channel");
+    await page.waitForFunction(() => !busy && !running);
+    assert.deepEqual(await page.evaluate(() => window.slots), [1, 5]);
+    assert.equal(await page.locator(".channel").count(), 2);
+    await page.evaluate(() => (window.rejectFormat = ""));
+    await click("#notice");
     await click("#add-channel");
     await page.fill("#mix-name", "Общение");
     await click('[data-symbol="chat"]');
@@ -874,6 +904,59 @@ const { chromium } = require("playwright"),
     );
     await click("#power");
     await page.waitForFunction(() => window.started?.routes?.channels && !busy);
+    const chooseCable = async (slot, encoding, rate) => {
+      await click('[data-slot="' + slot + '"] .cable-label');
+      const selector = "#channel-sheet [data-encoding]";
+      await page.selectOption(selector, encoding);
+      if (encoding === "pcm24") {
+        assert.equal(
+          await page
+            .locator('#channel-sheet [data-rate] option[value="192000"]')
+            .count(),
+          0,
+        );
+      }
+      await page.selectOption("#channel-sheet [data-rate]", rate);
+      if (slot === 1 && encoding === "pcm24") await snap("channel-format");
+      await click("#apply-channel");
+      await page.waitForFunction(() => !busy && running);
+    };
+    await chooseCable(1, "pcm24", "48000");
+    await chooseCable(5, "pcm16", "44100");
+    assert.equal(
+      await page.textContent(game + " .cable-label"),
+      "24 бита · 48 кГц",
+    );
+    assert.equal(
+      await page.textContent(chat + " .cable-label"),
+      "16 бит · 48 кГц",
+    );
+    assert.equal(
+      await page.textContent('[data-slot="5"] .cable-label'),
+      "16 бит · 44,1 кГц",
+    );
+    await page.evaluate(() => (window.rejectFormat = "float32"));
+    await chooseCable(1, "float32", "96000");
+    assert.match(await page.textContent("#notice"), /Возвращён прежний формат/);
+    await click("#notice");
+    assert.equal(
+      await page.textContent(game + " .cable-label"),
+      "24 бита · 48 кГц",
+    );
+    await page.evaluate(() => (window.rejectFormat = ""));
+    await click("#preferences-btn");
+    await click("#stream-format summary");
+    await page.selectOption("#stream-format [data-encoding]", "pcm32");
+    await page.selectOption("#stream-format [data-rate]", "96000");
+    await click("#apply-stream-format");
+    await page.waitForFunction(
+      () => !busy && running && devices.formats[6].rate === 96000,
+    );
+    assert.match(
+      await page.textContent("#stream-format summary"),
+      /32 бита · 96 кГц/,
+    );
+    await page.keyboard.press("Escape");
     assert.deepEqual(
       await page.evaluate(() => window.started.routes.channels[0].targets),
       ["Studio Headphones", "Speakers"],
@@ -1160,6 +1243,18 @@ const { chromium } = require("playwright"),
           bounds(".wordmark").width < 60
         )
           result.push("caption sizing");
+        for (const label of document.querySelectorAll(
+          ".channel .cable-label",
+        )) {
+          const area = label.closest(".channel-info").getBoundingClientRect(),
+            r = label.getBoundingClientRect();
+          if (
+            !r.width ||
+            r.right > area.right + 1 ||
+            r.bottom > area.bottom + 1
+          )
+            result.push(["format", r.width, r.bottom - area.bottom]);
+        }
         for (const send of document.querySelectorAll(".channel .send")) {
           const r = send.getBoundingClientRect();
           const direction = send.classList.contains("to-stream")
@@ -1558,6 +1653,15 @@ const { chromium } = require("playwright"),
       "cobalt",
     );
     assert.equal(await page.locator("#profile").inputValue(), "1");
+    assert.equal(
+      await page.textContent(game + " .cable-label"),
+      "24 бита · 48 кГц",
+    );
+    await click("#profile");
+    await page.waitForSelector("#profile:open");
+    await snap("profile-picker");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator("#profile").inputValue(), "1");
     assert.equal(await page.evaluate(() => data.keys[2]), "Shift+F9");
     await click("footer .end");
     assert.ok(
@@ -1772,6 +1876,25 @@ const { chromium } = require("playwright"),
     await page.evaluate(() => sessionStorage.removeItem("audioFailure"));
     await click("#power");
     await page.waitForFunction(() => running && !busy);
+    await page.evaluate(() => {
+      profile().name = "Профильсдлиннымназваниембезпробела";
+      render();
+    });
+    const profileText = page.locator("#profile selectedcontent");
+    assert.ok(
+      await profileText.evaluate(
+        (el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth,
+      ),
+    );
+    assert.ok(
+      await page
+        .locator("#titlebar")
+        .evaluate((el) => el.clientWidth >= el.scrollWidth),
+    );
+    await click("#profile");
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => data.index === 0);
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {

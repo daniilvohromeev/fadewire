@@ -8,6 +8,7 @@ pub struct Devices {
     pub outputs: Vec<String>,
     pub inputs: Vec<String>,
     pub labels: BTreeMap<String, String>,
+    pub formats: BTreeMap<u32, usb::Format>,
     pub sockets: BTreeMap<u32, String>,
     pub default_output: String,
     pub default_input: String,

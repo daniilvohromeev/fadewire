@@ -169,6 +169,7 @@ document.addEventListener("keydown", (event) => {
   if (
     event.key === "Escape" &&
     !event.defaultPrevented &&
+    !(CSS.supports("selector(select:open)") && $("select:open")) &&
     drawerActive() &&
     !$("dialog[open]") &&
     !dragging
@@ -197,9 +198,10 @@ function bank() {
      return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${swatch(c.color)}">
    <div class="striphead">
      <button class="stripname" aria-controls="inspector" aria-expanded="false" title="Эквалайзер и обработка · ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
-     <button class="configure" aria-label="Оформление · ${n}" title="Название, значок и цвет">${icon("dots", 18)}</button>
+     <button class="configure" aria-label="Настройки · ${n}" title="Название, оформление и формат звука">${icon("dots", 18)}</button>
    </div>
-   <button class="source" aria-label="${i === mic() ? "Вход" : "Выход"} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
+   <div class="channel-info"><button class="source" aria-label="${i === mic() ? "Вход" : "Выход"} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
+   <button class="cable-label" title="Изменить формат · ${channelBadge(c)}" aria-label="Формат · ${n}">${esc(cableText(c.slot))}</button></div>
    ${lanes(i)}
    <div class="assignment">
      <div class="bus-title"><i class="${readySlot(c.slot) ? "present" : ""}"></i>${channelBadge(c)}</div>
@@ -220,6 +222,7 @@ function bank() {
     };
     q(".source").onclick = () => openDevices(i);
     q(".configure").onclick = () => openChannel(i);
+    q(".cable-label").onclick = () => openChannel(i, true);
     if (i === mic())
       q(".mic-path").onclick = () => {
         openSettings();
@@ -688,7 +691,14 @@ function openDevices(i) {
   };
   dialog.show();
 }
-function openChannel(i) {
+function refreshFormatLabels() {
+  for (const badge of $$(".channel .cable-label")) {
+    badge.textContent = cableText(+badge.closest(".channel").dataset.slot);
+  }
+  const drawer = $("#drawer-format");
+  if (drawer) drawer.textContent = cableText(+$(".editor").dataset.slot);
+}
+function openChannel(i, focusFormat = false) {
   if (busy) return;
   const dialog = $("#channel-sheet"),
     adding = i < 0;
@@ -698,11 +708,13 @@ function openChannel(i) {
   const isMic = c.slot === 5;
   let selectedIcon = c.symbol,
     selectedColor = c.color;
-  dialog.innerHTML = `<form method="dialog"><h2>${adding ? "Новый микс" : "Оформление канала"}</h2><button aria-label="Закрыть">${icon("close")}</button></form>
+  dialog.innerHTML = `<form method="dialog"><h2>${adding ? "Новый микс" : "Настройки канала"}</h2><button aria-label="Закрыть">${icon("close")}</button></form>
  <label class="field">Название<input id="mix-name" value="${esc(c.name)}" maxlength="28"></label>
  <div class="swatches">${choices.map((key, j) => `<button data-symbol="${key}" aria-label="${["Игра", "Чат", "Музыка", "Звук", "Наушники", "Эфир", "Приложения", "Динамик", "Микрофон"][j]}">${icon(key, 20)}</button>`).join("")}</div>
  <div class="swatches">${palette.map((color, j) => `<button data-paint="${color}" aria-label="Цвет ${j + 1}" style="--paint:${swatch(color)}"></button>`).join("")}</div>
+ ${formatFields(c.slot)}
  <div class="actions">${i > 0 && !isMic ? '<button id="remove-mix" class="danger">Удалить</button>' : ""}<button id="apply-channel" class="primary">${adding ? "Добавить микс" : "Сохранить"}</button></div><div role="alert" id="sheet-error"></div>`;
+  const readFormat = bindFormat(dialog);
   const preview = () => {
     dialog.style.setProperty("--accent", swatch(selectedColor));
     $$("[data-symbol]").forEach((b) =>
@@ -740,10 +752,12 @@ function openChannel(i) {
     }
     c.color = selectedColor;
     c.symbol = selectedIcon;
+    const format = readFormat();
     dialog.close();
     try {
-      if (adding) await applyTopology(() => insertChannel(c));
+      if (adding) await changeCable(c.slot, format, c);
       else {
+        await changeCable(c.slot, format);
         profile().channels[i] = c;
         syncLayout();
         save();
@@ -783,5 +797,6 @@ function openChannel(i) {
     dialog.style.removeProperty("--accent");
   };
   dialog.show();
-  $("#mix-name").select();
+  if (focusFormat) dialog.querySelector("[data-encoding]").focus();
+  else $("#mix-name").select();
 }

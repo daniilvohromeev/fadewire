@@ -30,7 +30,14 @@
     observer.observe(dialog, { attributes: true, attributeFilter: ["open"] });
   document.addEventListener("keydown", (event) => {
     const dialog = dialogs.find((d) => d.open);
-    if (event.key === "Escape" && dialog) {
+    if (
+      event.key === "Escape" &&
+      dialog &&
+      !(
+        CSS.supports("selector(select:open)") &&
+        dialog.querySelector("select:open")
+      )
+    ) {
       event.preventDefault();
       dialog.close();
     }

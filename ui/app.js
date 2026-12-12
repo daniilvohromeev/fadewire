@@ -112,6 +112,12 @@ const options = (items, x) =>
         `<option value="${i}" ${selected(i, x)}>${esc(name)}</option>`,
     )
     .join("");
+function pickerOptions(markup) {
+  return CSS.supports("appearance", "base-select")
+    ? "<button type='button'><selectedcontent></selectedcontent></button>" +
+        markup
+    : markup;
+}
 const db = (x) => (x > 0 ? "+" : "") + x.toFixed(1);
 function notify(message) {
   if ($("#preferences").open && $("#settings-note")) {
@@ -172,10 +178,13 @@ function render() {
   $("#preferences-btn").innerHTML = icon("gear", 19);
   $("#preferences-btn").onclick = openSettings;
   $("#preferences-btn").disabled = busy || skeleton;
-  $("#profile").innerHTML = options(
-    data.profiles.map((p) => p.name),
-    data.index,
+  $("#profile").innerHTML = pickerOptions(
+    options(
+      data.profiles.map((p) => p.name),
+      data.index,
+    ),
   );
+  $("#profile").title = profile().name;
   $("#profile").disabled = busy || skeleton;
   $("#manage").disabled = busy || skeleton;
   $("#transport").innerHTML =
@@ -271,6 +280,7 @@ function editor() {
   ];
   el.innerHTML = `<div class="drawer-head">
     <h2>${icon(symbols[channel], 22)}<span>${names[channel]}</span></h2>
+    <button id="drawer-format" class="cable-label" title="Формат канала">${esc(cableText(source.slot))}</button>
     <button id="panel-close" aria-label="Закрыть настройки канала" title="Закрыть · Esc">${icon("close")}</button>
   </div>
   <button id="drawer-device" title="Выбрать устройство">${icon(channel === mic() ? "mic" : "headphones", 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
@@ -317,6 +327,7 @@ function editor() {
   };
   bindSpatial(el);
   $("#panel-close").onclick = closeDrawer;
+  $("#drawer-format").onclick = () => openChannel(channel, true);
   $("#drawer-device").onclick = () => openDevices(channel);
   $("#fx").onclick = () => {
     effectsOpen = !effectsOpen;
@@ -688,10 +699,12 @@ $("#close").innerHTML = icon("close");
 $("#manage").onclick = () => {
   $("#name").value = profile().name;
   const list = devices.programs || [];
-  $("#trigger").innerHTML = selectHtml(
-    [...new Set([...list, profile().trigger].filter(Boolean))],
-    profile().trigger,
-    "Только вручную",
+  $("#trigger").innerHTML = pickerOptions(
+    selectHtml(
+      [...new Set([...list, profile().trigger].filter(Boolean))],
+      profile().trigger,
+      "Только вручную",
+    ),
   );
   $("#trigger").onchange = (e) => {
     const t = e.target.value;

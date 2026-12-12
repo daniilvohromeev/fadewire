@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.3-alpha.17"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.8.4-alpha.18"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -20,6 +20,14 @@ Add a mix when you need one. Choose a color, icon and name, then send it to any 
 ## Focus channel panel
 
 Click a strip name to open the inspector on the right. Only the effects list scrolls. The EQ curve and band controls stay visible. Adjust noise suppression, spatial amount and speaker angle without restarting playback. Close with the same name, the panel close button or Escape.
+
+## Virtual channel formats
+
+Click the format below a channel’s device or open **… → Настройки канала**. Set bit depth and sample rate separately for each virtual device. For the audience output, use **Настройки → Формат Fadewire Stream** while streaming is enabled. A change briefly interrupts playback and reattaches the selected virtual device. All profiles share that device setting.
+
+The default remains 16-bit stereo at 48 kHz. Try **24-bit PCM at 48 kHz** for a higher-resolution cable without rate conversion. The USB implementation offers PCM8/16 up to 192 kHz and PCM24/32 or float32 up to 96 kHz. DSP runs at 48 kHz in float32. Actual Windows acceptance of each format still needs hardware testing. See [supported combinations and recovery](docs/START-RU.md#формат-виртуальных-каналов).
+
+![Format selection in channel settings](docs/channel-format.png)
 
 ## Compact mixer
 
@@ -59,7 +67,7 @@ New stream configurations start with sends off. Add only the channels the audien
 
 ## Window controls
 
-The mixer header is the title bar. Drag an empty space or the wordmark, double-click to maximize or restore, and use the app mark or Alt+Space for the Windows system menu. The mixer adapts down to 480 × 400. Minimize keeps the window on the taskbar. Close or Alt+F4 hides the window in the tray and keeps the mix running. Left-click the icon or launch Fadewire again to restore the window. Right-click and select **Выйти** to exit.
+Open the profile selector in the title bar to switch mixes. The checkmark indicates the current profile. The pencil opens the profile editor. The mixer header is the title bar. Drag an empty space or the wordmark, double-click to maximize or restore, and use the app mark or Alt+Space for the Windows system menu. The mixer adapts down to 480 × 400. Minimize keeps the window on the taskbar. Close or Alt+F4 hides the window in the tray and keeps the mix running. Left-click the icon or launch Fadewire again to restore the window. Right-click and select **Выйти** to exit.
 
 **Автозапуск с Windows** under the gear is off by default. Choose **В трее** to launch in the tray at sign-in or **В трее со звуком** to also start the last mix, including the selected microphone and enabled broadcast feeds. This per-user setting stays separate from profile imports.
 
@@ -73,7 +81,7 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.3-alpha.17/Fadewire-0.8.3-alpha.17-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.8.4-alpha.18/Fadewire-0.8.4-alpha.18-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -117,7 +125,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.3-alpha.17-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.8.4-alpha.18-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

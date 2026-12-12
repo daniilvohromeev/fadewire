@@ -62,8 +62,11 @@ body {
   height: 28px;
 }
 #profile {
-  font-size: 12px;
-  padding-inline: 8px;
+  min-width: 108px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 18px;
 }
 #manage,
 #titlebar #preferences-btn {
@@ -370,4 +373,136 @@ dialog[open] {
   dialog {
     padding: 14px;
   }
+}
+
+/* Keep platform keyboard selection and the top-layer picker in WebView2. */
+@supports (appearance: base-select) {
+  select.picker,
+  select.picker::picker(select) {
+    appearance: base-select;
+  }
+  select.picker {
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    color: var(--text);
+  }
+  select.picker > button {
+    display: contents;
+  }
+  select.picker selectedcontent {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  select.picker::picker-icon {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border: solid var(--quiet);
+    border-width: 0 1.5px 1.5px 0;
+    transform: translateY(-2px) rotate(45deg);
+    margin-inline: 2px;
+  }
+  select.picker:open {
+    border-color: var(--brand);
+    background-color: var(--raised);
+  }
+  select.picker:open::picker-icon {
+    transform: translateY(2px) rotate(225deg);
+  }
+  select.picker::picker(select) {
+    padding: 4px;
+    margin-block: 5px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    box-shadow: 0 8px 24px var(--notice-shadow);
+    max-height: min(280px, 55vh);
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+  #profile::picker(select) {
+    min-width: 180px;
+    width: max-content;
+    max-width: min(310px, 55vw);
+    left: auto;
+    right: anchor(right);
+  }
+  select.picker option {
+    padding: 7px 10px;
+    align-items: center;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    gap: 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  select.picker option::checkmark {
+    color: var(--brand);
+    flex: none;
+  }
+  select.picker option:checked {
+    background: var(--active-panel, var(--raised));
+    color: var(--brand);
+  }
+  select.picker option:hover {
+    background-color: var(--raised);
+  }
+  select.picker option:focus-visible {
+    outline: 1px solid var(--brand);
+    outline-offset: -1px;
+  }
+}
+#profile-editor {
+  width: 440px;
+  padding: 18px;
+}
+#profile-editor h2 {
+  font-size: 18px;
+}
+#profile-editor p {
+  font-size: 13px;
+  margin: 10px 0 14px;
+}
+#profile-editor #issue:empty {
+  display: none;
+}
+#profile-editor .actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  margin-top: 10px;
+}
+#profile-editor button {
+  font-size: 13px;
+  padding-inline: 6px;
+}
+#profile-editor #close {
+  width: 30px;
+  min-height: 30px;
+  background: transparent;
+}
+#profile-editor #close:hover {
+  background: var(--raised);
+}
+#profile-editor .trigger {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 14px;
+}
+#trigger {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+  font-size: 13px;
 }

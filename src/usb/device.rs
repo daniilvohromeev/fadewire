@@ -1,19 +1,20 @@
 //! Single-direction, full-speed USB Audio Class 1.0 functions. Descriptor
 //! layout informed by Virtual Cables (BSD-2-Clause, see licenses/).
-use super::{PID_BASE, VID, capture, label};
+use super::{Format, PID_BASE, VID, capture, label};
 const STALL: i32 = -32;
-pub const PACKET: usize = 48 * 2 * 2;
 pub struct Device {
     slot: u32,
+    pub format: Format,
     pub active: bool,
     configured: bool,
     muted: bool,
     volume: i16,
 }
 impl Device {
-    pub fn new(slot: u32) -> Self {
+    pub fn new(slot: u32, format: Format) -> Self {
         Self {
             slot,
+            format,
             configured: false,
             active: false,
             muted: false,
@@ -55,6 +56,9 @@ impl Device {
             ]),
             (2, 0) => {
                 let input = capture(self.slot);
+                let encoding = self.format.encoding;
+                let rate = self.format.rate.to_le_bytes();
+                let packet = (self.format.packet() as u16).to_le_bytes();
                 let mut d = vec![
                     9,
                     2,
@@ -138,25 +142,25 @@ impl Device {
                     1,
                     if input { 3 } else { 1 },
                     1,
-                    1,
+                    encoding.tag(),
                     0,
                     11,
                     0x24,
                     2,
                     1,
                     2,
-                    2,
-                    16,
+                    encoding.bytes() as u8,
+                    (8 * encoding.bytes()) as u8,
                     1,
-                    0x80,
-                    0xbb,
-                    0,
+                    rate[0],
+                    rate[1],
+                    rate[2],
                     9,
                     5,
                     self.address(),
                     if input { 13 } else { 9 },
-                    PACKET as u8,
-                    0,
+                    packet[0],
+                    packet[1],
                     1,
                     0,
                     0,
@@ -210,10 +214,16 @@ impl Device {
             }
             (0x81, 10) if index <= 1 => vec![u8::from(index == 1 && self.active)],
             (0xa2, 0x81..=0x83) if index == self.address() as u16 && setup[3] == 1 => {
-                vec![0x80, 0xbb, 0]
+                self.format.rate.to_le_bytes()[..3].to_vec()
             }
             (0xa2, 0x84) => vec![1, 0, 0],
-            (0x22, 1) if payload == [0x80, 0xbb, 0] => vec![],
+            (0x22, 1)
+                if index == self.address() as u16
+                    && value == 0x100
+                    && payload == &self.format.rate.to_le_bytes()[..3] =>
+            {
+                vec![]
+            }
             (0x21 | 0xa1, _) if index == 0x200 => match (value, request) {
                 (0x100, 1) if !payload.is_empty() => {
                     self.muted = payload[0] != 0;
@@ -244,9 +254,38 @@ impl Device {
 mod tests {
     use super::*;
     #[test]
+    fn descriptors_match_packet_rate_and_encoding() {
+        use crate::usb::format::{Encoding::*, RATES};
+        for slot in [1, 5, 6] {
+            for encoding in [Pcm8, Pcm16, Pcm24, Pcm32, Float32] {
+                for &rate in RATES {
+                    let f = Format { rate, encoding };
+                    if !f.valid() {
+                        continue;
+                    }
+                    let mut d = Device::new(slot, f);
+                    let config = d.descriptor(2, 0).unwrap();
+                    let n = config.len();
+                    assert_eq!(config[n - 29], encoding.tag());
+                    assert_eq!(config[n - 22], encoding.bytes() as u8);
+                    assert_eq!(config[n - 21], (encoding.bytes() * 8) as u8);
+                    assert_eq!(&config[n - 19..n - 16], &rate.to_le_bytes()[..3]);
+                    assert_eq!(&config[n - 12..n - 10], &(f.packet() as u16).to_le_bytes());
+                    let addr = d.address();
+                    let actual = d.control(&[0xa2, 0x81, 0, 1, addr, 0, 3, 0], &[]).unwrap();
+                    assert_eq!(actual, &rate.to_le_bytes()[..3]);
+                    assert!(
+                        d.control(&[0x22, 1, 0, 1, addr, 0, 3, 0], &[1, 0, 0])
+                            .is_err()
+                    );
+                }
+            }
+        }
+    }
+    #[test]
     fn simplex_endpoints() {
         for slot in [1, 2, 3, 4, 5, 6, 7, 30] {
-            let d = Device::new(slot);
+            let d = Device::new(slot, Format::default());
             let config = d.descriptor(2, 0).unwrap();
             assert_eq!(config.len(), config[2] as usize);
             let mut off = 0;

@@ -1,9 +1,6 @@
 //! USB/IP 1.1.1 subset for local, full-speed audio only.
 //! Wire layout and timing reference: Virtual Cables, BSD-2-Clause.
-use super::{
-    PID_BASE, Port, VID, capture,
-    device::{Device, PACKET},
-};
+use super::{PID_BASE, Port, VID, capture, device::Device, format::Format};
 use std::{
     collections::VecDeque,
     io::{self, Read, Write},
@@ -49,15 +46,17 @@ fn request(s: &mut TcpStream, token: &str, slot: u32) -> io::Result<()> {
 }
 // One scratch area per endpoint. No PCM allocation on the deadline path.
 struct Scratch {
+    remainder: u32,
     samples: Vec<f32>,
     bytes: Vec<u8>,
 }
 const MAX_PACKETS: usize = 256;
 impl Scratch {
-    fn new() -> Self {
+    fn new(format: Format) -> Self {
         Self {
-            samples: vec![0.; MAX_PACKETS * PACKET / 2],
-            bytes: vec![0; MAX_PACKETS * PACKET],
+            remainder: 0,
+            samples: vec![0.; MAX_PACKETS * format.packet() / format.encoding.bytes()],
+            bytes: vec![0; MAX_PACKETS * format.packet()],
         }
     }
 }
@@ -88,7 +87,11 @@ impl Urb {
             n => n as usize,
         };
         let size = word(&h, 24) as usize;
-        if n > MAX_PACKETS || size > 65536 || word(&h, 12) > 1 || word(&h, 16) > 1 {
+        if n > MAX_PACKETS
+            || size > MAX_PACKETS * super::format::MAX_PACKET
+            || word(&h, 12) > 1
+            || word(&h, 16) > 1
+        {
             return Err(bad());
         }
         if word(&h, 12) == 0 {
@@ -133,13 +136,21 @@ impl Urb {
             return self.reply(w, -32, 0, &[]);
         }
         let limit = word(&self.header, 24) as usize;
+        let format = dev.format;
+        let width = format.encoding.bytes();
         let mut total = 0usize;
         for packet in self.packets.chunks_exact_mut(16) {
             let offset = word(packet, 0) as usize;
             let len = word(packet, 4) as usize;
-            if len > PACKET || offset + len > limit || !len.is_multiple_of(4) {
+            if len > format.packet() || offset + len > limit || !len.is_multiple_of(format.frame())
+            {
                 return Err(bad());
             }
+            let len = if incoming {
+                len.min(format.capture_len(&mut scratch.remainder))
+            } else {
+                len
+            };
             total += len;
             put(packet, 8, len as u32);
             put(packet, 12, 0);
@@ -147,7 +158,7 @@ impl Urb {
         if total > limit {
             return Err(bad());
         }
-        let samples = &mut scratch.samples[..total / 2];
+        let samples = &mut scratch.samples[..total / width];
         if incoming {
             samples.fill(0.);
         }
@@ -158,10 +169,9 @@ impl Urb {
                 for packet in self.packets.chunks_exact(16) {
                     let offset = word(packet, 0) as usize;
                     for chunk in
-                        self.bytes[offset..offset + word(packet, 4) as usize].chunks_exact(2)
+                        self.bytes[offset..offset + word(packet, 4) as usize].chunks_exact(width)
                     {
-                        *dst.next().ok_or_else(bad)? =
-                            i16::from_le_bytes([chunk[0], chunk[1]]) as f32 * gain / 32768.;
+                        *dst.next().ok_or_else(bad)? = format.encoding.decode(chunk) * gain;
                     }
                 }
             }
@@ -169,8 +179,8 @@ impl Urb {
         }
         if incoming {
             let out = &mut scratch.bytes[..total];
-            for (dst, s) in out.chunks_exact_mut(2).zip(samples.iter()) {
-                dst.copy_from_slice(&crate::bridge::pcm(*s * gain).to_le_bytes());
+            for (dst, s) in out.chunks_exact_mut(width).zip(samples.iter()) {
+                format.encoding.encode(*s * gain, dst);
             }
             self.reply(w, 0, total, out)
         } else {
@@ -203,11 +213,11 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
             }
         }
     });
-    let mut dev = Device::new(port.slot);
+    let mut dev = Device::new(port.slot, port.format);
     let mut writer = io::BufWriter::with_capacity(16384, stream);
     let mut pending = VecDeque::<Urb>::with_capacity(64);
     let mut cadence = super::timing::Cadence::default();
-    let mut scratch = Scratch::new();
+    let mut scratch = Scratch::new(port.format);
     #[cfg(windows)]
     let mut scheduling = None;
     let result = (|| -> io::Result<()> {
@@ -247,6 +257,9 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
             } else if word(&job.header, 16) == 0 {
                 match dev.control(&job.header[40..], &job.bytes) {
                     Ok(mut data) => {
+                        if !dev.active {
+                            scratch.remainder = 0;
+                        }
                         data.truncate(word(&job.header, 24) as usize);
                         let actual = if word(&job.header, 12) == 0 {
                             job.bytes.len()
@@ -284,10 +297,17 @@ mod tests {
         slot: u32,
         callback: impl FnMut(&mut [f32]) + Send + 'static,
     ) -> (TcpStream, std::thread::JoinHandle<io::Result<()>>) {
+        formatted_client(slot, Format::default(), callback)
+    }
+    fn formatted_client(
+        slot: u32,
+        format: Format,
+        callback: impl FnMut(&mut [f32]) + Send + 'static,
+    ) -> (TcpStream, std::thread::JoinHandle<io::Result<()>>) {
         let addr = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let mut c = TcpStream::connect(addr.local_addr().unwrap()).unwrap();
         c.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
-        let p = Arc::new(Port::new(slot));
+        let p = Arc::new(Port::new(slot, format));
         *p.callback.lock().unwrap() = Some(Box::new(callback));
         let handle = std::thread::spawn(move || serve(addr.accept()?.0, "fixture", p));
         let mut h = [0; 40];
@@ -343,19 +363,22 @@ mod tests {
         (c, handle)
     }
     fn audio_frame(slot: u32, seq: u32, bytes: &[u8]) -> Vec<u8> {
+        transfer(slot, seq, bytes, 192)
+    }
+    fn transfer(slot: u32, seq: u32, bytes: &[u8], packet: u32) -> Vec<u8> {
         let mut h = vec![0u8; 48];
         put(&mut h, 0, 1);
         put(&mut h, 4, seq);
         put(&mut h, 8, 65536 + slot);
         put(&mut h, 12, capture(slot) as u32);
         put(&mut h, 16, 1);
-        put(&mut h, 24, 1920);
+        put(&mut h, 24, packet * 10);
         put(&mut h, 32, 10);
         put(&mut h, 36, 1);
         h.extend(bytes);
         for i in 0u32..10 {
-            h.extend((i * 192).to_be_bytes());
-            h.extend(192u32.to_be_bytes());
+            h.extend((i * packet).to_be_bytes());
+            h.extend(packet.to_be_bytes());
             h.extend([0; 8]);
         }
         h
@@ -413,6 +436,52 @@ mod tests {
         }
         drop(mic);
         worker.join().unwrap().unwrap();
+    }
+    #[test]
+    fn simultaneous_formats_preserve_the_low_byte_and_fractional_capture_lengths() {
+        use crate::usb::format::Encoding::*;
+        let pcm24 = Format {
+            encoding: Pcm24,
+            rate: 48000,
+        };
+        let fractional = Format {
+            encoding: Float32,
+            rate: 44100,
+        };
+        let played = Arc::new(Mutex::new(Vec::new()));
+        let seen = played.clone();
+        let (mut game, g) =
+            formatted_client(1, pcm24, move |x| seen.lock().unwrap().extend_from_slice(x));
+        let (mut mic, m) = formatted_client(5, pcm24, |x| x.fill(-1. / 8388608.));
+        let (mut stream, s) = formatted_client(6, fractional, |x| x.fill(0.125));
+        game.write_all(&transfer(1, 5, &[1, 0, 0].repeat(960), 288))
+            .unwrap();
+        mic.write_all(&transfer(5, 5, &[], 288)).unwrap();
+        stream.write_all(&transfer(6, 5, &[], 360)).unwrap();
+        let mut reply = [0; 208];
+        game.read_exact(&mut reply).unwrap();
+        assert_eq!(*played.lock().unwrap(), vec![1. / 8388608.; 960]);
+        let mut recorded = [0; 48 + 2880 + 160];
+        mic.read_exact(&mut recorded).unwrap();
+        assert_eq!(&recorded[48..48 + 2880], &[255; 2880]);
+        let mut audio = [0; 48 + 441 * 8 + 160];
+        stream.read_exact(&mut audio).unwrap();
+        assert_eq!(word(&audio, 24), 441 * 8);
+        assert!(
+            audio[48..48 + 441 * 8]
+                .chunks_exact(4)
+                .all(|x| x == 0.125f32.to_le_bytes())
+        );
+        for i in 0..10 {
+            assert_eq!(
+                word(&audio, 48 + 441 * 8 + i * 16 + 8),
+                if i == 9 { 360 } else { 352 }
+            );
+        }
+        drop((game, mic, stream));
+        for h in [g, m, s] {
+            h.join().unwrap().unwrap();
+        }
     }
     #[test]
     fn rejects_unknown_import_and_bounds_requests() {

@@ -1,6 +1,9 @@
 //! Each slot exposes exactly one local USB Audio Class terminal via usbip-win2.
 //! No process loopback, virtual pair loop or external network listener.
 mod device;
+mod format;
+mod resample;
+pub use format::Format;
 mod protocol;
 mod timing;
 use std::{
@@ -37,15 +40,17 @@ pub fn label(slot: u32) -> String {
 type Handler = Box<dyn FnMut(&mut [f32]) + Send>;
 struct Port {
     slot: u32,
+    format: Format,
     online: AtomicBool,
     closed: AtomicBool,
     socket: Mutex<Option<TcpStream>>,
     callback: Mutex<Option<Handler>>,
 }
 impl Port {
-    fn new(slot: u32) -> Self {
+    fn new(slot: u32, format: Format) -> Self {
         Self {
             slot,
+            format,
             online: false.into(),
             closed: false.into(),
             socket: Mutex::new(None),
@@ -95,7 +100,7 @@ impl Drop for Attached {
     }
 }
 impl Attached {
-    fn start(slot: u32) -> Result<Self, String> {
+    fn start(slot: u32, format: Format) -> Result<Self, String> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
         let tcp = listener.local_addr().map_err(|e| e.to_string())?.port();
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -104,7 +109,7 @@ impl Attached {
             getrandom::u64().map_err(|e| e.to_string())?,
             getrandom::u32().map_err(|e| e.to_string())?
         );
-        let port = Arc::new(Port::new(slot));
+        let port = Arc::new(Port::new(slot, format));
         let thread_port = port.clone();
         let secret = token.clone();
         let worker = std::thread::spawn(move || {
@@ -139,9 +144,11 @@ impl Attached {
 #[derive(Default)]
 pub struct Hub(Mutex<BTreeMap<u32, Attached>>);
 impl Hub {
-    pub fn sync(&self, slots: &[u32]) -> Result<(), String> {
+    pub fn sync(&self, slots: &[u32], formats: &[Format]) -> Result<(), String> {
         let ids: BTreeSet<_> = slots.iter().copied().collect();
         if ids.len() != slots.len()
+            || formats.len() != slots.len()
+            || !formats.iter().all(|f| f.valid())
             || !ids.contains(&1)
             || !ids.contains(&MIC)
             || !ids.iter().all(|n| (1..=MAX_SLOT).contains(n))
@@ -150,14 +157,55 @@ impl Hub {
         }
         let mut current = self.0.lock().map_err(|e| e.to_string())?;
         current.retain(|_, a| a.port.online.load(Acquire));
-        for id in &ids {
+        let changed: Vec<_> = slots
+            .iter()
+            .zip(formats)
+            .filter_map(|(id, f)| current.get(id).filter(|a| a.port.format != *f).map(|_| *id))
+            .collect();
+        if !changed.is_empty() {
+            for id in &changed {
+                if current[id]
+                    .port
+                    .callback
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .is_some()
+                {
+                    return Err("Сначала остановите звук".into());
+                }
+            }
+            for id in &changed {
+                current.remove(id);
+            }
+            // Do not mistake a stale Windows endpoint for the replacement.
+            let until = Instant::now() + Duration::from_secs(5);
+            while crate::audio::devices()?
+                .sockets
+                .keys()
+                .any(|id| changed.contains(id))
+            {
+                if Instant::now() >= until {
+                    return Err("Windows не освободила виртуальный канал".into());
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+        for (id, format) in slots.iter().zip(formats) {
             if let std::collections::btree_map::Entry::Vacant(e) = current.entry(*id) {
-                e.insert(Attached::start(*id)?);
+                e.insert(Attached::start(*id, *format)?);
             }
         }
         // Close only this instance's TCP connections. Never detach other USB devices.
         current.retain(|id, _| ids.contains(id));
         Ok(())
+    }
+    pub fn formats(&self) -> Result<BTreeMap<u32, Format>, String> {
+        let map = self.0.lock().map_err(|e| e.to_string())?;
+        Ok(map
+            .iter()
+            .filter(|(_, a)| a.port.online.load(Acquire))
+            .map(|(&id, a)| (id, a.port.format))
+            .collect())
     }
     pub fn bind(
         &self,
@@ -174,7 +222,7 @@ impl Hub {
         if target.is_some() {
             return Err("Канал уже используется".into());
         }
-        *target = Some(Box::new(callback));
+        *target = Some(resample::adapt(port.format.rate, capture(id), callback));
         drop(target);
         Ok(Link(port))
     }

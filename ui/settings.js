@@ -53,6 +53,8 @@ function settingsBody() {
  ${
    streaming()
      ? `<label class="field">Выход для зрителей<select id="stream" ${disabled}><option value="virtual" ${selected("virtual", r.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, r.stream)}>Fadewire Stream + ссылка OBS</option></select></label>
+ <details id="stream-format"><summary>Формат Fadewire Stream · ${esc(cableText(6))}</summary>
+ ${formatFields(6)}<button class="primary" id="apply-stream-format">Применить формат</button></details>
  <p class="hint">В OBS выберите вход Fadewire Stream. Используйте только один источник звука микшера.</p>
  ${mix().chat !== null ? `<label class="field">Игра / чат в эфире<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}`
      : ""
@@ -122,6 +124,24 @@ function settingsBody() {
       render();
       settingsBody();
     };
+  if ($("#stream-format")) {
+    const button = $("#apply-stream-format");
+    const read = bindFormat($("#stream-format"), button);
+    button.onclick = async () => {
+      button.disabled = true;
+      box.inert = true;
+      try {
+        await changeCable(6, read());
+        settingsBody();
+        notify("Fadewire Stream · " + cableText(6));
+      } catch (error) {
+        settingsBody();
+        notify(error);
+      } finally {
+        box.inert = false;
+      }
+    };
+  }
   if ($("#stream-balance"))
     $("#stream-balance").oninput = (e) => {
       mix().buses[1].balance = e.target.value / 100;
@@ -172,13 +192,18 @@ function inventory(next) {
   }
   if (requiredSlots().every(readySlot)) connectionError = "";
 }
-async function connectVirtual() {
+async function connectVirtual(change) {
   if (running) return;
   const rev = ++inventoryRevision;
   connectionError = "";
   try {
-    const next = await invoke("connect_channels", { slots: requiredSlots() });
-    if (rev === inventoryRevision) inventory(next);
+    const slots = requiredSlots();
+    const next = await connectSlots(slots, change);
+    if (rev === inventoryRevision) {
+      inventory(next);
+      if (slots.some((id) => !next.formats?.[id]))
+        connectionError = "Виртуальные каналы не подключены";
+    }
   } catch (e) {
     if (rev !== inventoryRevision) return;
     try {
@@ -200,7 +225,10 @@ async function refreshDevices(background = false) {
     inventory(next);
     if (!running && !skeleton) {
       bank();
-    } else renderTiles();
+    } else {
+      renderTiles();
+      refreshFormatLabels();
+    }
     footer();
     await refreshApps();
   } catch (e) {
@@ -237,9 +265,7 @@ async function toggleStreaming() {
     // continues playing. Only stop after Windows exposes the new endpoint.
     let attached;
     if (wasRunning && !previous) {
-      attached = await invoke("connect_channels", {
-        slots: [...requiredSlots(), 6],
-      });
+      attached = await connectSlots([...requiredSlots(), 6]);
       if (!attached.sockets[6])
         throw Error("Windows не подключила Fadewire Stream");
     }
@@ -261,7 +287,7 @@ async function toggleStreaming() {
     save();
     if (initial)
       notify(
-        "Нажмите «Эфир» под нужными каналами. В OBS выберите вход Fadewire Stream.",
+        "Нажмите значок трансляции у нужных каналов. В OBS выберите вход Fadewire Stream.",
       );
   } catch (error) {
     r.stream = previous;
@@ -269,7 +295,7 @@ async function toggleStreaming() {
     if (running && !previous) {
       // Release a partially attached stream endpoint without touching playback.
       try {
-        inventory(await invoke("connect_channels", { slots: requiredSlots() }));
+        inventory(await connectSlots(requiredSlots()));
       } catch {}
     } else if (!running) {
       await connectVirtual();

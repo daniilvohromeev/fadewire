@@ -13,7 +13,7 @@
       var(--count),
       minmax(var(--strip-width), 1fr)
     );
-  grid-template-rows: 36px 30px minmax(190px, 1fr) 98px;
+  grid-template-rows: 36px 48px minmax(190px, 1fr) 98px;
 }
 .desk:not(.rows) .assignment {
   height: 98px;
@@ -122,7 +122,7 @@
   min-height: 0;
   position: relative;
   grid-template-rows: var(--caption-row);
-  grid-auto-rows: minmax(96px, 1fr);
+  grid-auto-rows: minmax(112px, 1fr);
   grid-template-columns: minmax(0, 1fr);
   overflow-y: auto;
   overflow-x: hidden;
@@ -155,9 +155,6 @@
   min-height: 0;
   gap: 0;
 }
-.desk.rows.streaming .programs {
-  grid-auto-rows: minmax(100px, 1fr);
-}
 .desk.rows.streaming .bank .channel .console-body {
   grid-template-rows: repeat(2, 44px);
   align-content: center;
@@ -167,7 +164,7 @@
 .desk.rows .bank .channel {
   grid-column: 1;
   grid-row: auto;
-  grid-template-rows: 30px 27px var(--tile-height);
+  grid-template-rows: 30px 44px var(--tile-height);
   align-content: center;
   border-left: none;
   border-bottom: 1px solid var(--line);
@@ -201,10 +198,49 @@
   width: 26px;
   min-height: 26px;
 }
-.desk.rows .channel .source {
+.channel-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.channel-info .cable-label,
+#drawer-format {
+  font-size: 11px;
+  color: var(--quiet);
+  font-weight: 500;
+  background: transparent;
+  width: auto;
+  min-height: 20px;
+  padding: 0 3px;
+  align-self: flex-start;
+  font-variant-numeric: tabular-nums;
+}
+.channel-info .cable-label {
+  margin-left: 12px;
+}
+#drawer-format {
+  margin-left: auto;
+  align-self: center;
+  min-height: 28px;
+}
+@container editor (max-height:450px) {
+  #drawer-format {
+    display: none;
+  }
+}
+.boot .channel-info .cable-label {
+  visibility: hidden;
+}
+.desk.rows .channel-info {
   grid-column: 1;
   grid-row: 2;
-  align-self: center;
+}
+.desk.rows .channel-info .cable-label {
+  padding: 0;
+  margin: 0;
+}
+.desk.rows .channel .source {
+  align-self: flex-start;
   justify-self: start;
   max-width: 100%;
   min-height: 23px;
@@ -405,7 +441,8 @@
   .rows .channel .stripname svg {
     width: 15px;
   }
-  .desk.rows .channel .source {
+  .desk.rows .channel .source,
+  .desk.rows .channel-info .cable-label {
     font-size: 10px;
   }
   .desk.rows .channel .lane .meter {
@@ -684,7 +721,7 @@
   }
   .desk.rows .programs,
   .desk.rows.streaming .programs {
-    grid-auto-rows: minmax(120px, 1fr);
+    grid-auto-rows: minmax(135px, 1fr);
   }
   .desk.rows .channel .tiles {
     flex-wrap: wrap;

@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="rows.css" />
     <script defer src="model.js"></script>
     <script defer src="mixer.js"></script>
+    <script defer src="formats.js"></script>
     <script defer src="settings.js"></script>
     <script defer src="pads.js"></script>
     <script defer src="shortcuts.js"></script>
@@ -71,8 +72,12 @@
 
       <div class="drag-space" aria-hidden="true"></div>
       <div class="profiles">
-        <select id="profile" aria-label="Профиль"></select
-        ><button id="manage" title="Профили"></button>
+        <select class="picker" id="profile" aria-label="Профиль"></select>
+        <button
+          id="manage"
+          title="Управление профилями"
+          aria-label="Управление профилями"
+        ></button>
       </div>
       <button
         id="preferences-btn"
@@ -140,15 +145,12 @@
       </div>
     </div>
     <div role="alert" hidden id="notice"></div>
-    <dialog aria-labelledby="profile-title">
+    <dialog id="profile-editor" aria-labelledby="profile-title">
       <form method="dialog">
         <h2 id="profile-title">Профили</h2>
         <button aria-label="Закрыть" id="close"></button>
       </form>
-      <p>
-        Профиль хранит оба микса, эффекты и выбранные устройства на этом
-        компьютере. Изменения сохраняются автоматически.
-      </p>
+      <p>Оба микса, эффекты и устройства сохраняются автоматически.</p>
       <input
         id="name"
         maxlength="32"
@@ -166,7 +168,10 @@
         ><input id="file" type="file" accept=".json" hidden />
       </div>
       <label class="trigger"
-        >Автопрофиль при воспроизведении<select id="trigger"></select
+        >Автопрофиль при воспроизведении<select
+          class="picker"
+          id="trigger"
+        ></select
       ></label>
       <p id="issue" role="alert"></p>
     </dialog>

@@ -26,10 +26,15 @@ use tauri::{Emitter, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[tauri::command]
-async fn devices() -> Result<audio::Devices, String> {
-    tauri::async_runtime::spawn_blocking(audio::devices)
-        .await
-        .map_err(|e| e.to_string())?
+async fn devices(engine: State<'_, Engine>) -> Result<audio::Devices, String> {
+    let hub = engine.hub.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut list = audio::devices()?;
+        list.formats = hub.formats()?;
+        Ok(list)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn start(
@@ -182,14 +187,18 @@ fn clip(engine: State<'_, Engine>, start: bool) -> Result<tauri::ipc::Response, 
 async fn connect_channels(
     engine: State<'_, Engine>,
     slots: Vec<u32>,
+    formats: Vec<usb::Format>,
 ) -> Result<audio::Devices, String> {
     let hub = engine.hub.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        hub.sync(&slots)?;
+        hub.sync(&slots, &formats)?;
         let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
         loop {
-            let list = audio::devices()?;
-            if slots.iter().all(|i| list.sockets.contains_key(i))
+            let mut list = audio::devices()?;
+            list.formats = hub.formats()?;
+            if slots
+                .iter()
+                .all(|i| list.sockets.contains_key(i) && list.formats.contains_key(i))
                 || std::time::Instant::now() >= until
             {
                 return Ok(list);
