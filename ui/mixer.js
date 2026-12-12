@@ -6,20 +6,27 @@ let dragging = null,
 const disabledState = () => (busy ? "disabled" : "");
 function hardwareSummary(i) {
   if (i === mic()) return display(routes().microphone) || "Выбрать микрофон";
-  const list = profile().channels[i].targets;
+  const list = running ? activeGraph.targets[i] : profile().channels[i].targets;
+  if (running && !list.length)
+    return activeGraph.stream ? "Только стрим" : "Нет выхода";
   if (!list.length)
     return display(backupActive || routes().monitor) || "Выбрать выход";
   return display(list[0]) + (list.length > 1 ? "  +" + (list.length - 1) : "");
 }
 function channelBadge(c) {
   if (c.slot === 5) {
-    const mode = routes().mic_mode;
+    if (!routes().microphone) return "Нет микрофона";
+    const mode = running ? activeGraph.mic_path : routes().mic_mode;
     if (mode === "original")
       return running ? "Физический вход · APO" : "Выбран режим APO";
-    return mode !== "stream_only" && readySlot(5)
+    return (mode === "virtual" && running) ||
+      (mode !== "stream_only" && readySlot(5))
       ? "Fadewire Mic"
       : "Только микс";
   }
+  if (running && activeGraph.missing.includes(c.slot))
+    return "Вход не подключён";
+  if (copySource(c)) return "Копии программ";
   return "Fadewire " + slotLabel(c.slot);
 }
 function channelTools() {
@@ -80,7 +87,13 @@ function bank() {
    .map((n, i) => {
      const c = profile().channels[i],
        badge = channelBadge(c),
-       available = readySlot(c.slot);
+       available = running
+         ? i === mic()
+           ? activeGraph.mic_path !== "none"
+           : !!activeGraph.slots[c.slot]
+         : i === mic()
+           ? !!routes().microphone
+           : readySlot(c.slot);
      const v = Math.round(b.levels[i] * 100);
      const label = esc(hardwareSummary(i));
      return `<section class="strip ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${c.color}">
@@ -162,12 +175,20 @@ function states() {
     el.querySelector(".solo").setAttribute("aria-pressed", b.solo[i]);
   });
 }
+function copySource(c) {
+  return running
+    ? activeGraph.copies.includes(c.slot)
+    : !readySlot(c.slot) && c.copies.length > 0;
+}
 function sessionTiles() {
   const byChannel = profile().channels.map(() => []);
   const seen = new Set();
+  const activePids = new Set(apps.filter((a) => a.active).map((a) => a.pid));
   const active = [...apps].sort((a, b) => Number(b.active) - Number(a.active));
   for (const app of active) {
-    if (!app.pid || seen.has(app.pid)) continue;
+    const key = app.pid + "@" + app.endpoint;
+    if (!app.pid || seen.has(key) || (!app.active && activePids.has(app.pid)))
+      continue;
     const index = profile().channels.findIndex(
       (c) =>
         c.slot !== 5 &&
@@ -176,12 +197,12 @@ function sessionTiles() {
     );
     if (index < 0) continue;
     byChannel[index].push(app);
-    seen.add(app.pid);
+    seen.add(key);
   }
   // Driver-free copies are explicit opt-ins. Never present them as a
   // Windows session or change the Windows policy when moving a copy.
   profile().channels.forEach((c, i) => {
-    if (i === mic() || readySlot(c.slot)) return;
+    if (i === mic() || !copySource(c)) return;
     for (const key of c.copies) {
       const name = key.slice(6);
       const live = active.find((a) => a.name === name);
@@ -291,6 +312,8 @@ async function moveSession(app, i) {
       mix().buses[0].muted[i] = true;
     }).catch(notify);
   }
+  if (running && activeGraph.slots[c.slot] !== device)
+    return notify("Перезапустите микшер, чтобы подключить этот вход.");
   if (!device || !readySlot(c.slot))
     return notify(
       "Сначала подключите виртуальное устройство " + slotLabel(c.slot),
@@ -298,7 +321,9 @@ async function moveSession(app, i) {
   try {
     await invoke("route_app", { pid: app.pid, name: app.name, device });
     await refreshApps();
-    if (!apps.some((x) => x.pid === app.pid && x.endpoint === device))
+    if (
+      !apps.some((x) => x.pid === app.pid && x.endpoint === device && x.active)
+    )
       notify(
         "Windows сохранила выход. Плитка переместится после переключения аудиосеанса.",
       );

@@ -5,7 +5,7 @@ Unicode True
 !error "Set DIST to the absolute staging directory"
 !endif
 Name "Fadewire"
-OutFile "${DIST}/Fadewire-0.3.0-alpha.4-Setup-x64.exe"
+OutFile "${DIST}/Fadewire-0.3.1-alpha.5-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Fadewire"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -36,7 +36,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Fadewire.lnk" "$INSTDIR\Fadewire.exe"
   WriteRegStr HKCU "${KEY}" "DisplayName" "Fadewire"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.3.0-alpha.4"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.3.1-alpha.5"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Fadewire.exe"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1

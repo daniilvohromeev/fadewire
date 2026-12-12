@@ -3,20 +3,26 @@
 namespace fadewirebus {
 struct Frame { int32_t left, right; };
 static_assert(sizeof(Frame) == 8, "stereo internal samples");
+// The two WaveRT pins may negotiate different PCM widths. Keep the queue
+// left-aligned so e.g. -0.5 maps to 0xc0000000 at every bit depth. Shifts
+// are unsigned and the narrower output drops only low-order precision.
 inline Frame decode(const uint8_t* bytes, uint32_t bits) {
-    Frame frame{}; int32_t* samples[] = {&frame.left, &frame.right};
-    uint32_t width = bits / 8;
-    for (uint32_t channel = 0; channel < 2; ++channel) {
+    Frame frame{};
+    int32_t* samples[] = {&frame.left, &frame.right};
+    const uint32_t width = bits / 8;
+    for (auto sample : samples) {
         uint32_t raw = 0;
         for (uint32_t b = 0; b < width; ++b) raw |= static_cast<uint32_t>(*bytes++) << (b * 8);
-        if (bits < 32 && (raw & (1u << (bits - 1)))) raw |= ~((1u << bits) - 1);
-        *samples[channel] = static_cast<int32_t>(raw);
+        *sample = static_cast<int32_t>(raw << (32 - bits));
     }
     return frame;
 }
 inline void encode(uint8_t* bytes, uint32_t bits, Frame frame) {
     uint32_t samples[] = {static_cast<uint32_t>(frame.left), static_cast<uint32_t>(frame.right)};
-    for (auto sample : samples) for (uint32_t b = 0; b < bits / 8; ++b) *bytes++ = static_cast<uint8_t>(sample >> (b * 8));
+    for (auto sample : samples) {
+        sample >>= (32 - bits);
+        for (uint32_t b = 0; b < bits / 8; ++b) *bytes++ = static_cast<uint8_t>(sample >> (b * 8));
+    }
 }
 class DelayLine {
 public:

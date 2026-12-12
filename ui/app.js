@@ -219,7 +219,11 @@ function go(i) {
 }
 function footer() {
   const output = bus
-    ? routes().stream
+    ? running
+      ? activeGraph.stream
+      : routes().stream === "virtual"
+        ? "Fadewire Stream"
+        : routes().stream
     : backupActive
       ? backupActive
       : routes().monitor;
@@ -485,6 +489,7 @@ function applications() {
           name: a.name,
           device: target.value,
         });
+        await refreshApps();
         notify(
           "Windows запомнила выход для " +
             a.name +
@@ -503,12 +508,17 @@ function applications() {
       refreshApps({ pid: a.pid, muted: !a.muted });
   });
 }
+let appRevision = 0;
 async function refreshApps(args = {}) {
+  const request = ++appRevision;
   try {
-    apps = await invoke("apps", args);
+    const snapshot = await invoke("apps", args);
+    if (request !== appRevision) return;
+    apps = snapshot;
     devices.programs = [...new Set(apps.map((a) => a.name))];
     appError = "";
   } catch (e) {
+    if (request !== appRevision) return;
     apps = [];
     appError = String(e);
   }
@@ -612,6 +622,7 @@ async function stop() {
   waiting = 0;
   await invoke("stop");
   running = false;
+  activeGraph = null;
   backupActive = false;
   drops = 0;
 }
@@ -622,17 +633,11 @@ async function power() {
   try {
     if (running) await stop();
     else {
+      inventoryRevision++;
       devices = await invoke("devices");
       rememberIds();
       const r = chooseRoutes();
-      await invoke("start", { routes: r, mix: mix() });
-      running = true;
-      if (
-        r.channels
-          .slice(0, -1)
-          .some((c) => !readySlot(c.slot) && !c.copies.length)
-      )
-        notify("Часть миксов ждёт виртуальные устройства Fadewire.");
+      await startGraph(r);
       update();
       page = 0;
       poll();
@@ -667,6 +672,7 @@ async function poll() {
       try {
         const previous = backupActive || routes().monitor;
         await stop();
+        inventoryRevision++;
         devices = await invoke("devices");
         rememberIds();
         const r = chooseRoutes();
@@ -676,8 +682,7 @@ async function poll() {
             (c, i) => c.targets.length !== r.channels[i].targets.length,
           )
         ) {
-          await invoke("start", { routes: r, mix: mix() });
-          running = true;
+          await startGraph(r);
           notify("Выход · " + display(r.monitor));
         } else
           notify(
@@ -828,6 +833,8 @@ async function boot() {
     render();
     return;
   }
+  native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
+  window.addEventListener("focus", scheduleDevices);
   const initial = refreshDevices();
   setTimeout(() => {
     if (skeleton) {

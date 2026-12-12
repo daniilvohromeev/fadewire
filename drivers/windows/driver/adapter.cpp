@@ -87,14 +87,16 @@ void Adapter::tick() {
         }
     } else {
         for (uint64_t i = 0; i < elapsed; ++i) {
-            if (r) {
+            // With a single open pin, keep its clock moving without building
+            // a backlog or counting a silent idle cable as an audio dropout.
+            if (r && c) {
                 auto frame = fadewirebus::decode(render->buffer + (render->position % render->frames) * render->frame_bytes, render->bits);
                 if (queue_.push(frame)) ++stats_.overrun_frames;
-                ++render->position; ++stats_.render_frames;
             }
+            if (r) { ++render->position; ++stats_.render_frames; }
             if (c) {
                 fadewirebus::Frame frame{};
-                if (!queue_.pull(frame)) ++stats_.underrun_frames;
+                if (r && !queue_.pull(frame)) ++stats_.underrun_frames;
                 fadewirebus::encode(capture->buffer + (capture->position % capture->frames) * capture->frame_bytes, capture->bits, frame);
                 ++capture->position; ++stats_.capture_frames;
             }

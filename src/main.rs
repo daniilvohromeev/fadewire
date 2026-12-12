@@ -9,6 +9,8 @@ mod driver;
 mod dsp;
 mod endpoints;
 mod frame;
+#[cfg(windows)]
+mod notifications;
 mod pads;
 #[cfg(windows)]
 mod policy;
@@ -31,7 +33,11 @@ async fn devices() -> Result<audio::Devices, String> {
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn start(engine: State<'_, Engine>, routes: Routes, mix: Mix) -> Result<(), String> {
+async fn start(
+    engine: State<'_, Engine>,
+    routes: Routes,
+    mix: Mix,
+) -> Result<crate::routes::Opened, String> {
     engine.start(routes, mix)
 }
 #[tauri::command]
@@ -167,6 +173,8 @@ fn main() {
         .manage(Engine::default())
         .manage(control::Midi::default())
         .setup(|app| {
+            #[cfg(windows)]
+            notifications::watch(app);
             control::tray(app)?;
             Ok(())
         })

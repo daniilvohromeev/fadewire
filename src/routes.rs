@@ -3,7 +3,7 @@ use crate::{
     driver::{MAX_SLOT, MIC, STREAM},
     endpoints::Devices,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
 #[derive(Deserialize, Clone, Debug)]
@@ -32,12 +32,71 @@ pub struct Routes {
     pub echo_delay: u32,
     pub monitor: String,
 }
+/// Snapshot of the opened graph. The UI must not infer the destination of live
+/// audio from the presence of a device that arrived *after* stream startup.
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Opened {
+    pub targets: Vec<Vec<String>>,
+    pub slots: BTreeMap<u32, String>,
+    pub copies: Vec<u32>,
+    pub missing: Vec<u32>,
+    pub mic_path: &'static str,
+    pub stream: String,
+}
 #[derive(Debug)]
 pub struct Plan {
     pub sources: Vec<(usize, String)>,
     pub sinks: Vec<(usize, String, Vec<usize>)>,
     pub mic: usize,
     pub missing: Vec<u32>,
+}
+impl Plan {
+    pub fn snapshot(&self, r: &Routes, d: &Devices) -> Opened {
+        let mut targets = vec![Vec::new(); r.channels.len()];
+        let mut slots = BTreeMap::new();
+        let mut copies = vec![];
+        let mut stream = String::new();
+        let mut mic_path = if r.microphone.is_empty() {
+            "none"
+        } else if r.mic_mode == MicMode::Original {
+            "original"
+        } else {
+            "stream_only"
+        };
+        for (i, source) in &self.sources {
+            let slot = r.channels[*i].slot;
+            if *i == self.mic {
+                continue;
+            }
+            if source.starts_with("App · ") {
+                if !copies.contains(&slot) {
+                    copies.push(slot);
+                }
+            } else if let Some(pair) = d.sockets.get(&slot) {
+                slots.insert(slot, pair.render.clone());
+            }
+        }
+        for (side, key, indices) in &self.sinks {
+            match side {
+                0 => {
+                    for &i in indices {
+                        targets[i].push(key.clone());
+                    }
+                }
+                1 => stream.clone_from(key),
+                2 => mic_path = "virtual",
+                _ => unreachable!(),
+            }
+        }
+        Opened {
+            targets,
+            slots,
+            copies,
+            missing: self.missing.clone(),
+            mic_path,
+            stream,
+        }
+    }
 }
 impl Routes {
     pub fn plan(&self, d: &Devices) -> Result<Plan, String> {
@@ -54,6 +113,9 @@ impl Routes {
         let mut missing = vec![];
         let mut slots = HashSet::new();
         let mut seen = HashSet::new();
+        if self.mic_mode == MicMode::Original && self.microphone.is_empty() {
+            return Err("Для эффекта выберите физический микрофон".into());
+        }
         if self.echo_delay > 200 {
             return Err("Задержка эха до 200 мс".into());
         }
@@ -128,6 +190,11 @@ impl Routes {
             } else {
                 missing.push(c.slot);
                 continue;
+            }
+            if i != mic && c.targets.is_empty() && stream.is_empty() {
+                return Err(
+                    "Для активного микса выберите наушники, колонки или выход стрима".into(),
+                );
             }
             for output in &c.targets {
                 add(0, output, i)?;
@@ -262,6 +329,41 @@ mod tests {
         );
         assert_eq!(p.sinks.iter().find(|x| x.0 == 2).unwrap().2, [42]);
         assert!(p.missing.is_empty());
+    }
+    #[test]
+    fn opened_graph_is_not_a_device_inventory() {
+        let (mut r, mut d) = setup();
+        d.sockets.remove(&37);
+        r.channels[1].copies = vec!["App · browser.exe".into(), "App · game.exe".into()];
+        let p = r.plan(&d).unwrap();
+        let opened = p.snapshot(&r, &d);
+        d.sockets.insert(
+            37,
+            Pair {
+                capture: "In · added".into(),
+                render: "new".into(),
+            },
+        );
+        assert_eq!(opened.mic_path, "virtual");
+        assert_eq!(opened.copies, [37]);
+        assert_eq!(opened.slots.len(), 1);
+        assert_eq!(opened.slots[&1], "r1");
+        assert_eq!(opened.targets[0], ["Phones", "Speakers"]);
+        assert!(opened.targets[2].is_empty());
+        assert_eq!(opened.stream, bridge::ENDPOINT);
+        r.mic_mode = MicMode::StreamOnly;
+        r.channels[1].copies.clear();
+        let reopened = r.plan(&d).unwrap().snapshot(&r, &d);
+        assert_eq!(reopened.mic_path, "stream_only");
+        assert!(reopened.copies.is_empty());
+        assert_eq!(reopened.slots[&37], "new");
+    }
+    #[test]
+    fn reject_game_with_no_output_even_when_microphone_is_active() {
+        let (mut r, d) = setup();
+        r.stream.clear();
+        r.channels[0].targets.clear();
+        assert!(r.plan(&d).is_err());
     }
     #[test]
     fn original_mode_does_not_open_a_virtual_mic() {

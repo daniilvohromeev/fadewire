@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.3.0-alpha.4"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.3.1-alpha.5"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -38,11 +38,11 @@ The mixer header is the title bar. Drag an empty space or the wordmark, double-c
 
 ## Try it
 
-**Private alpha · Windows 11 x64 · WebView2 Runtime.** The [Windows installer](https://github.com/daniilvohromeev/fadewire/releases/download/v0.3.0-alpha.4/Fadewire-0.3.0-alpha.4-Setup-x64.exe) and portable build contain the same Fadewire executable. Both are unsigned and cross-compiled. Playback and capture still need verification on a Windows machine.
+**Private alpha · Windows 11 x64 · WebView2 Runtime.** The [Windows installer](https://github.com/daniilvohromeev/fadewire/releases/download/v0.3.1-alpha.5/Fadewire-0.3.1-alpha.5-Setup-x64.exe) and portable build contain the same Fadewire executable. Both are unsigned and cross-compiled. Playback and capture still need verification on a Windows machine.
 
 **System components are embedded, unsigned and inactive in this build.** The Windows x64 executable contains FadewireBus and the Rust capture effect. Virtual endpoint installation needs a Microsoft-signed package. The [original microphone effect](drivers/windows/apo/README.md) additionally requires an extension for the target hardware. The mixer, process capture, session volume and local OBS stream work independently of driver installation.
 
-1. Extract the [portable ZIP](https://github.com/daniilvohromeev/fadewire/releases/download/v0.3.0-alpha.4/Fadewire-0.3.0-alpha.4-windows-x64.zip) and open **Fadewire.exe**. Start with low headphone volume.
+1. Extract the [portable ZIP](https://github.com/daniilvohromeev/fadewire/releases/download/v0.3.1-alpha.5/Fadewire-0.3.1-alpha.5-windows-x64.zip) and open **Fadewire.exe**. Start with low headphone volume.
 2. Play audio in a game or call. Open **Приложения** to adjust the application's Windows volume directly. These changes persist outside Fadewire.
 3. For processing, open **Маршруты**, choose a listening output, choose a physical microphone or add a process under **Захват программ без драйвера**. Press **Запустить**. Click a channel name to edit its EQ or dynamics.
 4. For a separate OBS mix select **OBS · Fadewire** under **Стрим**. Paste the temporary loopback URL into an OBS Media Source with Local File disabled. Refresh it after reopening Fadewire. Disable duplicate capture in OBS.

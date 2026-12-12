@@ -95,12 +95,32 @@ const { chromium } = require("playwright"),
             }
             if (key === "midi_ports") return ["Desk"];
             if (key === "obs_url") return "http://127.0.0.1:49731/test.wav";
-            if (key === "start") window.started = structuredClone(args);
+            if (key === "start") {
+              window.started = structuredClone(args);
+              const r = args.routes;
+              const playback = r.channels.slice(0, -1);
+              return {
+                targets: r.channels.map((c) => [...c.targets]),
+                slots: Object.fromEntries(
+                  playback
+                    .filter((c) => devices.sockets[c.slot])
+                    .map((c) => [c.slot, devices.sockets[c.slot].render]),
+                ),
+                copies: playback
+                  .filter((c) => !devices.sockets[c.slot] && c.copies.length)
+                  .map((c) => c.slot),
+                missing: playback
+                  .filter((c) => !devices.sockets[c.slot] && !c.copies.length)
+                  .map((c) => c.slot),
+                mic_path: r.microphone ? r.mic_mode : "none",
+                stream: r.stream,
+              };
+            }
             if (key === "apps" && window.activeApp)
               return [{ name: window.activeApp, active: true }];
             if (key === "devices") {
               await new Promise((r) => setTimeout(r, 140));
-              return devices;
+              return structuredClone(devices);
             }
             if (key === "apps") return structuredClone(window.sessions);
             if (key === "apply") window.applied = args.mix;
@@ -250,6 +270,37 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator('[data-slot="2"] .tile').count(), 1);
     await page.evaluate(() => (window.failRoute = false));
     await click("#notice");
+    // A stale virtual session must not mask a newly active hardware endpoint.
+    await page.evaluate(async () => {
+      const old = window.sessions[0];
+      old.active = false;
+      window.sessions.push({ ...old, active: true, endpoint: "Speakers" });
+      await refreshApps();
+    });
+    assert.equal(await page.locator('[data-slot="2"] .tile').count(), 0);
+    // One PID can legitimately play on two real, independent mix endpoints.
+    await page.evaluate(async () => {
+      window.sessions[0].active = true;
+      window.sessions.at(-1).endpoint = "game";
+      await refreshApps();
+    });
+    assert.equal(await page.locator('[data-slot="1"] .tile').count(), 4);
+    assert.equal(await page.locator('[data-slot="2"] .tile').count(), 1);
+    await page.evaluate(async () => {
+      window.sessions.pop();
+      await refreshApps();
+    });
+    // A Windows endpoint notification refreshes the hardware list without
+    // opening a dialog or mutating the saved multi-output selection.
+    await page.evaluate(() => {
+      window.devicesFixture.outputs.push("USB Speakers");
+      window.handlers["endpoints-changed"]();
+    });
+    await page.waitForFunction(() => devices.outputs.includes("USB Speakers"));
+    await click('[data-slot="1"] .source');
+    assert.equal(await page.locator(".target").count(), 4);
+    assert.equal(await page.locator(".target:checked").count(), 2);
+    await page.keyboard.press("Escape");
     await click("nav button:nth-child(2)");
     await snap("routes");
     await page.selectOption("#stream", "OBS · Fadewire");
@@ -533,6 +584,7 @@ const { chromium } = require("playwright"),
     await click("nav button:first-child");
     await page.evaluate(() => {
       window.devicesFixture.sockets = {};
+      devices.sockets = {};
       profile().channels[0].copies = ["App · Browser.exe"];
       render();
     });
@@ -545,6 +597,26 @@ const { chromium } = require("playwright"),
       await page.evaluate(() => profile().channels[0].copies.length),
       0,
     );
+    await click("#power");
+    await page.waitForFunction(() => running && !busy);
+    assert.equal(
+      await page.evaluate(() => activeGraph.mic_path),
+      "stream_only",
+    );
+    await page.evaluate(() => {
+      window.devicesFixture.sockets[5] = { render: "mic", capture: "In · mic" };
+      window.handlers["endpoints-changed"]();
+    });
+    await page.waitForFunction(() => readySlot(5));
+    assert.equal(
+      await page.evaluate(() => channelBadge(profile().channels.at(-1))),
+      "Только микс",
+    );
+    await click("#power");
+    await page.waitForFunction(() => !running && !busy);
+    await click("#power");
+    await page.waitForFunction(() => running && !busy);
+    assert.equal(await page.evaluate(() => activeGraph.mic_path), "virtual");
     assert.deepEqual(errors, []);
     console.log("UI checks passed");
   } finally {

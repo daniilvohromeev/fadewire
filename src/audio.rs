@@ -324,7 +324,7 @@ struct Worker {
     handle: std::thread::JoinHandle<()>,
 }
 impl Engine {
-    pub fn start(&self, r: Routes, m: Mix) -> Response<()> {
+    pub fn start(&self, r: Routes, m: Mix) -> Response<crate::routes::Opened> {
         m.validate()?;
         let mut worker = self.worker.lock().map_err(err)?;
         if worker.is_some() {
@@ -334,8 +334,8 @@ impl Engine {
         let (stop, rx) = std::sync::mpsc::channel();
         // Streams stay on the owner thread, including destruction.
         let handle = std::thread::spawn(move || match Self::open(r, m) {
-            Ok((shared, streams)) => {
-                let _ = reply.send(Ok(shared));
+            Ok((shared, streams, opened)) => {
+                let _ = reply.send(Ok((shared, opened)));
                 let _ = rx.recv();
                 drop(streams);
             }
@@ -343,16 +343,17 @@ impl Engine {
                 let _ = reply.send(Err(e));
             }
         });
-        let started = ready.recv().map_err(err)??;
+        let (started, opened) = ready.recv().map_err(err)??;
         *self.active.lock().map_err(err)? = Some(started);
         *worker = Some(Worker { stop, handle });
-        Ok(())
+        Ok(opened)
     }
-    fn open(r: Routes, m: Mix) -> Response<(Arc<Shared>, Streams)> {
+    fn open(r: Routes, m: Mix) -> Response<(Arc<Shared>, Streams, crate::routes::Opened)> {
         if r.channels.len() != m.strips.len() {
             return Err("Разное число каналов".into());
         }
-        let plan = r.plan(&devices()?)?;
+        let inventory = devices()?;
+        let plan = r.plan(&inventory)?;
         let original = r.mic_mode == MicMode::Original;
         if original && (r.microphone.is_empty() || r.echo) {
             return Err(
@@ -360,6 +361,7 @@ impl Engine {
                     .into(),
             );
         }
+        let opened = plan.snapshot(&r, &inventory);
         let groups = plan.sinks;
         let mut sources = vec![];
         for (i, name) in plan.sources {
@@ -481,11 +483,17 @@ impl Engine {
             s.play().map_err(err)?;
         }
         if original {
-            let direct =
-                crate::direct::Direct::connect(&r.microphone, &m, r.channels[plan.mic].denoise)?;
+            let direct = crate::direct::Direct::connect(
+                inventory
+                    .capture_guids
+                    .get(&r.microphone)
+                    .ok_or("Windows не сообщила GUID микрофона. Проверьте драйвер устройства.")?,
+                &m,
+                r.channels[plan.mic].denoise,
+            )?;
             shared.direct.store(Some(Arc::new(direct)));
         }
-        Ok((shared, streams))
+        Ok((shared, streams, opened))
     }
     pub fn stop(&self) -> Response<()> {
         let mut guard = self.worker.lock().map_err(err)?;

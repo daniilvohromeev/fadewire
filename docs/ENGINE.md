@@ -21,7 +21,9 @@ flowchart LR
 The diagram shows virtual microphone mode. In [Original mode](../drivers/windows/apo/README.md) the effect runs on the physical capture endpoint itself. Stream-only mode requires neither driver.
 
 - [routes.rs](../src/routes.rs) validates dynamic strip IDs, separates the physical mic and virtual sends, and groups simultaneous monitor outputs by hardware endpoint. Every sink gets its own queue and clock adaptation. An output shared by many strips is opened once. The master has a gain entry and no endpoint.
-- [endpoints.rs](../src/endpoints.rs) separates Fadewire pairs from hardware by Windows topology and a friendly-name fallback. It also excludes known software endpoints. Third-party drivers with ambiguous or misleading metadata need real-device testing.
+- [endpoints.rs](../src/endpoints.rs) uses [the connected adapter](https://learn.microsoft.com/en-us/windows/win32/api/devicetopology/nf-devicetopology-iconnector-getdeviceidconnectedto) and its PnP instance to identify Fadewire pairs. A friendly name is a label only. Conflicting or duplicate slots are unavailable. Hardware classification uses transport metadata. Unrecognized adapters may be omitted and need Windows validation.
+- [notifications.rs](../src/notifications.rs) debounces Core Audio changes on a worker thread. The UI refreshes after a device is attached, removed, renamed or made the Windows default. A notification does not switch a running microphone to a newly available virtual path. [The opened graph](../src/routes.rs) records physical sinks and the confirmed microphone mode after all streams start.
+- [direct.rs](../src/direct.rs) uses the capture endpoint GUID property returned by Windows to identify the effect. Device IDs used for session routing remain opaque.
 - [pads.rs](../src/pads.rs) receives mono PCM decoded in the WebView, keeps a single playback cursor and reads one sample per mic frame. Pad playback follows mic mute. The WebView stores imported clips in IndexedDB.
 - [audio.rs](../src/audio.rs) owns the CPAL streams on a dedicated thread. Each source sends stereo frames to bounded single-producer, single-consumer queues. Equal monitor destinations share a sink. A bus master controls all its sinks. Each sink has a separate limiter.
 - [process.rs](../src/process.rs) uses event-driven [Windows application loopback](https://learn.microsoft.com/en-us/samples/microsoft/windows-classic-samples/applicationloopbackaudio-sample/). Each selected executable has a capture watcher. It resolves the session PID every two seconds and reopens capture when it changes. Capture includes children. Multiple selected apps are processed independently before summing on the same fader.
@@ -59,14 +61,15 @@ The hardware checks below remain open. Record the Windows build, audio driver, d
 - [ ] Measure round-trip latency with a wired loopback, record CPU and working set while idle, visible and minimized, and monitor dropouts for at least an hour.
 
 
-## Alpha 4 local evidence
+## Alpha 5 local evidence
 
-The desktop and capture component compile for Windows x64. macOS tests exercise dynamic graph creation, shared device fan-out, simultaneous voice and pad delivery into two buses, mute, a live localhost WAV stream, KEMAR and the effect control protocol. The shared DSP tests run in both crates. The C++ queue test exercises PCM packing, wrap, overflow, underrun and eight independent cable queues. The 24-hour check simulates time.
+The desktop and capture component compile for Windows x64. macOS tests exercise dynamic graph creation, shared device fan-out, simultaneous voice and pad delivery into two buses, mute, a live localhost WAV stream, KEMAR and the effect control protocol. The shared DSP tests run in both crates. The C++ queue test exercises 900,000 frames across all nine input/output PCM bit-depth pairs, wrap, overflow, underrun and eight independent cable queues. The 24-hour check simulates time.
 
-The Playwright fixture tests loading, two starting channels, a 3-strip layout, more than eight mixes, app drag and click routing, failure handling, multiple destinations, icon and name changes, both mic modes, shortcuts, profiles and importing a generated WAV. Devices, Windows sessions and IPC responses are synthetic. None of these tests demonstrate installation, effective Windows app routing or OS audio delivery.
+The Playwright fixture tests loading, two starting channels, a 3-strip layout, more than eight mixes, app drag and click routing, failure handling, multiple destinations, icon and name changes, both mic modes, shortcuts, profiles and importing a generated WAV. The fixture also checks stale and simultaneous sessions on multiple endpoints, hardware change events and microphone changes across a restart. Devices, Windows sessions and IPC responses are synthetic. None of these tests demonstrate installation, effective Windows app routing or OS audio delivery.
 
 - [ ] With signed FadewireBus, set Game as Windows default, start a browser and voice chat and move only the chat tile. Confirm the change in Windows and through an independent recording of each receiving endpoint.
 - [ ] Select headphones and speakers simultaneously. Verify both, remove one and check clock drift over a long run.
+- [ ] Check independently selected PCM widths on the two ends of the same virtual device. Compare a reference tone at 16, 24 and 32 bits for level and polarity.
 - [ ] Run the [signed virtual cable isolation test](../drivers/windows/README.md) and the [physical capture gate](../drivers/windows/apo/README.md).
 - [ ] Time cold launch through first paint and device readiness on a Windows machine with multiple devices.
 

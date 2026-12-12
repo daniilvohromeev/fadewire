@@ -39,23 +39,38 @@ int main() {
         if(t<48+i) REQUIRE(f.left==0&&f.right==0);
         else REQUIRE(f.left==t+1-(48+i)&&f.right==i+100);
     }
-    // Packed PCM sign extension and byte-perfect roundtrips, including extrema.
-    for (uint32_t bits : {16u,24u,32u}) {
-        const uint32_t width=bits/8;
-        uint8_t bytes[8]{};
-        for (uint32_t i=0;i<100000;++i) {
-            Frame source{static_cast<int32_t>(i*2654435761u),static_cast<int32_t>(~(i*2246822519u))};
-            encode(bytes,bits,source);
-            uint8_t original[8]{};for(uint32_t b=0;b<width*2;++b)original[b]=bytes[b];
-            auto decoded=decode(bytes,bits);encode(bytes,bits,decoded);
-            for(uint32_t b=0;b<width*2;++b)REQUIRE(bytes[b]==original[b]);
-            uint32_t mask=bits==32?0xffffffffu:((1u<<bits)-1);
-            REQUIRE((static_cast<uint32_t>(decoded.left)&mask)==(static_cast<uint32_t>(source.left)&mask));
-            if(bits<32)REQUIRE((decoded.left<0)==((original[width-1]&0x80)!=0));
+    // Verify all sender/receiver bit-depth combinations against independent
+    // integer expectations. Include sign extremes, half-scale and values near zero.
+    const Frame edges[] = {{0, 0}, {-1, 1}, {INT32_MIN, INT32_MAX},
+                           {0x40000000, -0x40000000}, {-65536, 65536}, {255, -256}};
+    for (uint32_t from : {16u, 24u, 32u}) {
+        for (uint32_t to : {16u, 24u, 32u}) {
+            const auto mask = UINT32_MAX << (32 - (from < to ? from : to));
+            uint8_t in[10]{}, out[10]{};
+            const unsigned ni = from / 4, no = to / 4;
+            in[0] = in[ni+1] = 0x5a;
+            out[0] = out[no+1] = 0xe7;
+            q->reset(0);
+            for (uint32_t i = 0; i < 100000; ++i) {
+                Frame src = i < sizeof(edges)/sizeof(edges[0]) ? edges[i] :
+                    Frame{static_cast<int32_t>(i*2654435761u), static_cast<int32_t>(~(i*2246822519u))};
+                encode(in+1, from, src);
+                REQUIRE(!q->push(decode(in+1, from)));
+                Frame frame{};
+                REQUIRE(q->pull(frame));
+                encode(out+1, to, frame);
+                const auto decoded = decode(out+1, to);
+                REQUIRE(static_cast<uint32_t>(decoded.left) == (static_cast<uint32_t>(src.left) & mask));
+                REQUIRE(static_cast<uint32_t>(decoded.right) == (static_cast<uint32_t>(src.right) & mask));
+                REQUIRE(in[0] == 0x5a && in[ni+1] == 0x5a);
+                REQUIRE(out[0] == 0xe7 && out[no+1] == 0xe7);
+                if (from == to) for (unsigned j = 1; j <= ni; ++j) REQUIRE(in[j] == out[j]);
+            }
         }
-        Frame edges[]={{0,0},{-1,-1},{INT32_MIN,INT32_MAX}};
-        for(auto edge:edges){encode(bytes,bits,edge);auto decoded=decode(bytes,bits);encode(bytes,bits,decoded);}
     }
+    const uint8_t reference[] = {0, 0x40, 0, 0xc0};
+    const auto half = decode(reference, 16);
+    REQUIRE(half.left == 1073741824 && half.right == -1073741824);
     FrameClock clock; constexpr uint64_t frequency=10000019;
     clock.reset(0,frequency); uint64_t now=0,total=0;
     for (uint64_t i=1;i<2000000;++i) { now+=731+(i%97); total+=clock.advance(now); }
@@ -64,5 +79,5 @@ int main() {
     REQUIRE(clock.advance(frequency*86400)==48000ull*86400);
     clock.reset(100,frequency); REQUIRE(clock.advance(99)==0);
     clock.reset(0,0); REQUIRE(clock.advance(123456)==0);
-    std::puts("PASS: PCM16/24/32 packing, PCM32 exact delay, wraps, overflow, underrun, reset, 8-cable isolation, QPC drift and 24-hour accounting.");
+    std::puts("PASS: all 9 PCM16/24/32 depth pairs, PCM32 exact delay, wraps, overflow, underrun, reset, 8-cable isolation, QPC drift and 24-hour accounting.");
 }

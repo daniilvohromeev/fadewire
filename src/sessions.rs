@@ -71,7 +71,10 @@ pub fn sessions(
                 let Ok(all) = manager.GetSessionEnumerator() else {
                     continue;
                 };
-                for n in 0..all.GetCount()? {
+                let Ok(count) = all.GetCount() else {
+                    continue;
+                };
+                for n in 0..count {
                     let Ok(session) = all.GetSession(n) else {
                         continue;
                     };
@@ -84,9 +87,13 @@ pub fn sessions(
                     if id == 0 || id == std::process::id() {
                         continue;
                     }
-                    let active = session
-                        .GetState()
-                        .is_ok_and(|s| s == AudioSessionStateActive);
+                    let Ok(state) = session.GetState() else {
+                        continue;
+                    };
+                    if state == AudioSessionStateExpired {
+                        continue;
+                    }
+                    let active = state == AudioSessionStateActive;
                     let Ok(v) = session.cast::<ISimpleAudioVolume>() else {
                         continue;
                     };
@@ -104,18 +111,23 @@ pub fn sessions(
                     {
                         existing.active |= active;
                     } else {
+                        // A process can exit between enumeration and volume lookup.
+                        // A stale row should not blank every other app tile.
+                        let (Ok(volume), Ok(muted)) = (v.GetMasterVolume(), v.GetMute()) else {
+                            continue;
+                        };
                         list.push(Session {
                             pid: id,
                             endpoint: endpoint.clone(),
                             active,
                             name: label(id).unwrap_or_else(|| format!("PID {id}")),
-                            volume: v.GetMasterVolume()?,
-                            muted: v.GetMute()?.as_bool(),
+                            volume,
+                            muted: muted.as_bool(),
                         });
                     }
                 }
             }
-            list.sort_by_key(|s| s.name.to_lowercase());
+            list.sort_by_key(|s| (s.name.to_lowercase(), !s.active, s.pid));
             Ok(list)
         })();
         CoUninitialize();

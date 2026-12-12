@@ -6,7 +6,7 @@ import sys
 import zlib
 
 dist = Path(sys.argv[1])
-setup = (dist / "Fadewire-0.3.0-alpha.4-Setup-x64.exe").read_bytes()
+setup = (dist / "Fadewire-0.3.1-alpha.5-Setup-x64.exe").read_bytes()
 offset = setup.index(b"NullsoftInst") - 8
 end = offset + struct.unpack_from("<I", setup, offset + 24)[0]
 if zlib.crc32(setup[512:end-4]) != struct.unpack_from("<I", setup, end-4)[0]:

@@ -85,11 +85,11 @@ async function playPad(id) {
   if (mix().mic_off || mix().buses[0].muted[mic()])
     return notify("Включите микрофон");
   if (activePad === id) return stopPad();
-  const mode = routes().mic_mode;
+  const mode = activeGraph.mic_path;
   if (
-    (mode === "stream_only" || (mode === "auto" && !readySlot(5))) &&
-    !routes().stream &&
-    !profile().channels[mic()].targets.length &&
+    mode === "stream_only" &&
+    !activeGraph.stream &&
+    !activeGraph.targets[mic()].length &&
     !recording
   )
     return notify(

@@ -24,7 +24,7 @@ function routing() {
  <div class="settings">
  <label>Основное устройство<select id="monitor" ${disabled}>${selectHtml(out, r.monitor, "Выберите выход")}</select></label>
  <label>Стрим<select id="stream" ${disabled}>${selectHtml([...out, OBS], r.stream, "Без трансляции")}<option value="virtual" ${selected("virtual", r.stream)}>Fadewire Stream</option></select></label></div>
- <p>Выберите Fadewire Game выходом по умолчанию в Windows. Для игры и дополнительных миксов вход назначается автоматически. В микшере можно выбрать несколько устройств воспроизведения.</p>
+ <p>${!readySlot(1) ? "Виртуальный вход Game не подключён. Для работы без драйвера откройте «Захват программ без драйвера»." : devices.system_default === pair(1).render ? "Fadewire Game выбран выходом Windows. Программы с системным выходом попадают в микс «" + esc(profile().channels[0].name) + "»." : "Выберите Fadewire Game выходом по умолчанию в настройках звука Windows."} В микшере можно выбрать несколько устройств воспроизведения.</p>
  <div class="routing top"><span>Микс</span><span>Вход</span><span>Устройства</span><span>Шумоподавление</span></div>
  ${profile()
    .channels.map(
@@ -39,7 +39,7 @@ function routing() {
    .join("")}
  <div id="advanced"></div></section>`;
   $("#system").onclick = () => invoke("sound_settings").catch(notify);
-  $("#refresh").onclick = refreshDevices;
+  $("#refresh").onclick = () => refreshDevices();
   $$("[data-route-index]").forEach(
     (b) => (b.onclick = () => openChannel(+b.dataset.routeIndex)),
   );
@@ -79,25 +79,106 @@ async function provision(slots, install = true) {
     if (live) await power();
   }
 }
-async function refreshDevices() {
+let inventoryRevision = 0,
+  refreshTimer,
+  activeGraph = null;
+function scheduleDevices() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    // Avoid stealing focus from an open picker or resetting a fader in use.
+    if (
+      busy ||
+      skeleton ||
+      dragging ||
+      tileMenu ||
+      $("dialog[open]") ||
+      $(".fader input:active")
+    ) {
+      scheduleDevices();
+      return;
+    }
+    refreshDevices(true);
+  }, 300);
+}
+async function refreshDevices(background = false) {
   if (!native) return;
-  const wasOpen = $("#driver")?.open;
+  const revision = ++inventoryRevision;
   try {
-    devices = await invoke("devices");
+    const next = await invoke("devices");
+    if (revision !== inventoryRevision) return;
+    if (
+      background === true &&
+      (busy ||
+        dragging ||
+        tileMenu ||
+        $("dialog[open]") ||
+        $(".fader input:active"))
+    ) {
+      scheduleDevices();
+      return;
+    }
+    const same =
+      JSON.stringify({ ...devices, programs: null }) ===
+      JSON.stringify({ ...next, programs: null });
+    if (background === true && same) return;
+    devices = next;
     rememberIds();
     const r = routes();
-    if (!r.monitor) r.monitor = devices.default_output;
-    if (!r.microphone && !data.micInitialized) {
-      r.microphone = devices.default_input || "";
+    if (!r.monitor && !running) r.monitor = devices.default_output;
+    if (
+      !r.microphone &&
+      !data.micInitialized &&
+      !running &&
+      devices.default_input
+    ) {
+      r.microphone = devices.default_input;
       data.micInitialized = true;
     }
-    if (page === 1) routing();
-    else if (page === 0 && !running && !skeleton) bank();
+    if (page === 1) {
+      const expanded = $$("#advanced details[open]").map((el) => el.id);
+      routing();
+      for (const id of expanded) {
+        const d = document.getElementById(id);
+        if (d) d.open = true;
+      }
+    } else if (page === 0 && !skeleton) {
+      // A newly installed device does not change the already running graph.
+      if (!running) {
+        const x = $(".bank")?.scrollLeft || 0;
+        bank();
+        $(".bank").scrollLeft = x;
+      } else renderTiles();
+      await refreshApps();
+    } else if (page === 2) await refreshApps();
     footer();
-    if (wasOpen) openDriver();
+    if (
+      running &&
+      activeGraph &&
+      profile().channels.some(
+        (c) =>
+          c.slot !== 5 &&
+          readySlot(c.slot) &&
+          activeGraph.slots[c.slot] !== pair(c.slot).render,
+      )
+    ) {
+      notify(
+        "Появилось новое устройство микса. Остановите и запустите звук для подключения.",
+      );
+    }
   } catch (e) {
     notify(e);
   }
+}
+function startGraph(r) {
+  return invoke("start", { routes: r, mix: mix() }).then((opened) => {
+    activeGraph = opened;
+    running = true;
+    if (opened.missing.length)
+      notify(
+        "Не подключены устройства · " +
+          opened.missing.map(slotLabel).join(", "),
+      );
+  });
 }
 function requiredSlots() {
   const r = routes();

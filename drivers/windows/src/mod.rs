@@ -8,6 +8,7 @@ mod win;
 pub const MAX_SLOT: u32 = 9999;
 pub const MIC: u32 = 5;
 pub const STREAM: u32 = 6;
+#[cfg(windows)]
 pub fn slot_name(id: u32) -> String {
     match id {
         1 => "Game".into(),

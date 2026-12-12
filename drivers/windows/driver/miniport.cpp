@@ -122,8 +122,8 @@ STDMETHODIMP Wave::NewStream(PMINIPORTWAVERTSTREAM* out, PPORTWAVERTSTREAM port,
     auto s = new Stream(adapter_, port, capture_, bits);
     if (!s) return STATUS_INSUFFICIENT_RESOURCES;
     KIRQL irql; KeAcquireSpinLock(&adapter_->lock, &irql);
-    auto other = adapter_->streams[capture_ ? 0 : 1];
-    bool busy = adapter_->streams[capture_ ? 1 : 0] != nullptr || (other && other->bits != bits);
+    // Each direction still has one owner. The shared queue converts widths.
+    bool busy = adapter_->streams[capture_ ? 1 : 0] != nullptr;
     if (!busy) adapter_->streams[capture_ ? 1 : 0] = s;
     KeReleaseSpinLock(&adapter_->lock, irql);
     if (busy) { s->Release(); return STATUS_DEVICE_BUSY; }

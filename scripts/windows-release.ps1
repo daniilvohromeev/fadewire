@@ -34,7 +34,7 @@ function Sign-Fadewire([string]$Path) {
 }
 Sign-Fadewire "$dist\Fadewire.exe"
 Invoke-VerifiedCommand 'makensis.exe' @("/DDIST=$dist",'packaging\windows.nsi')
-$setup = Join-Path $dist 'Fadewire-0.3.0-alpha.4-Setup-x64.exe'
+$setup = Join-Path $dist 'Fadewire-0.3.1-alpha.5-Setup-x64.exe'
 Invoke-VerifiedCommand 'python' @('scripts/verify_setup.py',$dist)
 Sign-Fadewire $setup
 Get-FileHash -Algorithm SHA256 $setup

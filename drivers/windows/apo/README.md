@@ -2,7 +2,7 @@
 
 This workspace crate builds `fadewire_mic.dll`, a Windows 11 endpoint effect (EFX). It is designed to process the selected physical microphone for clients of its Windows audio graph. It does not create a virtual microphone. The FadewireBus cable and this component have independent signatures and deployment requirements.
 
-**Status in 0.3.0-alpha.4** — the unsigned DLL is embedded for reproducibility. No compatible signed hardware extension has been supplied. The UI will not install the unsigned effect. Without a handshake the desktop refuses to start Original mode. There has been no Windows Audio Engine validation.
+**Status in 0.3.1-alpha.5** — the unsigned DLL is embedded for reproducibility. No compatible signed hardware extension has been supplied. The UI will not install the unsigned effect. Without a handshake the desktop refuses to start Original mode. There has been no Windows Audio Engine validation.
 
 ## Data path
 

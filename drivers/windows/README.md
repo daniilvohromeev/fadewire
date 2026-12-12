@@ -8,7 +8,7 @@ Adapted under the [MIT license](LICENSE) from [Cableloom at 58f72a6](https://git
 
 Each mix has a stable numbered endpoint pair. Slots 1–4 map to Game, Chat, Media and Aux. Slot 5 is reserved for Mic and 6 for Stream. IDs 7–9999 are available for additional mixes. The active profile requests only the slots it needs. Each Windows installation is explicit and requires a signed package and UAC. The driver receives a validated slot list, and rolls back only newly created devices on failure. The limit is a device ID range, not a simultaneous throughput guarantee.
 
-For playback mixes the app consumes the capture side of each cable. For Mic and Stream the app sends to the render side. The [physical microphone effect](apo/README.md) uses neither side. The kernel transfer queue accepts 16/24/32-bit PCM. The desktop uses shared-mode float.
+For playback mixes the app consumes the capture side of each cable. For Mic and Stream the app sends to the render side. The [physical microphone effect](apo/README.md) uses neither side. The two pins accept 16/24/32-bit PCM independently. The kernel queue keeps left-aligned signed samples, preserving full-scale level and polarity across differing widths. An idle single-ended cable advances its clock without accumulating a stale audio backlog. The desktop uses shared-mode float.
 
 ## Build and verification
 
