@@ -1,10 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod bridge;
+mod control;
+#[path = "../drivers/windows/src/mod.rs"]
+mod driver;
 mod dsp;
+#[cfg(windows)]
+mod policy;
 #[cfg(windows)]
 mod process;
 mod sessions;
+mod spatial;
 mod voice;
 
 use audio::{Engine, Routes};
@@ -45,6 +52,18 @@ async fn apps(
     sessions::sessions(pid, volume, muted)
 }
 #[tauri::command]
+async fn route_app(pid: u32, name: String, device: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        policy::route(pid, name, device)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (pid, name, device);
+        Err("Доступно только в Windows 11".into())
+    }
+}
+#[tauri::command]
 fn system_mixer() -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -78,12 +97,45 @@ fn shortcuts(app: tauri::AppHandle, keys: Vec<String>) -> Result<(), String> {
     }
     Ok(())
 }
+#[tauri::command]
+fn obs_url() -> String {
+    bridge::url()
+}
+#[tauri::command]
+fn clip(engine: State<'_, Engine>, start: bool) -> Result<tauri::ipc::Response, String> {
+    engine.clip(start).map(tauri::ipc::Response::new)
+}
 fn main() {
+    #[cfg(windows)]
+    if let Some(action) = std::env::args().nth(1)
+        && matches!(action.as_str(), "--fadewire-install" | "--fadewire-remove")
+    {
+        std::process::exit(
+            if driver::provision(action == "--fadewire-install").is_ok() {
+                0
+            } else {
+                1
+            },
+        );
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Engine::default())
+        .manage(control::Midi::default())
+        .setup(|app| {
+            control::tray(app)?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             devices,
+            driver::driver_info,
+            driver::driver_delay,
+            driver::driver_change,
+            clip,
+            obs_url,
+            control::midi,
+            control::midi_ports,
+            control::hide_window,
             start,
             stop,
             apply,
@@ -91,6 +143,7 @@ fn main() {
             status,
             apps,
             system_mixer,
+            route_app,
             shortcuts
         ])
         .run(tauri::generate_context!())

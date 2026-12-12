@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.1.0-alpha.1"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.2.0-alpha.2"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -15,15 +15,17 @@
 
 ## Try it
 
-**Private alpha · Windows 11 x64 · WebView2 Runtime.** The portable build is unsigned and cross-compiled. Playback and capture still need verification on a Windows machine. No driver installation, account, cloud audio service or automatic recording.
+**Private alpha · Windows 11 x64 · WebView2 Runtime.** The [Windows installer](https://github.com/daniilvohromeev/fadewire/releases/download/v0.2.0-alpha.2/Fadewire-0.2.0-alpha.2-Setup-x64.exe) and portable build contain the same Fadewire executable. Both are unsigned and cross-compiled. Playback and capture still need verification on a Windows machine.
 
-1. Extract the [portable ZIP](https://github.com/daniilvohromeev/fadewire/releases/download/v0.1.0-alpha.1/Fadewire-0.1.0-alpha.1-windows-x64.zip) and open **Fadewire.exe**. Start with low headphone volume.
+**FadewireBus lives inside the app.** The Rust device controls and the x64 WaveRT driver are built together. Device installation stays disabled in this alpha pending Microsoft signing. The mixer, process capture, session volume and local OBS stream work independently of driver installation.
+
+1. Extract the [portable ZIP](https://github.com/daniilvohromeev/fadewire/releases/download/v0.2.0-alpha.2/Fadewire-0.2.0-alpha.2-windows-x64.zip) and open **Fadewire.exe**. Start with low headphone volume.
 2. Play audio in a game or call. Open **Приложения** to adjust the application's Windows volume directly. These changes persist outside Fadewire.
 3. For processing, open **Маршруты**, choose a listening output, then select at least one source. Press **Запустить**. Click a channel name to edit its EQ or dynamics.
-4. To send a different mix to OBS, select a separate playback endpoint under **Стрим**. Use the recording side of that virtual cable in OBS. Disable duplicate capture in OBS.
+4. For a separate OBS mix select **OBS · Fadewire** under **Стрим**. Paste the temporary loopback URL into an OBS Media Source with Local File disabled. Refresh it after reopening Fadewire. Disable duplicate capture in OBS.
 
 > **How routing works**
-> App and Loop copy an existing signal. The original keeps playing. App sources start muted on the personal bus to avoid echoes. For fully processed headphone audio, first route the original to a separate endpoint, such as an existing virtual cable. Fadewire does not install its own virtual devices yet.
+> App and Loop copy an existing signal. The original keeps playing. App sources start muted on the personal bus to avoid echoes. For fully processed headphone audio, first route the original to a separate endpoint, such as an existing virtual cable. See [driver status](drivers/windows/README.md) for the integrated device package.
 
 <details>
 <summary><strong>See the routing panel</strong></summary>
@@ -36,12 +38,13 @@
 
 | Control | What it does |
 | --- | --- |
-| **Two mixes** | Independent faders, solo, mute, master and game/chat balance. Per-channel monitor output overrides and a separate broadcast output. |
-| **Three source types** | Capture a physical input, a Windows playback endpoint or a specific application process tree. |
-| **Tone** | Drag ten parametric bands per channel. Set frequency, gain and Q numerically or start from one of five presets. |
+| **Two mixes** | Compact 28 × 12 px handles, 47 px pointer lanes, independent mute and solo, linked levels and game/chat balance. |
+| **Three source types** | Physical inputs, endpoint loopback or groups of up to eight application names per strip. Reconnect after process restart. |
+| **Tone** | Ten bands with peaks, shelves and cut filters. Eight presets, including three for games. App-triggered profiles. |
 | **Dynamics** | Trim, gate, compression, adaptive leveling, pan, stereo width, headphone crossfeed and linked peak limiting. |
-| **Speech** | Optional local RNNoise-derived suppression on 48 kHz sources. Converts speech to mono before processing. |
-| **Workflow** | Local profiles, JSON import/export, seven configurable global actions, live peak meters, one backup monitor and a Windows session mixer. |
+| **Speech** | Local RNNoise-derived suppression, monitor echo cancellation, five-second mic checks and a dedicated processed mic output. |
+| **Workflow** | Stable device IDs, ordered fallback, exclusions, Windows session routing, global shortcuts, tray menu and MIDI CC. |
+| **Spatial** | MIT KEMAR binaural processing, virtual speaker angle, stereo, quad, 5.1 and 7.1 inputs. |
 
 ## Development
 
@@ -56,7 +59,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo build --release --locked
 ```
 
-The result is `target/release/fadewire.exe`. Run the [Windows verification checklist](docs/ENGINE.md#windows-verification) with real devices before treating a build as stable.
+The result is `target/release/fadewire.exe`. To build the installer with the driver payload, run `scripts/windows-release.ps1` with the WDK and SDK installed. See [FadewireBus build and verification](drivers/windows/README.md). Run the [Windows verification checklist](docs/ENGINE.md#windows-verification) with real devices before treating a build as stable.
 
 | Project guide | Contents |
 | --- | --- |
@@ -66,3 +69,8 @@ The result is `target/release/fadewire.exe`. Run the [Windows verification check
 | [Contributing](CONTRIBUTING.md) | Checks, browser fixtures and packaging |
 
 Fadewire is an independent project. SteelSeries product names describe reference workflows only. No SteelSeries code, presets or artwork are included.
+
+
+## Credits
+
+The integrated virtual bus adapts [Cableloom](https://github.com/n3dypop/cableloom) under the [MIT license](drivers/windows/LICENSE). Spatial processing uses [KEMAR measurements](https://sound.media.mit.edu/resources/KEMAR.html) by Bill Gardner and Keith Martin, MIT Media Laboratory, 1994. See [data attribution](assets/NOTICE.txt).

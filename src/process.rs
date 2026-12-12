@@ -88,3 +88,67 @@ impl Capture {
         Ok(capture)
     }
 }
+
+/// Keep the same producer queues while the executable vanishes and returns.
+/// The capture closure is reused only after the previous capture thread exits.
+pub fn watch(
+    name: String,
+    feed: impl FnMut(&[Frame]) + Send + 'static,
+    waiting: Arc<std::sync::atomic::AtomicU32>,
+) -> crate::bridge::Task {
+    crate::bridge::Task::spawn(move |quit| {
+        let (tx, rx) = mpsc::channel();
+        let owner = Arc::new(std::sync::Mutex::new(feed));
+        let mut bound = None;
+        let mut capture = None;
+        let mut missing = false;
+        while !quit.load(Relaxed) {
+            let pid = crate::sessions::capture_sources()
+                .unwrap_or_default()
+                .into_iter()
+                .find(|(n, _)| n == &name)
+                .map(|(_, pid)| pid);
+            if pid != bound || rx.try_recv().is_ok() {
+                drop(capture.take());
+                bound = None;
+                if let Some(pid) = pid {
+                    let error = tx.clone();
+                    let input = owner.clone();
+                    if let Ok(c) = Capture::open(
+                        pid,
+                        move |frames| {
+                            // Only the active capture owns the feed. A reconnect always joins
+                            // the old thread first, so this try_lock never waits.
+                            if let Ok(mut f) = input.try_lock() {
+                                f(frames);
+                            }
+                        },
+                        move || {
+                            let _ = error.send(());
+                        },
+                    ) {
+                        bound = Some(pid);
+                        capture = Some(c);
+                    }
+                }
+            }
+            if bound.is_none() != missing {
+                missing = !missing;
+                if missing {
+                    waiting.fetch_add(1, Relaxed);
+                } else {
+                    waiting.fetch_sub(1, Relaxed);
+                }
+            }
+            for _ in 0..40 {
+                if quit.load(Relaxed) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+        if missing {
+            waiting.fetch_sub(1, Relaxed);
+        }
+    })
+}

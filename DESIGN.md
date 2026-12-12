@@ -42,7 +42,7 @@ typography:
     fontSize: "12px"
     fontWeight: 550
 rounded:
-  fader: "5px"
+  fader: "3px"
   control: "8px"
   group: "10px"
   panel: "15px"
@@ -86,8 +86,8 @@ components:
     rounded: "{rounded.panel}"
     padding: "24px 28px"
   fader-thumb:
-    width: "43px"
-    height: "18px"
+    width: "28px"
+    height: "12px"
     rounded: "{rounded.fader}"
   toggle:
     width: "34px"
@@ -153,3 +153,7 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 - Do keep the monitor and stream controls visible together.
 - Don't wrap a long device name across rows. Truncate it with an ellipsis.
 - Don't add a separate shadow or rounded frame around each strip.
+
+## Compact channel controls
+
+Use a 28 × 12 px thumb with a thin center mark on a 5 px track. Keep the 47 px pointer lane and keyboard range controls. The chain button links level changes across buses. Mute and solo stay independent. Keep the EQ type selector close to the frequency and gain controls. Use the routing disclosures for infrequent tasks such as virtual devices, groups, spatial setup, microphone tests and device priority.

@@ -7,11 +7,12 @@ cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 node --check ui/app.js
+node --check ui/features.js
 ```
 
 ## Browser fixtures
 
-Install Playwright locally for UI checks only. The test substitutes a device inventory, sessions, control bridge and stereo levels. It checks both window sizes, EQ dragging, bus isolation, profiles and microphone mute. It writes captures to the ignored review directory. Never use these fixtures as evidence of Windows audio performance.
+Install Playwright locally for UI checks only. The test substitutes a device inventory, sessions, control bridge and stereo levels. It checks both window sizes, fader geometry, filter types, linked gains, MIDI, device routing, group selection, auto-profile switching and the unsigned driver gate. It writes captures to the ignored review directory. Never use these fixtures as evidence of Windows audio performance.
 
 ```sh
 npm install --no-save --package-lock=false playwright
@@ -23,4 +24,4 @@ The console screenshots in `docs/` are captures from this test. The app icons ar
 
 ## Portable build
 
-Build with `cargo build --release --locked` on Windows. Include the executable, [quick start](docs/START-RU.md) and generated dependency notices in the archive. From the project root run `python scripts/notices.py > THIRD-PARTY-NOTICES.txt`. Verify the SHA-256 digest and archive contents before sharing within the private repository. Do not commit recordings, local profile exports or signing keys.
+Use `scripts/windows-release.ps1` for a combined WDK + desktop build. To compile UI and mixer alone without the WDK use `cargo build --release --locked` on Windows. The device manager is part of the executable. Include the executable, [quick start](docs/START-RU.md) and generated dependency notices in the archive. From the project root run `python scripts/notices.py THIRD-PARTY-NOTICES.txt`. Verify the SHA-256 digest and archive contents before sharing within the private repository. Do not commit recordings, local profile exports or signing keys.

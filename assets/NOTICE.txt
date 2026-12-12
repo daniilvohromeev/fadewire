@@ -1,0 +1,5 @@
+Horizontal impulse responses derived from HRTF Measurements of a KEMAR Dummy-Head Microphone
+by Bill Gardner and Keith Martin, MIT Media Lab, 1994. Copyright 1994 MIT Media Laboratory.
+https://sound.media.mit.edu/resources/KEMAR.html
+The compact archive is used with author attribution. Horizontal filters are converted
+to 48 kHz with a windowed sinc interpolator by scripts/hrtf.py.

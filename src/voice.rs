@@ -46,3 +46,56 @@ mod tests {
         }
     }
 }
+
+/// Normalized LMS filter for the *monitor* reference. A coarse delay is added
+/// upstream; this short adaptive tail tracks the direct acoustic path.
+#[derive(Default)]
+pub struct Echo {
+    weights: [[f32; 32]; 8],
+    ring: [[f32; 32]; 8],
+    head: usize,
+    power: f32,
+}
+impl Echo {
+    pub fn clean(&mut self, reference: f32, x: Frame) -> Frame {
+        self.head = (self.head + 255) % 256;
+        let buf = self.ring.as_flattened_mut();
+        let old = buf[self.head];
+        buf[self.head] = reference;
+        self.power = (self.power + reference * reference - old * old).max(0.);
+        let w = self.weights.as_flattened_mut();
+        let mut predicted = 0.;
+        for (i, c) in w.iter().enumerate() {
+            predicted += c * buf[(self.head + i) % 256];
+        }
+        let residual = (x[0] + x[1]) * 0.5 - predicted;
+        if self.power > 0.001 && residual.abs() < self.power.sqrt() * 0.5 {
+            let rate = 0.16 * residual / (0.01 + self.power);
+            for (i, c) in w.iter_mut().enumerate() {
+                *c = (*c + rate * buf[(self.head + i) % 256]).clamp(-1., 1.);
+            }
+        }
+        [x[0] - predicted, x[1] - predicted]
+    }
+}
+#[cfg(test)]
+mod echo_tests {
+    use super::*;
+    #[test]
+    fn learns_delayed_echo() {
+        let mut echo = Echo::default();
+        let mut delay = [0.; 30];
+        let mut err = 0.;
+        let mut seed = 42u32;
+        for i in 0..30000 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let x = (seed as i32 as f32) * 1e-10;
+            let y = echo.clean(x, [delay[i % 30]; 2]);
+            delay[i % 30] = 0.5 * x;
+            if i >= 29000 {
+                err += y[0] * y[0];
+            }
+        }
+        assert!(err < 0.005, "{err}");
+    }
+}

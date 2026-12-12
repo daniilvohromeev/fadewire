@@ -4,8 +4,9 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct Session {
-    pid: u32,
-    name: String,
+    pub active: bool,
+    pub pid: u32,
+    pub name: String,
     volume: f32,
     muted: bool,
 }
@@ -78,6 +79,9 @@ pub fn sessions(
                     if id == 0 || id == std::process::id() {
                         continue;
                     }
+                    let active = session
+                        .GetState()
+                        .is_ok_and(|s| s == AudioSessionStateActive);
                     let Ok(v) = session.cast::<ISimpleAudioVolume>() else {
                         continue;
                     };
@@ -89,9 +93,12 @@ pub fn sessions(
                             v.SetMute(flag, std::ptr::null())?;
                         }
                     }
-                    if !list.iter().any(|x| x.pid == id) {
+                    if let Some(existing) = list.iter_mut().find(|x| x.pid == id) {
+                        existing.active |= active;
+                    } else {
                         list.push(Session {
                             pid: id,
+                            active,
                             name: label(id).unwrap_or_else(|| format!("PID {id}")),
                             volume: v.GetMasterVolume()?,
                             muted: v.GetMute()?.as_bool(),
@@ -114,14 +121,6 @@ pub fn capture_sources() -> Result<Vec<(String, u32)>, String> {
     let list = sessions(None, None, None)?;
     Ok(list
         .iter()
-        .map(|s| {
-            let repeated = list.iter().filter(|x| x.name == s.name).count() > 1;
-            let label = if repeated {
-                format!("{} ({})", s.name, s.pid)
-            } else {
-                s.name.clone()
-            };
-            (format!("App · {label}"), s.pid)
-        })
+        .map(|s| (format!("App · {}", s.name), s.pid))
         .collect())
 }

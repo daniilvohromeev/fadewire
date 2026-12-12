@@ -358,8 +358,8 @@ main {
   margin-bottom: 16px;
 }
 .rail {
-  inset: 9px auto 9px 23px;
-  width: 7px;
+  inset: 6px auto 6px 24px;
+  width: 5px;
   position: absolute;
   border-radius: 5px;
   background: #0e0f14;
@@ -387,16 +387,20 @@ main {
   appearance: none;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--accent), white 22%),
-    var(--accent) 42%,
-    #201d2b 43% 54%,
-    var(--accent) 55%,
-    color-mix(in srgb, var(--accent), black 10%)
+    var(--accent) 45%,
+    #282333 45% 55%,
+    var(--accent) 55%
   );
-  width: 43px;
-  height: 18px;
-  border-radius: 5px;
-  box-shadow: 0 4px 6px #08080d99;
+  width: 28px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: 0 2px 3px #09091280;
+}
+.fader input:hover::-webkit-slider-thumb {
+  filter: brightness(1.12);
+}
+.fader input:active::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 .scale {
   position: absolute;
@@ -891,4 +895,137 @@ input::placeholder {
   .brand .wordmark {
     width: 88px;
   }
+}
+.buttons {
+  gap: 5px;
+}
+.buttons button {
+  width: 37px;
+  min-height: 30px;
+}
+.buttons .link,
+.master .buttons .link {
+  width: 31px;
+  color: var(--quiet);
+  background: transparent;
+}
+.buttons .link[aria-pressed="true"] {
+  color: var(--accent);
+  background: #353444;
+}
+.master .buttons .cut {
+  width: 78px;
+}
+.params {
+  gap: 4px;
+  padding-block: 8px;
+}
+.params select,
+.params input {
+  min-height: 28px !important;
+}
+details {
+  border-top: 1px solid var(--line);
+  padding: 0 3px;
+}
+summary {
+  cursor: pointer;
+  font-weight: 580;
+  padding: 13px 0;
+}
+summary::marker {
+  color: var(--brand);
+}
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.line,
+.obs,
+.line label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.line,
+.obs {
+  padding: 10px 0;
+  gap: 22px;
+}
+.line strong {
+  min-width: 110px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+.line label,
+.trigger,
+.obs label {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.line input[type="number"] {
+  width: 75px;
+}
+.line select {
+  max-width: 290px;
+}
+.line output {
+  width: 54px;
+  color: var(--brand);
+}
+.trigger,
+.obs label {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.obs label {
+  flex: 1;
+}
+.obs {
+  align-items: flex-end;
+}
+.obs input {
+  color: var(--text);
+}
+#hide {
+  margin-left: auto;
+}
+footer .end {
+  margin-left: 0;
+}
+@media (max-height: 755px) {
+  .params {
+    gap: 3px;
+    padding-block: 6px;
+  }
+  .params select,
+  .params input {
+    min-height: 25px !important;
+    height: 25px;
+  }
+}
+.row.approle {
+  grid-template-columns: 1.6fr 1.4fr 1.55fr 125px;
+}
+#driver-body pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--quiet);
+}
+#advanced details[open] {
+  padding-bottom: 10px;
+}
+#advanced summary:hover,
+.page summary:hover {
+  color: var(--brand);
+}
+#advanced .line button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.line input[type="range"] {
+  width: clamp(110px, 13vw, 230px);
 }

@@ -1,21 +1,18 @@
-# Coverage and next milestones
+# Coverage and verification
 
-The starting point is the workflow described in SteelSeries documentation for the [mixer](https://support.steelseries.com/hc/en-us/articles/16954265292173-How-does-Sonar-work), [streaming](https://support.steelseries.com/hc/en-us/articles/13761015491725-Setting-up-Sonar-for-Streaming) and [device manager](https://support.steelseries.com/hc/en-us/articles/34430664112909-Sound-Device-Manager). The implementation and presets are original.
+Reference workflows come from the SteelSeries [mixer](https://support.steelseries.com/hc/en-us/articles/16954265292173-How-does-Sonar-work), [streaming](https://support.steelseries.com/hc/en-us/articles/13761015491725-Setting-up-Sonar-for-Streaming) and [device manager](https://support.steelseries.com/hc/en-us/articles/34430664112909-Sound-Device-Manager). Fadewire has its own UI, routing model and presets.
 
-| Area | In the alpha | Remaining work |
+| Area | Implemented in 0.2 | Remaining validation or limits |
 | --- | --- | --- |
-| Mixer | Five source strips and master, personal and broadcast levels | Multiple applications per strip, automatic reconnection after process restart |
-| Windows routing | App capture, endpoint loopback, physical inputs, Windows volume and mute | Signed virtual playback endpoints and a virtual microphone. Persistent per-app routing inside Fadewire |
-| Streaming | Independent mix to a second output | Built-in stream endpoint for OBS and linked level controls |
-| Headphones | Stereo width, balance and crossfeed | Multichannel decoding, binaural HRTF rendering and spatial calibration |
-| Voice | Neural mono denoising, gate, compression, leveling | Echo cancellation, test recordings and more sample rates |
-| Devices | Per-channel monitor assignment, one shared backup | Ordered backup lists, exclusions, stable device identifiers and plug/unplug stress testing |
-| Controls | Seven global actions and local profiles | Per-channel key maps, device shortcuts, tray controls and supported hardware integration |
-| EQ | Ten peaking filters per strip, five presets, JSON profiles | Shelf and cut filters, per-game libraries and per-app profile switching |
+| Mixer | Five strips, master, linked gain, two independent buses, eight apps per strip and executable-name reconnection | Test live process trees and overlapping parent/child sessions |
+| Windows routing | Persistent Windows 11 per-app output, input and endpoint capture, monitor overrides | The Windows policy API is undocumented. Verify fallback using the system mixer |
+| Virtual devices | Integrated [FadewireBus](../drivers/windows/README.md), six named pairs, diagnostics, provisioning and removal | Microsoft-signed package, installation and live routing still required |
+| Streaming | Local OBS Media Source, independent stream device and processed mic output | Check OBS reconnect, latency and long sessions |
+| Headphones | Stereo crossfeed, quad, 5.1 and 7.1 downmix, KEMAR binaural processing and adjustable angle | Test real multichannel devices. App capture is stereo |
+| Voice | Mono denoising with rate conversion, adaptive monitor echo suppression and a five-second test | Test double talk and measure acoustic delay |
+| Devices | Stable endpoint IDs, ordered fallback and exclusions | Physical hotplug, reconnect, driver upgrade and sleep/wake |
+| Controls | 44 assignable commands, tray, seven MIDI CC mappings | Test MIDI hardware. No vendor-specific headset wheel protocol |
+| EQ | Peak, low/high shelves and cuts, eight presets, app-linked profiles and JSON | Tune presets with user listening tests |
+| Distribution | One desktop executable with integrated driver payload, per-user installer and portable ZIP | Windows signing credentials, verified install and removal, hardware benchmarks |
 
-## Release gates
-
-1. **Hardware validation.** Complete the [Windows test matrix](ENGINE.md#windows-verification) and address capture failures or dropouts. Collect latency numbers alongside CPU and memory.
-2. **Native routing.** Separate the user-mode audio engine from a signed virtual-device package. Test installation, coexistence with other devices, upgrades and rollback on clean Windows systems.
-3. **Spatial and voice processing.** Measure channel placement, speech intelligibility and added delay. Keep every additional processor optional.
-4. **Distribution.** Ship a signed installer after verifying diagnostics, data removal, crash recovery and safe device defaults.
+See [hardware verification](ENGINE.md#windows-verification) for acceptance checks. No feature or speed parity claim is made.

@@ -1,9 +1,15 @@
 """Generate third-party notices for the portable Windows build."""
 import json
+import sys
 import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+if len(sys.argv)>1:
+    sys.stdout = open(sys.argv[1], "w", encoding="utf-8")
+print(Path("assets/NOTICE.txt").read_text())
+print("FadewireBus, adapted from Cableloom, commit 58f72a6abc0aec3672561c4c81c6618344f64643")
+print(Path("drivers/windows/LICENSE").read_text())
 metadata = json.loads(subprocess.check_output([
     "cargo", "metadata", "--locked", "--format-version", "1",
     "--filter-platform", "x86_64-pc-windows-msvc",

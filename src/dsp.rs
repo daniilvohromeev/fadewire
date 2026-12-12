@@ -7,7 +7,17 @@ pub const CHANNELS: usize = 5;
 pub const MASTER: usize = CHANNELS;
 
 #[derive(Clone, Copy, Deserialize, Serialize, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    Peak,
+    LowShelf,
+    HighShelf,
+    LowPass,
+    HighPass,
+}
+#[derive(Clone, Copy, Deserialize, Serialize, Debug)]
 pub struct Band {
+    pub shape: Shape,
     pub hz: f32,
     pub db: f32,
     pub q: f32,
@@ -97,15 +107,53 @@ impl Peak {
         let a = linear(b.db * 0.5);
         let w = TAU * (b.hz / rate).min(0.475);
         let alpha = w.sin() / (2. * b.q);
-        let norm = 1. / (1. + alpha / a);
-        let c = -2. * w.cos() * norm;
-        Self([
-            (1. + alpha * a) * norm,
-            c,
-            (1. - alpha * a) * norm,
-            c,
-            (1. - alpha / a) * norm,
-        ])
+        let c = w.cos();
+        let k = 2. * a.sqrt() * alpha;
+        let plus = a + 1.;
+        let minus = a - 1.;
+        let [b0, b1, b2, a0, a1, a2] = match b.shape {
+            Shape::Peak => [
+                1. + alpha * a,
+                -2. * c,
+                1. - alpha * a,
+                1. + alpha / a,
+                -2. * c,
+                1. - alpha / a,
+            ],
+            Shape::LowPass => [
+                (1. - c) * 0.5,
+                1. - c,
+                (1. - c) * 0.5,
+                1. + alpha,
+                -2. * c,
+                1. - alpha,
+            ],
+            Shape::HighPass => [
+                (1. + c) * 0.5,
+                -1. - c,
+                (1. + c) * 0.5,
+                1. + alpha,
+                -2. * c,
+                1. - alpha,
+            ],
+            Shape::LowShelf => [
+                a * (plus - minus * c + k),
+                2. * a * (minus - plus * c),
+                a * (plus - minus * c - k),
+                plus + minus * c + k,
+                -2. * (minus + plus * c),
+                plus + minus * c - k,
+            ],
+            Shape::HighShelf => [
+                a * (plus + minus * c + k),
+                -2. * a * (minus + plus * c),
+                a * (plus + minus * c - k),
+                plus - minus * c + k,
+                2. * (minus - plus * c),
+                plus - minus * c - k,
+            ],
+        };
+        Self([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
     }
 }
 #[derive(Clone, Copy)]
@@ -127,9 +175,10 @@ impl Filter {
     pub fn new(s: Strip, rate: f32) -> Self {
         let g = linear(s.trim);
         Self {
-            bands: s
-                .bands
-                .map(|b| (s.eq && b.db != 0.).then(|| Peak::new(b, rate))),
+            bands: s.bands.map(|b| {
+                (s.eq && (b.db != 0. || matches!(b.shape, Shape::LowPass | Shape::HighPass)))
+                    .then(|| Peak::new(b, rate))
+            }),
             gate: if s.gate <= -80. { 0. } else { linear(s.gate) },
             ratio: 0.85 * s.compression,
             width: s.width,
@@ -251,7 +300,7 @@ impl Limiter {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     fn strip() -> Strip {
         Strip {
@@ -260,6 +309,7 @@ mod tests {
                 hz: 1000.,
                 db: 0.,
                 q: 1.,
+                shape: Shape::Peak,
             }; 10],
             gate: -80.,
             compression: 0.,
@@ -270,7 +320,7 @@ mod tests {
             normalize: 0.,
         }
     }
-    fn mix() -> Mix {
+    pub(crate) fn mix() -> Mix {
         Mix {
             strips: [strip(); 5],
             mic_off: false,
@@ -353,6 +403,25 @@ mod tests {
         }
         let out = p.run([1., 0.], &f);
         assert!(out[1] > 0. && out[1] < out[0] && out[0] < 0.3);
+    }
+    #[test]
+    fn cut_and_shelf_responses() {
+        for (shape, db, expected) in [
+            (Shape::HighPass, 0., 0.),
+            (Shape::LowPass, 0., 1.),
+            (Shape::LowShelf, 6., linear(6.)),
+            (Shape::HighShelf, 6., 1.),
+        ] {
+            let mut s = strip();
+            s.bands[0].shape = shape;
+            s.bands[0].db = db;
+            let f = Filter::new(s, 48000.);
+            let mut p = Processor::default();
+            for _ in 0..4096 {
+                p.run([1.; 2], &f);
+            }
+            assert!((p.run([1.; 2], &f)[0] - expected).abs() < 0.001);
+        }
     }
     #[test]
     fn overload() {
