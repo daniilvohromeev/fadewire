@@ -25,7 +25,7 @@ fn executable_identity(path: &str) -> (String, String) {
 }
 #[cfg(not(windows))]
 pub fn sessions() -> Result<Vec<Session>, String> {
-    Err("Управление приложениями доступно в Windows".into())
+    Err("fw.err_appPlatform".into())
 }
 #[cfg(windows)]
 pub fn sessions() -> Result<Vec<Session>, String> {
@@ -139,7 +139,7 @@ pub fn sessions() -> Result<Vec<Session>, String> {
         result.map_err(|e| e.to_string())
     })
     .join()
-    .map_err(|_| "Ошибка аудиосеанса".to_string())?
+    .map_err(|_| "fw.err_session".to_string())?
 }
 
 #[cfg(test)]

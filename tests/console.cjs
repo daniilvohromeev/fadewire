@@ -11,6 +11,7 @@ const { chromium } = require("playwright"),
     const errors = [];
     const page = await browser.newPage({
       viewport: { width: 1200, height: 812 },
+      locale: "ru-RU",
     });
     page.on("pageerror", (e) => {
       console.error(e);
@@ -80,12 +81,14 @@ const { chromium } = require("playwright"),
         window: { getCurrentWindow: () => desktop },
         core: {
           invoke: async (key, args) => {
+            if (key === "tray_language") window.englishTray = args.english;
+            if (key === "interface_zoom") window.appliedZoom = args.percent;
             if (key === "update_policy") {
               const changed = window.updaterPolicy?.previews !== args.previews;
               window.updaterPolicy = args;
               if (changed)
                 window.releaseStatus = {
-                  current: "0.9.0-alpha.19",
+                  current: "0.10.0-alpha.20",
                   ready: false,
                   version: null,
                 };
@@ -291,6 +294,7 @@ const { chromium } = require("playwright"),
       [true, 1, 1, "Studio Headphones"],
     );
     await snap("empty");
+    await require("./preferences.cjs")({ page, click, snap });
     assert.equal(
       await page.textContent('[data-slot="1"] .cable-label'),
       "16 бит · 48 кГц",
@@ -374,6 +378,7 @@ const { chromium } = require("playwright"),
     assert.ok(initialWidth >= 213 && initialWidth <= 330);
     assert.ok(
       Math.abs((await page.locator(".bank").boundingBox()).x - 158) < 2,
+      JSON.stringify(await page.locator(".bank").boundingBox()),
     );
     await click(".stripname");
     await waitOpen();
@@ -1045,7 +1050,7 @@ const { chromium } = require("playwright"),
     );
     await masterFader.fill("100");
     await click(".stripname");
-    await page.selectOption("#preset", "Погружение");
+    await page.selectOption("#preset", "immersion");
     await waitOpen();
     await page.mouse.move(8, 8);
     await snap("desktop");

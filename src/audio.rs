@@ -77,7 +77,7 @@ impl Processing {
                 .zip(&current.channels)
                 .any(|(a, b)| a.slot != b.slot)
         {
-            return Err("Изменился состав каналов".into());
+            return Err("fw.err_channelsChanged".into());
         }
         if self.echo_delay > 200
             || self
@@ -85,10 +85,10 @@ impl Processing {
                 .iter()
                 .any(|c| !(0.0..=1.).contains(&c.spatial) || !(15..=75).contains(&c.angle))
         {
-            return Err("Проверьте параметры обработки".into());
+            return Err("fw.err_fx".into());
         }
         if self.echo && !has_reference {
-            return Err("Для эхоподавления выберите микрофон и основной выход".into());
+            return Err("fw.err_echoDevices".into());
         }
         Ok(())
     }
@@ -129,7 +129,7 @@ fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
         .parse()
         .ok()
         .and_then(|id| host.device_by_id(&id))
-        .ok_or_else(|| "Устройство недоступно. Проверьте маршруты".to_string())?;
+        .ok_or_else(|| "fw.err_unavailable".to_string())?;
     let c = if capture {
         dev.default_input_config()
     } else {
@@ -137,9 +137,7 @@ fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
     }
     .map_err(err)?;
     if c.sample_format() != SampleFormat::F32 || c.channels() == 0 {
-        return Err(format!(
-            "Выберите устройство с микшированием Float32 — {name}"
-        ));
+        return Err(format!("fw.err_floatRequired|{name}"));
     }
     Ok((dev, c.config()))
 }
@@ -485,7 +483,7 @@ impl Engine {
         m.validate()?;
         let mut worker = self.worker.lock().map_err(err)?;
         if worker.is_some() {
-            return Err("Сначала остановите звук".into());
+            return Err("fw.err_stop".into());
         }
         let (reply, ready) = std::sync::mpsc::channel();
         let (stop, rx) = std::sync::mpsc::channel();
@@ -520,7 +518,7 @@ impl Engine {
         hub: Arc<usb::Hub>,
     ) -> Response<(Arc<Shared>, Streams, crate::routes::Opened)> {
         if r.channels.len() != m.strips.len() {
-            return Err("Разное число каналов".into());
+            return Err("fw.err_count".into());
         }
         let inventory = devices()?;
         let plan = r.plan(&inventory)?;
@@ -533,14 +531,12 @@ impl Engine {
                     continue;
                 }
                 let (d, config) = find(
-                    r.microphone
-                        .strip_prefix("In · ")
-                        .ok_or("Недопустимый микрофон")?,
+                    r.microphone.strip_prefix("In · ").ok_or("fw.err_mic")?,
                     true,
                 )?;
                 let (rate, count) = (config.sample_rate, config.channels);
                 if !matches!(count, 1 | 2 | 4 | 6 | 8) {
-                    return Err("Проверьте формат микрофона".into());
+                    return Err("fw.err_micFormat".into());
                 }
                 sources.push((i, Some((d, config)), rate, count));
             } else {
@@ -631,7 +627,7 @@ impl Engine {
             }
         }
         if r.echo && (echo.is_none() || r.microphone.is_empty()) {
-            return Err("Для эхоподавления нужен микрофон In и общий выход".into());
+            return Err("fw.err_echoInput".into());
         }
         for ((i, src, rate, count), tx) in sources.into_iter().zip(sinks) {
             let input = ChannelInput {
@@ -678,7 +674,7 @@ impl Engine {
         m.validate()?;
         if let Some(s) = self.active.lock().map_err(err)?.as_ref() {
             if m.strips.len() != s.mic + 1 {
-                return Err("Перезапустите микшер после изменения каналов".into());
+                return Err("fw.err_restart".into());
             }
             processing.check(&s.mix.load().processing, s.echo_reference)?;
             if m.mic_off || m.buses[0].muted[s.mic] {
@@ -694,22 +690,22 @@ impl Engine {
     }
     pub fn sound(&self, pcm: &[u8]) -> Response<()> {
         let active = self.active.lock().map_err(err)?;
-        let s = active.as_ref().ok_or("Запустите микшер")?;
+        let s = active.as_ref().ok_or("fw.err_startMixer")?;
         if pcm.is_empty() {
             s.pads.stop();
 
             return Ok(());
         }
         if !s.has_mic || s.mix.load().gain[0][s.mic] == 0. {
-            return Err("Включите микрофон и проверьте его уровень".into());
+            return Err("fw.err_micLevel".into());
         }
         s.pads.load(pcm)
     }
     pub fn clip(&self, start: bool) -> Response<Vec<u8>> {
         let guard = self.active.lock().map_err(err)?;
-        let shared = guard.as_ref().ok_or("Запустите микшер")?;
+        let shared = guard.as_ref().ok_or("fw.err_startMixer")?;
         if !shared.has_mic {
-            return Err("Микрофон не выбран".into());
+            return Err("fw.err_missingMic".into());
         }
         if start {
             shared.clip.begin();

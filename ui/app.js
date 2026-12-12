@@ -4,8 +4,10 @@ const $ = (s) => document.querySelector(s),
 const native = window.__TAURI__,
   invoke = (name, args = {}) =>
     native
-      ? native.core.invoke(name, args)
-      : Promise.reject("Откройте приложение Fadewire для работы со звуком");
+      ? native.core.invoke(name, args).catch((error) => {
+          throw localizedError(error);
+        })
+      : Promise.reject(tr("openTheFadewireAppToUse"));
 const esc = (x) =>
   String(x)
     .replaceAll("&", "&amp;")
@@ -51,15 +53,25 @@ const icon = (key, size = 18) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
 
 const presets = {
-  Ровный: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  Погружение: [2, 4, 3, -1, -2, 0, 2, 4, 2, 1],
-  "Чёткая речь": [-9, -6, -2, 0, -1, 2, 3, 2, 0, -2],
-  "Мягкий бас": [4, 5, 3, 1, 0, 0, 0, -1, -1, 0],
-  "Шаги · тактика": [-5, -4, -2, 0, 1, 2, 3, 4, 2, -1],
-  "Гонки · мотор": [3, 4, 2, 1, -1, 0, 1, 2, 1, 0],
-  "RPG · диалоги": [0, 1, -1, -2, 0, 2, 3, 2, 1, 0],
-  Ночной: [-5, -4, -2, 0, 1, 2, 2, 0, -2, -3],
+  flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  immersion: [2, 4, 3, -1, -2, 0, 2, 4, 2, 1],
+  speech: [-9, -6, -2, 0, -1, 2, 3, 2, 0, -2],
+  bass: [4, 5, 3, 1, 0, 0, 0, -1, -1, 0],
+  footsteps: [-5, -4, -2, 0, 1, 2, 3, 4, 2, -1],
+  racing: [3, 4, 2, 1, -1, 0, 1, 2, 1, 0],
+  dialogue: [0, 1, -1, -2, 0, 2, 3, 2, 1, 0],
+  night: [-5, -4, -2, 0, 1, 2, 2, 0, -2, -3],
 };
+const presetTitles = () => ({
+  flat: tr("flat"),
+  immersion: tr("immersion"),
+  speech: tr("clearSpeech"),
+  bass: tr("warmBass"),
+  footsteps: tr("tacticalFootsteps"),
+  racing: tr("racing"),
+  dialogue: tr("rpgDialogue"),
+  night: tr("night"),
+});
 const frequencies = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 const bands = (p) =>
   frequencies.map((hz, i) => ({
@@ -118,7 +130,7 @@ function pickerOptions(markup) {
         markup
     : markup;
 }
-const db = (x) => (x > 0 ? "+" : "") + x.toFixed(1);
+const db = (x) => (x > 0 ? "+" : "") + localNumber(x, 1);
 function notify(message) {
   if ($("#preferences").open && $("#settings-note")) {
     $("#settings-note").textContent = String(message);
@@ -136,7 +148,7 @@ function save() {
   try {
     localStorage.setItem("fadewire.v3", JSON.stringify(data));
   } catch {
-    notify("Профиль не сохранён. Проверьте свободное место.");
+    notify(tr("couldNotSaveYourProfileCheck"));
   }
 }
 window.addEventListener("pagehide", save);
@@ -189,17 +201,17 @@ function render() {
   $("#profile").disabled = busy || skeleton;
   $("#manage").disabled = busy || skeleton;
   $("#transport").innerHTML =
-    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="Виртуальный выход для OBS и отдельные уровни для зрителей">${icon("stream", 18)}Стрим<i></i></button>${streaming() ? `<span class="stream-status" title="В OBS добавьте устройство захвата входного аудиопотока Fadewire Stream">${readySlot(6) ? "Fadewire Stream" : "Нет выхода"}</span>` : ""}</div>
-    <div class="chat">${icon("game", 20)}Игра<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="Баланс игры и чата"><small></small></label>Чат${icon("chat", 19)}</div>
-    ${channelTools()}<button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? "Подождите" : running ? "Остановить" : "Запустить"}</button>`;
+    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="${tr("virtualOutputForObsWithIndependent")}">${icon("stream", 18)}${tr("stream")}<i></i></button>${streaming() ? `<span class="stream-status" title="${tr("inObsAddAnAudioInput")}">${readySlot(6) ? "Fadewire Stream" : tr("noOutput")}</span>` : ""}</div>
+    <div class="chat">${icon("game", 20)}${tr("game")}<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="${tr("gameAndChatBalance")}"><small></small></label>${tr("chat")}${icon("chat", 19)}</div>
+    ${channelTools()}<button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? tr("pleaseWait") : running ? tr("stop") : tr("start")}</button>`;
   $("#stream-mode").onclick = toggleStreaming;
   $(".chat").hidden = mix().chat === null;
   const balance = $(".chat input"),
     label = () =>
       ($(".chat small").textContent =
         balance.value == 0
-          ? "Баланс"
-          : (balance.value < 0 ? "Игра +" : "Чат +") +
+          ? tr("balance")
+          : (balance.value < 0 ? tr("gameBoost") : tr("chatBoost")) +
             Math.abs(balance.value) +
             "%");
   balance.oninput = () => {
@@ -219,19 +231,21 @@ function render() {
 function footer() {
   if (skeleton) {
     $("footer").innerHTML =
-      '<i class="led"></i><span role="status">Подключаем аудиоустройства…</span>';
+      `<i class="led"></i><span role="status">${tr("connectingAudioDevices")}</span>`;
     return;
   }
   const output = backupActive || routes().monitor;
   const micAction =
-    (mix().mic_off ? "Включить микрофон" : "Отключить микрофон") +
+    (mix().mic_off ? tr("unmuteMicrophone") : tr("muteMicrophone")) +
     (data.keys[0] ? " · " + data.keys[0] : "");
   $("footer").innerHTML =
-    `<i class="led ${running ? "live" : ""}"></i>${!native ? "Предпросмотр" : running ? "Звук включён" : "Звук остановлен"}
-    <button class="device">${backupActive ? "Резерв · " : ""}${esc(display(output) || "Выбрать выход")}</button>
-    ${drops ? `<span class="drops" title="Пропущено сэмплов · ${drops}">Пропущено сэмплов · ${drops}</span>` : ""}
+    `<i class="led ${running ? "live" : ""}"></i>${!native ? tr("preview") : running ? tr("audioOn") : tr("audioStopped")}
+    <button class="device">${backupActive ? `${tr("backup")} ` : ""}${esc(display(output) || tr("chooseOutput"))}</button>
+    ${drops ? `<span class="drops" title="${tr("droppedSamples")} ${drops}">${tr("droppedSamples")} ${drops}</span>` : ""}
+    <button id="jump-channel" hidden></button>
     <button class="end ${mix().mic_off ? "danger" : ""}" aria-label="${esc(micAction)}" title="${esc(micAction)}">${icon("mic", 15)}<span>${esc(micAction)}</span></button>
-    <span class="app-version" title="Версия Fadewire">${esc(updates.version)}</span>`;
+    <span class="app-version" title="${tr("fadewireVersion")}">${esc(updates.version)}</span>`;
+  updateOverflow();
   $(".device").onclick = openSettings;
   $("footer .end").onclick = () => shortcut(0);
   const hint = $("#setup-hint");
@@ -241,7 +255,7 @@ function footer() {
       !connectionError && !missing && devices.system_default === endpoint(1);
     hint.innerHTML = hint.hidden
       ? ""
-      : `<span>${esc(setupStatus())}</span><button id="fix-output">${missing || connectionError ? "Подключить" : "Звук Windows"}</button>`;
+      : `<span>${esc(setupStatus())}</span><button id="fix-output">${missing || connectionError ? tr("connect") : tr("windowsSound")}</button>`;
     if (!hint.hidden)
       $("#fix-output").onclick = async () => {
         if (!missing && !connectionError)
@@ -257,7 +271,7 @@ function presetName() {
   return (
     Object.keys(presets).find(
       (p) => JSON.stringify(bands(p)) === JSON.stringify(strip().bands),
-    ) || "Свой"
+    ) || "custom"
   );
 }
 function editor() {
@@ -267,45 +281,47 @@ function editor() {
   el.dataset.slot = profile().channels[channel].slot;
   el.setAttribute(
     "aria-label",
-    "Настройки канала " + profile().channels[channel].name,
+    `${tr("channelSettings")} ` + profile().channels[channel].name,
   );
   const source = profile().channels[channel];
   const effects = [
-    ["trim", "Усиление", -18, 12, 1, " дБ"],
-    ["width", "Ширина", 0, 200, 100, "%"],
-    ["compression", "Компрессия", 0, 100, 100, "%"],
-    ["gate", "Порог гейта", -80, 0, 1, " дБ"],
-    ["pan", "Панорама", -100, 100, 100, "%"],
-    ["normalize", "Автогромкость", 0, 100, 100, "%"],
-    ["crossfeed", "Кроссфид", 0, 100, 100, "%"],
+    ["trim", tr("gain"), -18, 12, 1, ` ${tr("db")}`],
+    ["width", tr("width"), 0, 200, 100, "%"],
+    ["compression", tr("compression"), 0, 100, 100, "%"],
+    ["gate", tr("gateThreshold"), -80, 0, 1, ` ${tr("db")}`],
+    ["pan", tr("pan"), -100, 100, 100, "%"],
+    ["normalize", tr("autoLevel"), 0, 100, 100, "%"],
+    ["crossfeed", tr("crossfeed"), 0, 100, 100, "%"],
   ];
   el.innerHTML = `<div class="drawer-head">
     <h2>${icon(symbols[channel], 22)}<span>${names[channel]}</span></h2>
-    <button id="drawer-format" class="cable-label" title="Формат канала">${esc(cableText(source.slot))}</button>
-    <button id="panel-close" aria-label="Закрыть настройки канала" title="Закрыть · Esc">${icon("close")}</button>
+    <button id="drawer-format" class="cable-label" title="${tr("channelFormat")}">${esc(cableText(source.slot))}</button>
+    <button id="panel-close" aria-label="${tr("closeChannelSettings")}" title="${tr("closeEsc")}">${icon("close")}</button>
   </div>
-  <button id="drawer-device" title="Выбрать устройство">${icon(channel === mic() ? "mic" : "headphones", 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
+  <button id="drawer-device" title="${tr("chooseDevice")}">${icon(channel === mic() ? "mic" : "headphones", 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
   <div class="eqhead">
-    <h3>Эквалайзер</h3>
-    <button class="plain" id="reset" title="Сбросить эквалайзер" aria-label="Сбросить эквалайзер">${icon("reset", 15)}</button>
-    <input type="checkbox" class="toggle" aria-label="Включить EQ" ${s.eq ? "checked" : ""}>
+    <h3>${tr("equalizer")}</h3>
+    <button class="plain" id="reset" title="${tr("resetEqualizer")}" aria-label="${tr("resetEqualizer")}">${icon("reset", 15)}</button>
+    <input type="checkbox" class="toggle" aria-label="${tr("enableEq")}" ${s.eq ? "checked" : ""}>
   </div>
-  <select id="preset" aria-label="Пресет эквалайзера">${Object.keys(presets)
-    .map((n) => `<option>${n}</option>`)
-    .join("")}<option disabled>Свой</option></select>
-  <div class="graph" aria-label="АЧХ при 48 кГц"></div>
+  <select id="preset" aria-label="${tr("equalizerPreset")}">${Object.keys(
+    presets,
+  )
+    .map((n) => `<option value="${n}">${presetTitles()[n]}</option>`)
+    .join("")}<option value="custom" disabled>${tr("custom")}</option></select>
+  <div class="graph" aria-label="${tr("frequencyResponseAt48Khz")}"></div>
   <div class="params">
-    <label class="band-picker">Полоса <select aria-label="Полоса">${options(
+    <label class="band-picker">${tr("band")} <select aria-label="${tr("band")}">${options(
       s.bands.map((_, i) => String(i + 1).padStart(2, "0")),
       band,
     )}</select></label>
-    <select id="kind" aria-label="Фильтр">${Object.entries(kinds)
+    <select id="kind" aria-label="${tr("filter")}">${Object.entries(kinds())
       .map(([v, n]) => `<option value="${v}">${n}</option>`)
       .join("")}</select>
     ${[
-      ["hz", "Частота, Гц", 20, 20000, 1],
-      ["db", "Уровень, дБ", -12, 12, 0.1],
-      ["q", "Добр. Q", 0.2, 12, 0.05],
+      ["hz", tr("frequencyHz"), 20, 20000, 1],
+      ["db", tr("gainDb"), -12, 12, 0.1],
+      ["q", tr("qFactor"), 0.2, 12, 0.05],
     ]
       .map(
         ([k, n, min, max, step]) =>
@@ -314,11 +330,11 @@ function editor() {
       .join("")}
   </div>
   <div class="eqhead">
-    <button id="fx" aria-controls="effects" aria-expanded="${effectsOpen}">Обработка ${icon("down", 15)}</button>
-    <button class="plain" id="reset-fx" aria-label="Сбросить обработку" title="Сбросить обработку">${icon("reset", 15)}</button>
+    <button id="fx" aria-controls="effects" aria-expanded="${effectsOpen}">${tr("processing")} ${icon("down", 15)}</button>
+    <button class="plain" id="reset-fx" aria-label="${tr("resetProcessing")}" title="${tr("resetProcessing")}">${icon("reset", 15)}</button>
   </div>
-  <div class="dynamic" id="effects" role="region" aria-label="Обработка звука" tabindex="0" ${effectsOpen ? "" : "hidden"}>
-    <label class="noise-control" title="Подавление фонового шума для речи">Шумоподавление<input class="toggle" type="checkbox" data-noise="${channel}" ${source.denoise ? "checked" : ""}></label>
+  <div class="dynamic" id="effects" role="region" aria-label="${tr("audioProcessing")}" tabindex="0" ${effectsOpen ? "" : "hidden"}>
+    <label class="noise-control" title="${tr("reduceBackgroundNoiseInSpeech")}">${tr("noiseSuppression")}<input class="toggle" type="checkbox" data-noise="${channel}" ${source.denoise ? "checked" : ""}></label>
     ${channel !== mic() ? spatialControls(source, channel) : ""}
     ${effects.map(([k, n, min, max, scale]) => `<label>${n}<input type="range" data-effect="${k}" min="${min}" max="${max}" value="${Math.round(s[k] * scale)}"><output></output></label>`).join("")}
   </div>`;
@@ -336,7 +352,7 @@ function editor() {
     $("#effects").hidden = !effectsOpen;
   };
   $("#reset").onclick = () => {
-    s.bands = bands("Ровный");
+    s.bands = bands("flat");
     changed();
   };
   $("#reset-fx").onclick = () => {
@@ -356,7 +372,7 @@ function editor() {
       input.value = Math.round(s[key] * scale);
       const sync = () => {
         input.nextElementSibling.textContent =
-          key === "gate" && input.value == -80 ? "Выкл." : input.value + unit;
+          key === "gate" && input.value == -80 ? tr("off") : input.value + unit;
         input.style.setProperty(
           "--position",
           (100 * (+input.value - input.min)) / (input.max - input.min) + "%",
@@ -420,7 +436,8 @@ function graph() {
     ${gain.map((d) => `<span class="db" style="top:${50 - (d * 100) / 24}%">${d > 0 ? "+" : ""}${d}</span>`).join("")}
     ${strip()
       .bands.map(
-        (_, i) => `<button class="dot" aria-label="Полоса ${i + 1}"></button>`,
+        (_, i) =>
+          `<button class="dot" aria-label="${tr("band")} ${i + 1}"></button>`,
       )
       .join("")}`;
   $$(".dot").forEach((dot, i) => {
@@ -481,7 +498,7 @@ function draw() {
     d.classList.toggle("active", i === band);
     d.style.left = pos(b.hz) * 100 + "%";
     d.style.top = clamp(50 - (amplitude(b.hz) * 100) / 24, 0, 100) + "%";
-    d.title = b.hz + " Гц · " + db(b.db) + " дБ";
+    d.title = b.hz + ` ${tr("hz")} ` + db(b.db) + ` ${tr("db")}`;
   });
   $(".params select").value = band;
   $("#kind").value = s.bands[band].shape;
@@ -506,13 +523,13 @@ async function refreshApps() {
 function keyboard() {
   const row = shortcutRow;
   $("#key-editor").innerHTML = `<section class="key-panel">
-  <p>Нажмите «Назначить», затем сочетание или F1–F24. Esc отменяет запись, Delete снимает назначение. Изменения сохраняются сразу.</p>
+  <p>${tr("clickAssignThenPressAKey")}</p>
   <div id="key-status" role="status"></div>
   ${actions.slice(0, 8).map(row).join("")}
   ${[0, 1]
     .map(
       (side) =>
-        `<details><summary>Каналы · ${side ? "Стрим" : "Для меня"}</summary>${actions
+        `<details><summary>${tr("channels")} ${side ? tr("stream") : tr("forMe")}</summary>${actions
           .slice(
             8 + (side * maps.length) / 2,
             8 + ((side + 1) * maps.length) / 2,
@@ -526,7 +543,7 @@ function keyboard() {
   $("#rescan").onclick = async () => {
     try {
       midiPorts = await invoke("midi_ports");
-      $("#midi").innerHTML = selectHtml(midiPorts, data.midi, "Выключен");
+      $("#midi").innerHTML = selectHtml(midiPorts, data.midi, tr("deviceOff"));
     } catch (e) {
       notify(e);
     }
@@ -543,14 +560,14 @@ function keyboard() {
       new Set(cc.filter((x) => x !== null)).size !==
         cc.filter((x) => x !== null).length
     )
-      return notify("Укажите уникальные номера MIDI CC от 0 до 127");
+      return notify(tr("useAUniqueMidiCcNumber"));
     try {
       await invoke("midi", { name });
       Object.assign(data, { midi: name, cc });
       saveBindings();
       save();
       footer();
-      notify("Назначения сохранены");
+      notify(tr("bindingsSaved"));
     } catch (e) {
       notify(e);
       await invoke("midi", { name: data.midi || "" }).catch(notify);
@@ -644,11 +661,8 @@ async function poll() {
           )
         ) {
           await startGraph(r);
-          notify("Выход · " + display(r.monitor));
-        } else
-          notify(
-            "Устройство отключено. Проверьте устройства в настройках и запустите звук снова.",
-          );
+          notify(`${tr("output")} ` + display(r.monitor));
+        } else notify(tr("deviceDisconnectedCheckYourDevicesIn"));
       } finally {
         busy = false;
         render();
@@ -687,7 +701,7 @@ $("#manage").onclick = () => {
     selectHtml(
       [...new Set([...list, profile().trigger].filter(Boolean))],
       profile().trigger,
-      "Только вручную",
+      tr("manualOnly"),
     ),
   );
   $("#trigger").onchange = (e) => {
@@ -709,8 +723,7 @@ function unique(name, except = -1) {
     name.length > 32 ||
     data.profiles.some((p, i) => i !== except && p.name === name)
   ) {
-    $("#issue").textContent =
-      "Выберите уникальное название длиной до 32 символов.";
+    $("#issue").textContent = tr("chooseAUniqueNameUpTo");
     return false;
   }
   return true;
@@ -719,6 +732,7 @@ $("#rename").onclick = () => {
   const name = $("#name").value.trim();
   if (unique(name, data.index)) {
     profile().name = name;
+    delete profile().stockName;
     save();
     $("dialog").close();
     render();
@@ -727,14 +741,19 @@ $("#rename").onclick = () => {
 $("#copy").onclick = () => {
   const name = $("#name").value.trim();
   if (unique(name)) {
-    addProfile({ ...structuredClone(profile()), name, trigger: "" });
+    addProfile({
+      ...structuredClone(profile()),
+      name,
+      stockName: false,
+      trigger: "",
+    });
   }
 };
 $("#delete").onclick = async () => {
   if (data.profiles.length === 1) return;
   if (!$("#delete").dataset.confirm) {
     $("#delete").dataset.confirm = "yes";
-    $("#delete").textContent = "Подтвердить";
+    $("#delete").textContent = tr("confirm");
     return;
   }
   await activate(0, () => data.profiles.splice(data.index, 1)).catch(
@@ -743,7 +762,7 @@ $("#delete").onclick = async () => {
 };
 $("#profile-editor").onclose = () => {
   delete $("#delete").dataset.confirm;
-  $("#delete").textContent = "Удалить";
+  $("#delete").textContent = tr("delete");
 };
 $("#export").onclick = () => {
   const a = document.createElement("a");
@@ -769,13 +788,14 @@ $("#file").onchange = async (e) => {
     if (!unique(p.name)) return;
     await addProfile(p);
   } catch {
-    $("#issue").textContent = "Не удалось прочитать профиль Fadewire.";
+    $("#issue").textContent = tr("couldNotReadTheFadewireProfile");
   } finally {
     e.target.value = "";
   }
 };
 syncLayout();
 async function boot() {
+  initLocale();
   if (!native) {
     skeleton = false;
     render();
@@ -786,8 +806,9 @@ async function boot() {
   render();
   const waiting = setTimeout(() => {
     if (skeleton) {
-      $("footer [role=status]").textContent =
-        "Ожидание аудиоустройств Windows…";
+      $("footer [role=status]").textContent = tr(
+        "waitingForWindowsAudioDevices",
+      );
     }
   }, 6000);
   const launch = await invoke("launch_mode").catch(() => "off");

@@ -24,12 +24,13 @@ const updates = (() => {
     phase = "",
     error = "",
     timer;
-  const hints = {
-    auto: "Проверяем GitHub и скачиваем подписанную версию в фоне. Установка — при выборе «Выйти» в трее. Закрытие окна не прерывает звук.",
-    notify:
-      "Проверяем GitHub в фоне. Вы сами решаете, когда скачать и установить обновление.",
-    manual: "Запросы к GitHub выполняются только по вашей команде.",
-  };
+  function hints() {
+    return {
+      auto: tr("fadewireChecksGithubAndDownloadsSigned"),
+      notify: tr("fadewireChecksGithubInTheBackground"),
+      manual: tr("fadewireContactsGithubOnlyOnRequest"),
+    };
+  }
   const store = () => {
     try {
       localStorage.setItem(
@@ -37,7 +38,7 @@ const updates = (() => {
         JSON.stringify({ ...config, needsCheck: !!status.version }),
       );
     } catch {
-      notify("Не удалось сохранить настройки обновлений.");
+      notify(tr("couldNotSaveUpdatePreferences"));
     }
   };
   function schedule(retry = false) {
@@ -61,8 +62,8 @@ const updates = (() => {
     badge?.classList.toggle("update-available", !!status.version);
     if (badge)
       badge.title = status.version
-        ? "Доступна версия " + status.version
-        : "Настройки";
+        ? `${tr("availableVersion")} ` + status.version
+        : tr("settingsTitle");
     const box = $("#updates");
     if (!box) return;
     const current = box.querySelector(".current-version");
@@ -71,43 +72,41 @@ const updates = (() => {
     $("#update-channel").value = config.previews ? "preview" : "stable";
     $("#update-hours").value = config.hours;
     $("#update-hours").closest("label").hidden = config.mode === "manual";
-    $("#update-hint").textContent = hints[config.mode];
+    $("#update-hint").textContent = hints()[config.mode];
     for (const el of box.querySelectorAll("select,button"))
       el.disabled = !!phase || !native;
     $("#check-update").textContent =
-      phase === "check" ? "Проверяем…" : "Проверить сейчас";
+      phase === "check" ? tr("checking") : tr("checkNow");
     const action = $("#update-action");
     action.hidden = !status.version;
     action.textContent = status.ready
-      ? "Установить и перезапустить"
+      ? tr("installAndRestart")
       : phase === "download"
-        ? "Загрузка…"
-        : "Скачать";
+        ? tr("downloading")
+        : tr("download");
     const note = $("#update-status");
     note.classList.toggle("update-error", !!error);
     const report =
       phase === "check"
-        ? "Ищем новые версии…"
+        ? tr("lookingForNewVersions")
         : phase === "download"
-          ? "Загрузка и проверка подписи…"
+          ? tr("downloadingAndVerifyingSignature")
           : phase === "install"
-            ? "Запускаем установщик…"
+            ? tr("startingInstaller")
             : error ||
               (status.ready
-                ? `Версия ${status.version} проверена. ${config.mode === "auto" ? "Установится при выходе." : ""} Перезапуск остановит звук.`
+                ? `${tr("version")} ${status.version} ${tr("verified")} ${config.mode === "auto" ? tr("installsOnExit") : ""} ${tr("restartingWillStopAudio")}`
                 : status.version
-                  ? "Доступна версия " + status.version
+                  ? `${tr("availableVersion")} ` + status.version
                   : config.checked
-                    ? "Проверено " +
-                      new Date(config.checked).toLocaleString("ru-RU", {
+                    ? `${tr("lastChecked")} ` +
+                      new Date(config.checked).toLocaleString(localeTag(), {
                         dateStyle: "short",
                         timeStyle: "short",
                       }) +
-                      " · Новых подписанных версий нет."
-                    : "Источник — GitHub Releases · daniilvohromeev/fadewire");
-    note.textContent = native
-      ? report
-      : "Проверка доступна в приложении Windows.";
+                      ` ${tr("noNewSignedVersions")}`
+                    : tr("sourceGithubReleasesDaniilvohromeevFadewire"));
+    note.textContent = native ? report : tr("updateChecksAreAvailableInThe");
     $("#updates summary").classList.toggle("has-update", !!status.version);
   }
   async function configure(next = config) {
@@ -120,7 +119,7 @@ const updates = (() => {
         previews: next.previews,
         automatic: next.mode === "auto",
       });
-      if (!state?.current) throw Error("Проверка обновлений недоступна");
+      if (!state?.current) throw Error(tr("updateCheckUnavailable"));
       status = state;
       if (next !== config) {
         const reset =
@@ -158,7 +157,9 @@ const updates = (() => {
         notify(
           "Fadewire " +
             status.version +
-            (status.ready ? " · Обновление готово" : " · Доступно обновление"),
+            (status.ready
+              ? ` ${tr("updateReady")}`
+              : ` ${tr("updateAvailable")}`),
         );
     } catch (e) {
       error = String(e);
@@ -192,14 +193,14 @@ const updates = (() => {
   }
   function mount() {
     const box = $("#updates");
-    box.innerHTML = `<summary>Обновления <span class="current-version"></span></summary>
-  <label class="field">Режим<select id="update-mode">
-  <option value="auto">Устанавливать при выходе</option><option value="notify">Только уведомлять</option><option value="manual">Вручную</option></select></label>
-  <label class="field">Канал<select id="update-channel">
-  <option value="preview">Стабильные и предварительные</option><option value="stable">Только стабильные</option></select></label>
-  <label class="field">Проверять<select id="update-hours"><option value="6">Каждые 6 часов</option><option value="24">Раз в день</option><option value="168">Раз в неделю</option></select></label>
+    box.innerHTML = `<summary>${tr("updates")} <span class="current-version"></span></summary>
+  <label class="field">${tr("mode")}<select id="update-mode">
+  <option value="auto">${tr("installOnExit")}</option><option value="notify">${tr("notifyOnly")}</option><option value="manual">${tr("manual")}</option></select></label>
+  <label class="field">${tr("channel")}<select id="update-channel">
+  <option value="preview">${tr("stableAndPreview")}</option><option value="stable">${tr("stableOnly")}</option></select></label>
+  <label class="field">${tr("check")}<select id="update-hours"><option value="6">${tr("every6Hours")}</option><option value="24">${tr("daily")}</option><option value="168">${tr("weekly")}</option></select></label>
   <p id="update-hint" class="hint"></p>
-  <div class="update-actions"><button id="check-update">Проверить сейчас</button><button class="primary" id="update-action" hidden>Скачать</button></div>
+  <div class="update-actions"><button id="check-update">${tr("checkNow")}</button><button class="primary" id="update-action" hidden>${tr("download")}</button></div>
   <div id="update-status" role="status"></div>`;
     box.onchange = () => {
       const next = {

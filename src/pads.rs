@@ -15,13 +15,13 @@ pub struct Pads(ArcSwapOption<Clip>);
 impl Pads {
     pub fn load(&self, pcm: &[u8]) -> Result<(), String> {
         if pcm.is_empty() || !pcm.len().is_multiple_of(4) || pcm.len() > 48000 * 4 * 60 {
-            return Err("Выберите непустой звук до 60 секунд".into());
+            return Err("fw.err_invalidClip".into());
         }
         let mut samples = Vec::with_capacity(pcm.len() / 4);
         for bytes in pcm.chunks_exact(4) {
             let sample = f32::from_le_bytes(bytes.try_into().unwrap());
             if !sample.is_finite() {
-                return Err("Повреждённые аудиоданные".into());
+                return Err("fw.err_corrupt".into());
             }
             samples.push(sample.clamp(-1., 1.));
         }

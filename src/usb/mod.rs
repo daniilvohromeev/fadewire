@@ -136,7 +136,7 @@ impl Attached {
         };
         attach(slot, tcp, &token)?;
         if !result.port.online.load(Acquire) {
-            return Err(format!("Не подключён {}", label(slot)));
+            return Err(format!("fw.err_offline|{}", label(slot)));
         }
         Ok(result)
     }
@@ -153,7 +153,7 @@ impl Hub {
             || !ids.contains(&MIC)
             || !ids.iter().all(|n| (1..=MAX_SLOT).contains(n))
         {
-            return Err("Проверьте набор каналов".into());
+            return Err("fw.err_channels".into());
         }
         let mut current = self.0.lock().map_err(|e| e.to_string())?;
         current.retain(|_, a| a.port.online.load(Acquire));
@@ -171,7 +171,7 @@ impl Hub {
                     .map_err(|e| e.to_string())?
                     .is_some()
                 {
-                    return Err("Сначала остановите звук".into());
+                    return Err("fw.err_stop".into());
                 }
             }
             for id in &changed {
@@ -185,7 +185,7 @@ impl Hub {
                 .any(|id| changed.contains(id))
             {
                 if Instant::now() >= until {
-                    return Err("Windows не освободила виртуальный канал".into());
+                    return Err("fw.err_releaseTimeout".into());
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
@@ -217,10 +217,10 @@ impl Hub {
             .get(&id)
             .map(|a| a.port.clone())
             .filter(|p| p.online.load(Acquire))
-            .ok_or_else(|| format!("Нет подключения к {}", label(id)))?;
+            .ok_or_else(|| format!("fw.err_connection|{}", label(id)))?;
         let mut target = port.callback.lock().map_err(|e| e.to_string())?;
         if target.is_some() {
-            return Err("Канал уже используется".into());
+            return Err("fw.err_busyChannel".into());
         }
         *target = Some(resample::adapt(port.format.rate, capture(id), callback));
         drop(target);
@@ -229,7 +229,7 @@ impl Hub {
 }
 #[cfg(not(windows))]
 fn attach(_: u32, _: u16, _: &str) -> Result<(), String> {
-    Err("Виртуальные устройства доступны на Windows 11".into())
+    Err("fw.err_virtualPlatform".into())
 }
 #[cfg(windows)]
 fn attach(slot: u32, port: u16, token: &str) -> Result<(), String> {
@@ -237,15 +237,12 @@ fn attach(slot: u32, port: u16, token: &str) -> Result<(), String> {
         os::windows::process::CommandExt,
         process::{Command, Stdio},
     };
-    let path = std::path::PathBuf::from(
-        std::env::var_os("ProgramFiles").ok_or("Недоступен Program Files")?,
-    )
-    .join("USBip")
-    .join("usbip.exe");
+    let path =
+        std::path::PathBuf::from(std::env::var_os("ProgramFiles").ok_or("fw.err_programFiles")?)
+            .join("USBip")
+            .join("usbip.exe");
     if !path.is_file() {
-        return Err(
-            "Не найден USB/IP. Запустите установщик Fadewire и перезагрузите Windows.".into(),
-        );
+        return Err("fw.err_driverMissing".into());
     }
     let mut cmd = Command::new(path);
     let mut child = cmd
@@ -273,16 +270,13 @@ fn attach(slot: u32, port: u16, token: &str) -> Result<(), String> {
             return if code.success() {
                 Ok(())
             } else {
-                Err(format!(
-                    "{} не подключён. Проверьте драйвер USB/IP и свободные порты ({code}).",
-                    label(slot)
-                ))
+                Err(format!("fw.err_attachFailed|{}|{code}", label(slot)))
             };
         }
         if Instant::now() > until {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Драйвер USB/IP не ответил".into());
+            return Err("fw.err_usbTimeout".into());
         }
         std::thread::sleep(Duration::from_millis(30));
     }

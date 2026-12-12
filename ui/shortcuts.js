@@ -6,8 +6,8 @@ let listening = null,
   rebinding = false;
 function shortcutRow(action, i) {
   return `<div class="row key-row"><span>${action}</span>
- <button type="button" aria-label="Назначить · ${action}" data-keymap="${i}"></button>
- <button type="button" data-unbind="${i}" aria-label="Снять назначение · ${action}" title="Снять назначение">${icon("close", 14)}</button></div>`;
+ <button type="button" aria-label="${tr("assign")} ${action}" data-keymap="${i}"></button>
+ <button type="button" data-unbind="${i}" aria-label="${tr("clearShortcut")} ${action}" title="${tr("clearBinding")}">${icon("close", 14)}</button></div>`;
 }
 function prettyKey(key) {
   return (key || "")
@@ -34,7 +34,9 @@ function showKeys() {
     const key = data.keys[+field.dataset.keymap];
     field.classList.toggle("listening", field === listening);
     field.textContent =
-      field === listening ? "Нажмите клавиши…" : prettyKey(key) || "Назначить";
+      field === listening
+        ? tr("pressKeys")
+        : prettyKey(key) || tr("assignBinding");
     field.setAttribute("aria-pressed", field === listening);
     field.nextElementSibling.disabled = !key || rebinding;
   }
@@ -55,7 +57,8 @@ async function assignKey(index, key) {
   );
   if (duplicate !== -1) {
     keyMessage(
-      "Уже назначено — " + actions[duplicate].replaceAll("&amp;", "&"),
+      `${tr("alreadyAssignedTo")} ` +
+        actions[duplicate].replaceAll("&amp;", "&"),
     );
     return;
   }
@@ -70,15 +73,15 @@ async function assignKey(index, key) {
     for (const [i, map] of maps.entries()) data.bindings[map.key] = keys[8 + i];
     save();
     footer();
-    keyMessage(key ? "Сохранено · " + prettyKey(key) : "Назначение снято");
+    keyMessage(
+      key ? `${tr("saved")} ` + prettyKey(key) : tr("shortcutCleared"),
+    );
   } catch (e) {
     try {
       await invoke("shortcuts", { keys: data.keys });
       keyMessage(String(e));
     } catch {
-      keyMessage(
-        "Windows не восстановила сочетания. Проверьте конфликты клавиш.",
-      );
+      keyMessage(tr("windowsCouldNotRestoreShortcutsCheck"));
     }
   } finally {
     rebinding = false;
@@ -158,7 +161,7 @@ window.addEventListener(
       return;
     }
     if (!event.code || event.code === "Unidentified") {
-      keyMessage("Выберите другую клавишу");
+      keyMessage(tr("chooseAnotherKey"));
       return;
     }
     if (
@@ -167,9 +170,7 @@ window.addEventListener(
         event.code,
       )
     ) {
-      keyMessage(
-        "Для этой клавиши добавьте Ctrl, Alt, Shift или Win. Можно нажать F1–F24.",
-      );
+      keyMessage(tr("addCtrlAltShiftOrWin"));
       return;
     }
     const code = event.code

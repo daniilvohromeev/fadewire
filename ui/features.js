@@ -1,12 +1,14 @@
 "use strict";
 const OBS = "OBS · Fadewire";
-const kinds = {
-  peak: "Пик",
-  low_shelf: "Полка НЧ",
-  high_shelf: "Полка ВЧ",
-  low_pass: "Срез ВЧ",
-  high_pass: "Срез НЧ",
-};
+function kinds() {
+  return {
+    peak: tr("peak"),
+    low_shelf: tr("lowShelf"),
+    high_shelf: tr("highShelf"),
+    low_pass: tr("lowPass"),
+    high_pass: tr("highPass"),
+  };
+}
 const isCut = (b) => b.shape.endsWith("_pass");
 function display(key) {
   return devices.labels?.[key] || data.known?.[key] || key;
@@ -112,8 +114,8 @@ function selectHtml(list, current, placeholder) {
 }
 async function recordTest() {
   if (!running || !routes().microphone)
-    return notify("Назначьте микрофон и запустите звук");
-  if (mix().mic_off) return notify("Микрофон отключён для обоих миксов");
+    return notify(tr("chooseAMicrophoneAndStartAudio"));
+  if (mix().mic_off) return notify(tr("microphoneMutedForBothMixes"));
   if (recording) return;
   recording = true;
   const button = $("#record");
@@ -122,7 +124,9 @@ async function recordTest() {
     await invoke("clip", { start: true });
     for (let i = 0; i < 32 && running; i++) {
       button.textContent =
-        "Запись · " + Math.max(1, 5 - Math.floor(i / 4)) + " с";
+        `${tr("recording")} ` +
+        Math.max(1, 5 - Math.floor(i / 4)) +
+        ` ${tr("s")}`;
       await new Promise((resolve) => setTimeout(resolve, 250));
       if (i < 19) continue;
       const bytes = await invoke("clip", { start: false });
@@ -136,18 +140,18 @@ async function recordTest() {
         return;
       }
     }
-    notify("Недостаточно данных с микрофона. Проверьте источник.");
+    notify(tr("notEnoughMicrophoneDataCheckYour"));
   } catch (e) {
     notify(e);
   } finally {
     recording = false;
     button.disabled = false;
-    button.textContent = "Записать 5 с";
+    button.textContent = tr("record5S");
   }
 }
 function spatialControls(c, i) {
-  return `<label>Пространство <input type="range" min="0" max="100" data-space="${i}" value="${Math.round(c.spatial * 100)}"><output></output></label>
- <label>Угол <input type="range" min="15" max="75" step="5" data-angle="${i}" value="${c.angle}"><output></output></label>`;
+  return `<label>${tr("spatialAudio")} <input type="range" min="0" max="100" data-space="${i}" value="${Math.round(c.spatial * 100)}"><output></output></label>
+ <label>${tr("angle")} <input type="range" min="15" max="75" step="5" data-angle="${i}" value="${c.angle}"><output></output></label>`;
 }
 function setProgress(x) {
   x.style.setProperty(
@@ -191,29 +195,29 @@ function extras() {
     ]),
   ].filter((k) => k !== prefDraft.monitor);
   $("#stream-extra").innerHTML = `
-    ${r.stream === OBS && running && obsUrl ? `<div class="obs"><label>OBS · источник «Медиа», снимите флажок «Локальный файл»<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">Копировать</button></div><p>Проверьте ссылку после перезапуска микшера. Не передавайте её другим программам.</p>` : ""}
-    ${r.stream === OBS && !running ? "<p>Запустите микшер, затем откройте настройки, чтобы скопировать ссылку OBS.</p>" : ""}
+    ${r.stream === OBS && running && obsUrl ? `<div class="obs"><label>${tr("obsMediaSourceClearLocalFile")}<input readonly value="${esc(obsUrl)}" id="url"></label><button id="copyurl">${tr("copy")}</button></div><p>${tr("checkThisUrlAfterRestartingThe")}</p>` : ""}
+    ${r.stream === OBS && !running ? `<p>${tr("startTheMixerThenOpenSettings")}</p>` : ""}
   `;
 
   box.innerHTML = `
-    <details id="voice"><summary>Микрофон и тестовая запись</summary>
-    <p>Для Discord выберите Fadewire Mic в качестве устройства записи. Эхоподавление использует основной выход. Тестируйте в наушниках.</p>
+    <details id="voice"><summary>${tr("microphoneAndTestRecording")}</summary>
+    <p>${tr("selectFadewireMicInDiscordEcho")}</p>
     <div class="line">
-    <label><input id="echo" type="checkbox" class="toggle" ${r.echo ? "checked" : ""}> Эхоподавление</label>
-    <label>Задержка <input type="range" min="0" max="200" value="${r.echo_delay}" id="delay"><output>${r.echo_delay} мс</output></label></div>
-    <div class="line"><button id="record" ${recording ? "disabled" : ""}>Записать 5 с</button><audio id="clip" controls ${clipUrl ? `src="${clipUrl}"` : "hidden"}></audio><span>Только в памяти приложения</span></div></details>
-    <details id="order"><summary>Приоритет и исключения устройств</summary>
-    <p>При отключении основного выхода используется первый доступный резерв из списка. Исключённые устройства не участвуют в переключении.</p>
+    <label><input id="echo" type="checkbox" class="toggle" ${r.echo ? "checked" : ""}> ${tr("echoCancellation")}</label>
+    <label>${tr("delay")} <input type="range" min="0" max="200" value="${r.echo_delay}" id="delay"><output>${r.echo_delay} ${tr("ms")}</output></label></div>
+    <div class="line"><button id="record" ${recording ? "disabled" : ""}>${tr("record5S")}</button><audio id="clip" controls ${clipUrl ? `src="${clipUrl}"` : "hidden"}></audio><span>${tr("storedInMemoryOnly")}</span></div></details>
+    <details id="order"><summary>${tr("devicePriorityAndExclusions")}</summary>
+    <p>${tr("ifYourMainOutputDisconnectsThe")}</p>
     ${
       ordered
         .map(
           (
             key,
             i,
-          ) => `<div class="line"><strong>${esc(display(key))}</strong><select aria-label="Роль выхода ${i + 1}" data-role="${i}" ${disabled}>${options(["Обычный", "Резерв", "Исключить"], prefDraft.priority.includes(key) ? 1 : prefDraft.exclude.includes(key) ? 2 : 0)}</select>
-    ${prefDraft.priority.includes(key) ? `<button data-up="${i}" ${disabled || prefDraft.priority.indexOf(key) === 0 ? "disabled" : ""}>Выше</button><span>№ ${prefDraft.priority.indexOf(key) + 1}</span>` : ""}</div>`,
+          ) => `<div class="line"><strong>${esc(display(key))}</strong><select aria-label="${tr("outputRole")} ${i + 1}" data-role="${i}" ${disabled}>${options([tr("normal"), tr("backupRole"), tr("exclude")], prefDraft.priority.includes(key) ? 1 : prefDraft.exclude.includes(key) ? 2 : 0)}</select>
+    ${prefDraft.priority.includes(key) ? `<button data-up="${i}" ${disabled || prefDraft.priority.indexOf(key) === 0 ? "disabled" : ""}>${tr("moveUp")}</button><span>№ ${prefDraft.priority.indexOf(key) + 1}</span>` : ""}</div>`,
         )
-        .join("") || "<p>Подключите ещё одно устройство.</p>"
+        .join("") || `<p>${tr("connectAnotherDevice")}</p>`
     }</details>`;
 
   if ($("#copyurl"))
@@ -222,9 +226,9 @@ function extras() {
       field.select();
       try {
         await navigator.clipboard.writeText(field.value);
-        notify("Ссылка скопирована");
+        notify(tr("urlCopied"));
       } catch {
-        notify("Нажмите Ctrl+C для копирования");
+        notify(tr("pressCtrlCToCopy"));
       }
     };
   $$("[data-role]").forEach(
@@ -235,7 +239,7 @@ function extras() {
           +x.value === 2 &&
           [r.stream, ...p.channels.flatMap((c) => c.targets)].includes(k)
         ) {
-          notify("Сначала уберите устройство из выходов канала");
+          notify(tr("removeThisDeviceFromTheChannel"));
           x.value = prefDraft.priority.includes(k) ? "1" : "0";
           return;
         }
@@ -257,7 +261,7 @@ function extras() {
   );
   $("#delay").oninput = (e) => {
     r.echo_delay = +e.target.value;
-    e.target.nextElementSibling.textContent = r.echo_delay + " мс";
+    e.target.nextElementSibling.textContent = r.echo_delay + ` ${tr("ms")}`;
     update();
   };
   $("#echo").onchange = (e) => {
@@ -270,7 +274,7 @@ function extras() {
           )))
     ) {
       e.target.checked = false;
-      notify("Выберите физический микрофон и основной выход для эхоподавления");
+      notify(tr("selectAPhysicalMicrophoneAndMain"));
       return;
     }
     r.echo = e.target.checked;
@@ -293,7 +297,7 @@ async function nextDevice() {
         !profile().exclude.includes(x) &&
         r.stream !== x,
     );
-  if (opts.length < 2) return notify("Подключите второй выход");
+  if (opts.length < 2) return notify(tr("connectASecondOutput"));
   const next =
     opts[(opts.indexOf(backupActive || r.monitor) + 1) % opts.length];
   await switchAudio(
@@ -306,7 +310,7 @@ async function nextDevice() {
     },
     { reconnect: false },
   );
-  notify("Выход · " + display(next));
+  notify(`${tr("output")} ` + display(next));
 }
 async function autoCheck() {
   if (
@@ -335,7 +339,7 @@ async function autoCheck() {
     if (target == null || target === data.index || !data.profiles[target])
       return;
     await activate(target);
-    notify("Автопрофиль · " + profile().name);
+    notify(`${tr("autoProfile")} ` + profile().name);
   } catch (e) {
     notify(e);
   } finally {
@@ -369,8 +373,8 @@ function connectControls() {
   setInterval(autoCheck, 3500);
 }
 function midiSettings() {
-  const labels = [...names, "Мастер", "Баланс игры и чата"];
-  return `<details><summary>MIDI · фейдеры и баланс</summary><p>Назначьте номера Control Change на контроллере. Они управляют выбранным миксом.</p>
-    <div class="line"><label>Контроллер<select id="midi">${selectHtml(midiPorts, data.midi, "Выключен")}</select></label><button id="rescan">Обновить</button></div>
-    <div class="line">${labels.map((n, i) => `<label>${n} <input data-cc="${i}" type="number" min="0" max="127" value="${data.cc?.[i] ?? ""}"></label>`).join("")}</div><button id="register" class="primary">Применить MIDI</button></details>`;
+  const labels = [...names, tr("master"), tr("gameAndChatBalance")];
+  return `<details><summary>${tr("midiFadersAndBalance")}</summary><p>${tr("assignControlChangeNumbersFromYour")}</p>
+    <div class="line"><label>${tr("controller")}<select id="midi">${selectHtml(midiPorts, data.midi, tr("deviceOff"))}</select></label><button id="rescan">${tr("refresh")}</button></div>
+    <div class="line">${labels.map((n, i) => `<label>${n} <input data-cc="${i}" type="number" min="0" max="127" value="${data.cc?.[i] ?? ""}"></label>`).join("")}</div><button id="register" class="primary">${tr("applyMidi")}</button></details>`;
 }

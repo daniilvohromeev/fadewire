@@ -22,22 +22,24 @@ try {
 
 // A theme chooses lightness, a palette chooses the channel colors. Neither
 // belongs in an audio profile. Store separate choices only when unlinked.
-const palettes = {
-  cobalt: "Кобальт",
-  copper: "Медь",
-  cherry: "Вишня",
-  lime: "Графит и лайм",
-  mint: "Мята",
-  classic: "Классика",
-};
+function palettes() {
+  return {
+    cobalt: tr("cobalt"),
+    copper: tr("copper"),
+    cherry: tr("cherry"),
+    lime: tr("graphiteAndLime"),
+    mint: tr("mint"),
+    classic: tr("classic"),
+  };
+}
 const paletteKey = "fadewire.palettes";
 const choicesByTheme = { light: "cobalt", dark: "cobalt", linked: true };
 try {
   const saved = JSON.parse(localStorage.getItem(paletteKey));
   if (
     saved &&
-    Object.hasOwn(palettes, saved.light) &&
-    Object.hasOwn(palettes, saved.dark)
+    Object.hasOwn(palettes(), saved.light) &&
+    Object.hasOwn(palettes(), saved.dark)
   ) {
     choicesByTheme.light = saved.light;
     choicesByTheme.dark = saved.dark;
@@ -49,7 +51,7 @@ function applyPalette() {
   root.dataset.palette = choicesByTheme[root.dataset.theme];
 }
 function choosePalette(name, linked = choicesByTheme.linked) {
-  if (!Object.hasOwn(palettes, name)) return false;
+  if (!Object.hasOwn(palettes(), name)) return false;
   choicesByTheme.linked = linked;
   choicesByTheme[document.documentElement.dataset.theme] = name;
   if (linked) choicesByTheme.dark = choicesByTheme.light = name;

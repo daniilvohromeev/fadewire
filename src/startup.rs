@@ -17,7 +17,7 @@ fn command(exe: &str, mode: Mode) -> Result<Option<String>, String> {
     };
     let value = format!(r#""{exe}" {flag}"#);
     if exe.is_empty() || exe.contains(['"', '\0']) || value.encode_utf16().count() > 260 {
-        return Err("Путь к Fadewire не подходит для автозапуска Windows".into());
+        return Err("fw.err_startupPath".into());
     }
     Ok(Some(value))
 }
@@ -31,10 +31,10 @@ fn preference(mode: Option<Mode>) -> Result<Mode, String> {
     };
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const NAME: &str = "Fadewire";
-    let error = |e: std::io::Error| format!("Автозапуск Windows — {e}");
+    let error = |e: std::io::Error| format!("fw.err_startup|{e}");
     let root = RegKey::predef(HKEY_CURRENT_USER);
     let exe = std::env::current_exe().map_err(error)?;
-    let exe = exe.to_str().ok_or("Не удалось прочитать путь к Fadewire")?;
+    let exe = exe.to_str().ok_or("fw.err_readPath")?;
     if let Some(next) = mode {
         if let Some(value) = command(exe, next)? {
             let (key, _) = root
@@ -77,7 +77,7 @@ pub fn startup_mode(mode: Option<Mode>) -> Result<Mode, String> {
     #[cfg(not(windows))]
     {
         let _ = mode;
-        Err("Автозапуск доступен только в Windows".into())
+        Err("fw.err_startupPlatform".into())
     }
 }
 

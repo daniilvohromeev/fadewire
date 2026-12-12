@@ -20,7 +20,7 @@ pub struct PolicyVtable {
 pub fn route(pid: u32, name: String, device: String) -> Result<(), String> {
     let sessions = crate::sessions::sessions()?;
     if !sessions.iter().any(|s| s.pid == pid && s.name == name) {
-        return Err("Обновите список приложений".into());
+        return Err("fw.err_refresh".into());
     }
     let id = {
         let raw = crate::endpoints::playback_target(&device)?;
@@ -43,8 +43,8 @@ pub fn route(pid: u32, name: String, device: String) -> Result<(), String> {
             Ok(())
         })();
         RoUninitialize();
-        result.map_err(|e| format!("Проверьте назначение в микшере Windows — {e}"))
+        result.map_err(|e| format!("fw.err_assignment|{e}"))
     })
     .join()
-    .map_err(|_| "Ошибка маршрутизации Windows".to_string())?
+    .map_err(|_| "fw.err_routing".to_string())?
 }

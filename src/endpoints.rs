@@ -152,8 +152,7 @@ pub fn enumerate() -> Result<Devices, String> {
     let host = cpal::default_host();
     let mut result = Devices::default();
     #[cfg(windows)]
-    let paths = windows_paths(None)
-        .map_err(|e| format!("Ошибка определения аудиоустройств Windows — {e}"))?;
+    let paths = windows_paths(None).map_err(|e| format!("fw.err_enumeration|{e}"))?;
     for capture in [true, false] {
         let list = if capture {
             host.input_devices()
@@ -219,7 +218,7 @@ pub fn playback_target(device: &str) -> Result<String, String> {
         .parse::<cpal::DeviceId>()
         .map_err(|e| e.to_string())?;
     if id.0 != cpal::platform::HostId::Wasapi {
-        return Err("Нужен выход Windows".into());
+        return Err("fw.err_window".into());
     }
     // Avoid re-opening every input and output via CPAL on each tile move.
     // The target must still be a live Fadewire playback device.
@@ -229,7 +228,7 @@ pub fn playback_target(device: &str) -> Result<String, String> {
         .and_then(Identity::slot)
         .is_none_or(usb::capture)
     {
-        return Err("Выберите подключённый виртуальный канал Fadewire".into());
+        return Err("fw.err_selectCable".into());
     }
     Ok(id.1)
 }

@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Fadewire</title>
+    <script src="messages.js"></script>
+    <script src="locale.js"></script>
     <script src="theme.js"></script>
     <link rel="stylesheet" href="theme.css" />
     <link rel="stylesheet" href="style.css" />
@@ -30,8 +32,8 @@
       <div class="brand">
         <button
           id="win-menu"
-          title="Системное меню (Alt+Пробел)"
-          aria-label="Системное меню"
+          data-i18n-title="systemMenuAltSpace"
+          data-i18n-aria-label="systemMenu"
           aria-haspopup="menu"
           aria-keyshortcuts="Alt+Space"
         >
@@ -74,25 +76,41 @@
 
       <div class="drag-space" aria-hidden="true"></div>
       <div class="profiles">
-        <select class="picker" id="profile" aria-label="Профиль"></select>
+        <select
+          class="picker"
+          id="profile"
+          data-i18n-aria-label="profile"
+        ></select>
         <button
           id="manage"
-          title="Управление профилями"
-          aria-label="Управление профилями"
+          data-i18n-title="manageProfiles"
+          data-i18n-aria-label="manageProfiles"
         ></button>
       </div>
       <button
         id="preferences-btn"
-        title="Настройки"
-        aria-label="Настройки"
+        data-i18n-title="settingsTitle"
+        data-i18n-aria-label="settingsTitle"
       ></button>
-      <div class="caption-buttons" role="group" aria-label="Управление окном">
-        <button id="win-minimize" aria-label="Свернуть" title="Свернуть">
+      <div
+        class="caption-buttons"
+        role="group"
+        data-i18n-aria-label="windowControls"
+      >
+        <button
+          id="win-minimize"
+          data-i18n-aria-label="minimize"
+          data-i18n-title="minimize"
+        >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M2.5 8.5h11" />
           </svg>
         </button>
-        <button id="win-maximize" aria-label="Развернуть" title="Развернуть">
+        <button
+          id="win-maximize"
+          data-i18n-aria-label="maximize"
+          data-i18n-title="maximize"
+        >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <rect
               class="maximize-glyph"
@@ -112,8 +130,8 @@
         </button>
         <button
           id="win-close"
-          aria-label="Свернуть Fadewire в трей"
-          title="Свернуть в трей (Alt+F4)"
+          data-i18n-aria-label="minimizeFadewireToTray"
+          data-i18n-title="minimizeToTrayAltF4"
           aria-keyshortcuts="Alt+F4"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -131,7 +149,7 @@
           <button
             type="button"
             class="drawer-shade"
-            aria-label="Закрыть панель"
+            data-i18n-aria-label="closePanel"
             tabindex="-1"
             hidden
           ></button>
@@ -139,7 +157,7 @@
             <aside
               class="editor"
               id="inspector"
-              aria-label="Настройки канала"
+              data-i18n-aria-label="channelSettings"
             ></aside>
           </div>
         </main>
@@ -149,35 +167,34 @@
     <div role="alert" hidden id="notice"></div>
     <dialog id="profile-editor" aria-labelledby="profile-title">
       <form method="dialog">
-        <h2 id="profile-title">Профили</h2>
-        <button aria-label="Закрыть" id="close"></button>
+        <h2 id="profile-title"><span data-i18n="profiles"></span></h2>
+        <button data-i18n-aria-label="close" id="close"></button>
       </form>
-      <p>Оба микса, эффекты и устройства сохраняются автоматически.</p>
+      <p><span data-i18n="bothMixesEffectsAndDevicesAre"></span></p>
       <input
         id="name"
         maxlength="32"
-        aria-label="Название профиля"
-        placeholder="Название профиля"
+        data-i18n-aria-label="profileName"
+        data-i18n-placeholder="profileName"
       />
       <div class="actions">
-        <button id="copy" class="primary">Создать копию</button
-        ><button id="rename">Переименовать</button
-        ><button id="delete">Удалить</button>
+        <button id="copy" class="primary">
+          <span data-i18n="createCopy"></span></button
+        ><button id="rename"><span data-i18n="rename"></span></button
+        ><button id="delete"><span data-i18n="delete"></span></button>
       </div>
       <div class="actions">
-        <button id="export">Экспорт JSON</button
-        ><button id="import">Импорт JSON</button
+        <button id="export"><span data-i18n="exportJson"></span></button
+        ><button id="import"><span data-i18n="importJson"></span></button
         ><input id="file" type="file" accept=".json" hidden />
       </div>
       <label class="trigger"
-        >Автопрофиль при воспроизведении<select
-          class="picker"
-          id="trigger"
-        ></select
+        ><span data-i18n="switchWhenThisAppPlaysAudio"></span
+        ><select class="picker" id="trigger"></select
       ></label>
       <p id="issue" role="alert"></p>
     </dialog>
-    <dialog id="channel-sheet" aria-label="Настройки микса"></dialog>
-    <dialog id="preferences" aria-label="Настройки"></dialog>
+    <dialog id="channel-sheet" data-i18n-aria-label="mixSettings"></dialog>
+    <dialog id="preferences" data-i18n-aria-label="settingsTitle"></dialog>
   </body>
 </html>

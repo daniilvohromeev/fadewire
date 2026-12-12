@@ -53,7 +53,7 @@ impl Mix {
             if (lo..=hi).contains(&x) {
                 Ok(())
             } else {
-                Err("Значение вне диапазона".into())
+                Err("fw.err_range".into())
             }
         }
         let n = self.strips.len();
@@ -61,11 +61,11 @@ impl Mix {
             || n > crate::usb::MAX_SLOT as usize
             || self.chat.is_some_and(|c| c == 0 || c >= n - 1)
         {
-            return Err("Недопустимый набор каналов".into());
+            return Err("fw.err_channelSet".into());
         }
         for b in &self.buses {
             if b.levels.len() != n || b.muted.len() != n || b.solo.len() != n {
-                return Err("Несовместимые уровни микса".into());
+                return Err("fw.err_mix".into());
             }
             check(b.balance, -1., 1.)?;
             for &x in &b.levels {

@@ -12,18 +12,22 @@ function setupStatus() {
   if (connectionError) return connectionError;
   const missing = requiredSlots().filter((slot) => !readySlot(slot));
   if (missing.length)
-    return "Ожидаем устройства Windows · " + missing.map(slotLabel).join(", ");
+    return (
+      `${tr("waitingForWindowsDevices")} ` + missing.map(slotLabel).join(", ")
+    );
   if (devices.system_default !== endpoint(1))
-    return "В Windows выберите Fadewire Game выходом по умолчанию. В игре оставьте системное устройство.";
-  return "Основной выход Windows — Fadewire Game.";
+    return tr("setFadewireGameAsTheWindows");
+  return tr("windowsDefaultOutputIsFadewireGame");
 }
-const prefTabs = {
-  sound: "Звук",
-  stream: "Стрим",
-  keys: "Клавиши",
-  look: "Вид",
-  app: "Приложение",
-};
+function prefTabs() {
+  return {
+    sound: tr("audio"),
+    stream: tr("stream"),
+    keys: tr("shortcuts"),
+    look: tr("appearance"),
+    app: tr("app"),
+  };
+}
 let prefPage = "sound",
   prefDraft;
 function deviceSelection() {
@@ -48,10 +52,11 @@ function showPage(key, focus = false) {
     if (active && focus) tab.focus();
   }
   $("#pref-scroll").scrollTop = 0;
+  markDeviceChanges();
 }
 function openSettings(page) {
   if (busy) return;
-  prefPage = Object.hasOwn(prefTabs, page) ? page : "sound";
+  prefPage = Object.hasOwn(prefTabs(), page) ? page : "sound";
   settingsBody();
   const box = $("#preferences");
   if (!box.open) box.show();
@@ -59,11 +64,17 @@ function openSettings(page) {
 function markDeviceChanges() {
   const dirty = JSON.stringify(prefDraft) !== JSON.stringify(deviceSelection());
   $("#apply-devices").disabled = !dirty || busy;
+  $("#apply-devices").hidden =
+    !dirty && !["sound", "stream"].includes(prefPage);
   $("#apply-hint").textContent = dirty
     ? running
-      ? "Звук ненадолго прервётся"
-      : "Изменения устройств не сохранены"
-    : "";
+      ? tr("audioWillPauseBriefly")
+      : tr("unsavedDeviceChanges")
+    : ["sound", "stream"].includes(prefPage)
+      ? tr("changesNow")
+      : prefPage === "keys"
+        ? ""
+        : tr("liveChanges");
   if ($("#apply-stream-format"))
     $("#apply-stream-format").disabled =
       dirty || !$("#stream-format [data-reconnect]:not([hidden])");
@@ -79,9 +90,9 @@ function settingsBody(keepDraft = false) {
     ? [...box.querySelectorAll("details[open]")].map((x) => x.id)
     : [];
   const previousScroll = $("#pref-scroll")?.scrollTop || 0;
-  box.innerHTML = `<form method="dialog" class="pref-head"><h2>Настройки</h2><button aria-label="Закрыть настройки">${icon("close")}</button></form>
-  <div class="pref-tabs" role="tablist" aria-label="Разделы настроек">${Object.entries(
-    prefTabs,
+  box.innerHTML = `<form method="dialog" class="pref-head"><h2>${tr("settingsTitle")}</h2><button aria-label="${tr("closeSettings")}">${icon("close")}</button></form>
+  <div class="pref-tabs" role="tablist" aria-label="${tr("settingsSections")}">${Object.entries(
+    prefTabs(),
   )
     .map(
       ([id, label]) =>
@@ -90,42 +101,46 @@ function settingsBody(keepDraft = false) {
     .join("")}</div>
   <div id="pref-scroll">
   <section id="prefs-sound" role="tabpanel" aria-labelledby="tab-sound">
-  <div class="route-summary"><i></i><span>${esc(setupStatus())}</span></div>
-  <label class="field">Основной выход<select id="monitor">${selectHtml(outputs, prefDraft.monitor, "Выберите выход")}</select></label>
-  <label class="field">Микрофон<select id="mic-source">${selectHtml(devices.inputs, prefDraft.microphone, "Выключен")}</select></label>
-  <label class="field">Резервный выход<select id="backup">${selectHtml(
+  <div class="route-summary ${connectionError || !requiredSlots().every(readySlot) || devices.system_default !== endpoint(1) ? "warning" : ""}"><i></i><span>${esc(setupStatus())}</span></div>
+  <label class="field">${tr("mainOutput")}<select id="monitor">${selectHtml(outputs, prefDraft.monitor, tr("selectAnOutput"))}</select></label>
+  <label class="field">${tr("microphone")}<select id="mic-source">${selectHtml(devices.inputs, prefDraft.microphone, tr("deviceOff"))}</select></label>
+  <label class="field">${tr("backupOutput")}<select id="backup">${selectHtml(
     outputs.filter((v) => v !== prefDraft.monitor),
     prefDraft.priority[0],
-    "Не выбран",
+    tr("none"),
   )}</select></label>
-  ${backupActive ? `<p class="hint">Используется резерв · ${esc(display(backupActive))}</p>` : ""}
+  ${backupActive ? `<p class="hint">${tr("usingBackup")} ${esc(display(backupActive))}</p>` : ""}
   <div id="advanced"></div>
-  <div class="device-tools"><button id="sound-settings">Звук Windows</button><button id="refresh">${icon("reset", 15)}Обновить устройства</button></div>
+  <div class="device-tools"><button id="sound-settings">${tr("windowsSound")}</button><button id="refresh">${icon("reset", 15)}${tr("refreshDevices")}</button></div>
   </section>
   <section id="prefs-stream" role="tabpanel" aria-labelledby="tab-stream">
   ${
     streaming()
-      ? `<label class="field">Выход для зрителей<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>Fadewire Stream + ссылка OBS</option></select></label>
-  <details id="stream-format"><summary>Формат Fadewire Stream · ${esc(cableText(6))}</summary>
-  ${formatFields(6)}<button class="primary" id="apply-stream-format">Применить формат</button></details>
-  ${mix().chat !== null ? `<label class="field">Игра / чат в эфире<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}
-  <p class="hint">В OBS выберите вход Fadewire Stream. Используйте только один источник звука микшера.</p>`
-      : `<p>Включите стрим, чтобы настроить выход для зрителей.</p><button id="enable-stream" class="primary">Включить стрим</button>`
+      ? `<label class="field">${tr("audienceOutput")}<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>${tr("fadewireStreamObsUrl")}</option></select></label>
+  <details id="stream-format"><summary>${tr("fadewireStreamFormat")} ${esc(cableText(6))}</summary>
+  ${formatFields(6)}<button class="primary" id="apply-stream-format">${tr("applyFormat")}</button></details>
+  ${mix().chat !== null ? `<label class="field">${tr("gameAndChatOnStream")}<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}
+  <p class="hint">${tr("selectFadewireStreamAsTheObs")}</p>`
+      : `<p>${tr("enableStreamingToConfigureTheAudience")}</p><button id="enable-stream" class="primary">${tr("enableStreaming")}</button>`
   }
   <div id="stream-extra"></div></section>
   <section id="prefs-keys" role="tabpanel" aria-labelledby="tab-keys"><div id="keys">
-  <div class="key-filter"><input type="search" id="find-key" aria-label="Поиск команды" placeholder="Поиск команды"><label><input id="assigned" type="checkbox">Только назначенные</label></div>
-  <div id="key-editor"></div></div></section>
+  <div class="key-filter"><input type="search" id="find-key" aria-label="${tr("findAction")}" placeholder="${tr("findAction")}"><label><input id="assigned" type="checkbox">${tr("assignedOnly")}</label></div>
+  <p id="no-keys" hidden>${tr("noBindings")}</p><div id="key-editor"></div></div></section>
   <section id="prefs-look" role="tabpanel" aria-labelledby="tab-look">
+ <label class="field">${tr("language")}<select id="locale"><option value="auto">${tr("windowsDefault")}</option><option lang="ru" value="ru">Русский</option><option lang="en" value="en">English</option></select></label>
+ <label class="field">${tr("interfaceScale")}<select id="ui-scale">${[90, 100, 110, 125, 150].map((v) => `<option value="${v}">${v}%</option>`).join("")}</select></label>
+ <label class="field">${tr("reduceMotion")}<input type="checkbox" class="toggle" id="reduce-motion"></label>
+ <label class="field">${tr("rowsChoice")}<input type="checkbox" class="toggle" id="prefer-rows"></label>
  <div class="field theme-field">
-   <span id="theme-label">Тема</span>
+   <span id="theme-label">${tr("theme")}</span>
    <div class="theme-options" role="radiogroup" aria-labelledby="theme-label">
-     <label><input type="radio" name="theme" value="light">${icon("sun", 16)}Светлая</label>
-     <label><input type="radio" name="theme" value="dark">${icon("moon", 16)}Тёмная</label>
+     <label><input type="radio" name="theme" value="light">${icon("sun", 16)}${tr("light")}</label>
+     <label><input type="radio" name="theme" value="dark">${icon("moon", 16)}${tr("dark")}</label>
    </div>
  </div>
- <div class="palette-grid" role="radiogroup" aria-label="Цветовая палитра">
- ${Object.entries(palettes)
+ <div class="palette-grid" role="radiogroup" aria-label="${tr("colorPalette")}">
+ ${Object.entries(palettes())
    .map(
      ([id, name]) => `<label>
    <input type="radio" name="palette" value="${id}">
@@ -134,20 +149,20 @@ function settingsBody(keepDraft = false) {
  </label>`,
    )
    .join("")}</div>
- <label class="palette-link"><input type="checkbox" class="toggle" id="pair-themes" ${choicesByTheme.linked ? "checked" : ""}>Одна палитра для обеих тем</label>
+ <label class="palette-link"><input type="checkbox" class="toggle" id="pair-themes" ${choicesByTheme.linked ? "checked" : ""}>${tr("useOnePaletteForBothThemes")}</label>
 
   </section><section id="prefs-app" role="tabpanel" aria-labelledby="tab-app">
- <label class="field">Автозапуск с Windows<select id="startup-mode" disabled>
-   <option value="off">Выключен</option><option value="tray">В трее</option><option value="audio">В трее со звуком</option>
+ <label class="field">${tr("startWithWindows")}<select id="startup-mode" disabled>
+   <option value="off">${tr("deviceOff")}</option><option value="tray">${tr("inTray")}</option><option value="audio">${tr("inTrayWithAudio")}</option>
  </select></label>
  <p class="hint login-hint" id="login-hint"></p>
 
   <details id="updates"></details></section></div>
-  <div class="pref-bottom"><div role="status" id="settings-note"></div><span id="apply-hint"></span><button class="primary" id="apply-devices">Применить</button></div>`;
+  <div class="pref-bottom"><div role="status" id="settings-note"></div><span id="apply-hint"></span><button class="primary" id="apply-devices">${tr("apply")}</button></div>`;
   for (const tab of box.querySelectorAll("[role=tab]")) {
     tab.onclick = () => showPage(tab.dataset.page);
     tab.onkeydown = (e) => {
-      const ids = Object.keys(prefTabs),
+      const ids = Object.keys(prefTabs()),
         i = ids.indexOf(prefPage);
       const next = {
         ArrowLeft: (i + ids.length - 1) % ids.length,
@@ -167,10 +182,7 @@ function settingsBody(keepDraft = false) {
       choice.checked =
         choice.value === document.documentElement.dataset.palette;
   };
-  const failed = () =>
-    notify(
-      "Не удалось сохранить оформление. Оно действует до закрытия приложения.",
-    );
+  const failed = () => notify(tr("appearanceWillOnlyBeSavedFor"));
   const linked = $("#pair-themes");
   linked.onchange = () => {
     if (
@@ -192,6 +204,7 @@ function settingsBody(keepDraft = false) {
     };
   }
   refreshSelection();
+  bindAppearance();
   bindStartup();
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
   const guarded = async (action) => {
@@ -267,6 +280,19 @@ function settingsBody(keepDraft = false) {
   updates.mount();
   extras();
   keyboard();
+  for (const slider of box.querySelectorAll("input[type=range]")) {
+    setProgress(slider);
+    slider.addEventListener("input", () => setProgress(slider));
+  }
+  for (const picker of box.querySelectorAll("select:not(.picker)")) {
+    picker.classList.add("picker");
+    if (CSS.supports("appearance", "base-select")) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(document.createElement("selectedcontent"));
+      picker.prepend(button);
+    }
+  }
   const filterKeys = () => {
     const query = $("#find-key").value.trim().toLowerCase();
     const assigned = $("#assigned").checked;
@@ -276,6 +302,7 @@ function settingsBody(keepDraft = false) {
         (assigned &&
           !data.keys[+row.querySelector("[data-keymap]").dataset.keymap]);
     }
+    $("#no-keys").hidden = !!$("#keys .key-row:not([hidden])");
     for (const group of $$("#keys details")) {
       if (!group.querySelector(".key-row")) continue;
       group.hidden = !group.querySelector(".key-row:not([hidden])");
@@ -339,7 +366,7 @@ async function connectVirtual(change) {
     if (rev === inventoryRevision) {
       inventory(next);
       if (slots.some((id) => !next.formats?.[id]))
-        connectionError = "Виртуальные каналы не подключены";
+        connectionError = tr("virtualChannelsAreDisconnected");
     }
   } catch (e) {
     if (rev !== inventoryRevision) return;
@@ -404,7 +431,7 @@ async function toggleStreaming() {
     if (wasRunning && !previous) {
       attached = await connectSlots([...requiredSlots(), 6]);
       if (!attached.sockets[6])
-        throw Error("Windows не подключила Fadewire Stream");
+        throw Error(tr("windowsDidNotConnectFadewireStream"));
     }
     if (wasRunning) await stop();
     r.stream = previous ? "" : r.lastStream === OBS ? OBS : "virtual";
@@ -417,15 +444,12 @@ async function toggleStreaming() {
       else await connectVirtual();
       if (connectionError) throw Error(connectionError);
       if (streaming() && !readySlot(6))
-        throw Error("Windows не подключила Fadewire Stream");
+        throw Error(tr("windowsDidNotConnectFadewireStream"));
       if (wasRunning) await startGraph(chooseRoutes());
     }
     r.lastStream = previous || r.stream;
     save();
-    if (initial)
-      notify(
-        "Нажмите значок трансляции у нужных каналов. В OBS выберите вход Fadewire Stream.",
-      );
+    if (initial) notify(tr("clickTheBroadcastIconOnEach"));
   } catch (error) {
     r.stream = previous;
     Object.assign(stream, before);
@@ -440,12 +464,12 @@ async function toggleStreaming() {
         try {
           await startGraph(chooseRoutes());
         } catch (recovery) {
-          notify("Микшер остановлен · " + recovery);
+          notify(`${tr("mixerStopped")} ` + recovery);
           return;
         }
       }
     }
-    notify("Не удалось переключить режим · " + error);
+    notify(`${tr("couldNotChangeMode")} ` + error);
   } finally {
     busy = false;
     render();
@@ -462,10 +486,10 @@ function bindStartup() {
     field.disabled = false;
     note.textContent =
       value === "audio"
-        ? "При входе включится микшер с последним профилем, включая выбранный микрофон."
+        ? tr("atSignInTheMixerOpens")
         : value === "tray"
-          ? "При входе приложение откроется в трее. Звук включается вручную."
-          : "Крестик сворачивает окно в трей. Для полного выхода выберите «Выйти» в меню значка.";
+          ? tr("startsInTheTrayAtSign")
+          : tr("closingTheWindowKeepsTheApp");
   }
   const read = () =>
     invoke("startup_mode")

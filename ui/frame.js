@@ -50,7 +50,7 @@
     const maximized = await win.isMaximized();
     if (request !== revision) return;
     title.classList.toggle("maximized", maximized);
-    const label = maximized ? "Восстановить" : "Развернуть";
+    const label = maximized ? tr("restore") : tr("maximize");
     maximize.setAttribute("aria-label", label);
     maximize.title = label;
   }

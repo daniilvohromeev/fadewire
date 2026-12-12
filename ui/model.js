@@ -24,13 +24,15 @@ const choices = [
 function swatch(color) {
   return `var(--swatch-${palette.indexOf(color)}, ${color})`;
 }
-const slotPresets = {
-  1: ["Игра", "game", 0],
-  2: ["Чат", "chat", 1],
-  3: ["Медиа", "media", 2],
-  4: ["AUX", "aux", 3],
-  5: ["Микрофон", "mic", 4],
-};
+function slotPresets() {
+  return {
+    1: [tr("game"), "game", 0],
+    2: [tr("chat"), "chat", 1],
+    3: [tr("media"), "media", 2],
+    4: ["AUX", "aux", 3],
+    5: [tr("microphone"), "mic", 4],
+  };
+}
 const slotLabel = (id) =>
   ({ 1: "Game", 2: "Chat", 3: "Media", 4: "Aux", 5: "Mic", 6: "Stream" })[id] ||
   "Mix " + id;
@@ -46,14 +48,15 @@ let names = [],
   maps = [],
   actions = [];
 const createChannel = (slot) => {
-  const [name, symbol, color] = slotPresets[slot] || [
-    "Микс " + slot,
+  const [name, symbol, color] = slotPresets()[slot] || [
+    `${tr("mix")} ` + slot,
     "headphones",
     (slot - 2) % palette.length,
   ];
   return {
     slot,
     name,
+    stockName: true,
     symbol,
     color: palette[color],
     targets: [],
@@ -64,7 +67,7 @@ const createChannel = (slot) => {
 };
 const stripDefaults = () => ({
   eq: true,
-  bands: bands("Ровный"),
+  bands: bands("flat"),
   gate: -80,
   compression: 0,
   width: 1,
@@ -76,7 +79,8 @@ const stripDefaults = () => ({
 function defaults() {
   return {
     version: 3,
-    name: "Основной",
+    name: tr("default"),
+    stockName: true,
     trigger: "",
     priority: [],
     exclude: [],
@@ -109,7 +113,7 @@ function migrate(p) {
   const r = p.routes;
   const n = p.mix.strips.length;
   if (p.version !== 2) {
-    if (n !== 5 || r.inputs?.length !== 5) throw Error("Некорректный профиль");
+    if (n !== 5 || r.inputs?.length !== 5) throw Error(tr("invalidProfile"));
     p.channels = r.inputs.map((_, i) => ({
       ...createChannel(i + 1),
       angle: r.angle?.[i] ?? 30,
@@ -220,7 +224,7 @@ function validProfile(p) {
         s.bands.length === 10 &&
         s.bands.every(
           (b) =>
-            Object.hasOwn(kinds, b.shape) &&
+            Object.hasOwn(kinds(), b.shape) &&
             range(b.hz, 20, 20000) &&
             range(b.db, -12, 12) &&
             range(b.q, 0.2, 12),
@@ -228,16 +232,18 @@ function validProfile(p) {
     )
   );
 }
-const baseActions = [
-  "Микрофон во всех выходах",
-  "Приложения в наушниках",
-  "Приложения в эфире (кроме микрофона)",
-  "Громче для меня",
-  "Тише для меня",
-  "Больше игры для меня",
-  "Больше чата для меня",
-  "Следующий выход для меня",
-];
+function baseActions() {
+  return [
+    tr("microphoneOnAllOutputs"),
+    tr("appsInHeadphones"),
+    tr("appsOnStreamExceptMicrophone"),
+    tr("personalVolumeUp"),
+    tr("personalVolumeDown"),
+    tr("moreGameForMe"),
+    tr("moreChatForMe"),
+    tr("nextPersonalOutput"),
+  ];
+}
 function syncLayout() {
   const p = profile();
   names = p.channels.map((c) => esc(c.name));
@@ -251,21 +257,21 @@ function syncLayout() {
   fade = fill(names.length * 4, 0);
   maps = [];
   for (const side of [0, 1])
-    for (const [i, n] of [...names, "Мастер"].entries())
+    for (const [i, n] of [...names, tr("master")].entries())
       for (const [action, label] of [
-        ["mute", "Вкл/выкл"],
-        ["up", "Громче"],
-        ["down", "Тише"],
+        ["mute", tr("toggle")],
+        ["up", tr("volumeUp")],
+        ["down", tr("volumeDown")],
       ]) {
         maps.push({
           side,
           i,
           action,
-          label: `${side ? "Стрим" : "Для меня"} · ${n} · ${label}`,
+          label: `${side ? tr("stream") : tr("forMe")} · ${n} · ${label}`,
           key: [side, p.channels[i]?.slot || 0, action].join("-"),
         });
       }
-  actions = [...baseActions, ...maps.map((m) => m.label)];
+  actions = [...baseActions(), ...maps.map((m) => m.label)];
   data.bindings ??= {};
   if (!data.mapped) {
     const old = [1, 2, 3, 4, 5, 0];
@@ -283,7 +289,7 @@ function syncLayout() {
     data.mapped = true;
   }
   data.keys = [
-    ...baseActions.map((_, i) => data.keys?.[i] || ""),
+    ...baseActions().map((_, i) => data.keys?.[i] || ""),
     ...maps.map((m) => data.bindings[m.key] || ""),
   ];
   const ids = [...p.channels.map((c) => c.slot), 0, -1];
@@ -324,7 +330,7 @@ function insertChannel(c) {
   channel = index;
 }
 function eraseChannel(i) {
-  if (i === 0 || i >= mic()) throw Error("Этот канал нельзя удалить");
+  if (i === 0 || i >= mic()) throw Error(tr("thisChannelCannotBeRemoved"));
   const p = profile();
   p.channels.splice(i, 1);
   p.linked.splice(i, 1);
@@ -337,7 +343,7 @@ function newSlot() {
   const used = new Set(profile().channels.map((c) => c.slot));
   for (let id = 2; id <= 255; id++)
     if (id !== 5 && id !== 6 && !used.has(id)) return id;
-  throw Error("Нет свободного номера устройства");
+  throw Error(tr("noDeviceSlotsAvailable"));
 }
 function rememberIds() {
   data.known = { ...data.known, ...devices.labels };
@@ -370,7 +376,7 @@ function chooseRoutes() {
       const backup = c.targets.length
         ? p.priority.find((id) => out.includes(id))
         : r.monitor;
-      if (!backup) throw Error("Выберите наушники или колонки · " + c.name);
+      if (!backup) throw Error(`${tr("selectHeadphonesOrSpeakers")} ` + c.name);
       targets.push(backup);
     }
     return {

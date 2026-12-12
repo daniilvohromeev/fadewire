@@ -5,12 +5,13 @@ let dragging = null,
   skeleton = true;
 const disabledState = () => (busy ? "disabled" : "");
 function hardwareSummary(i) {
-  if (i === mic()) return display(routes().microphone) || "Выбрать микрофон";
+  if (i === mic())
+    return display(routes().microphone) || tr("chooseMicrophone");
   const list = running ? activeGraph.targets[i] : profile().channels[i].targets;
   if (running && !list.length)
-    return activeGraph.stream ? "Только стрим" : "Нет выхода";
+    return activeGraph.stream ? tr("streamOnly") : tr("noOutput");
   if (!list.length)
-    return display(backupActive || routes().monitor) || "Выбрать выход";
+    return display(backupActive || routes().monitor) || tr("chooseOutput");
   return display(list[0]) + (list.length > 1 ? "  +" + (list.length - 1) : "");
 }
 function channelBadge(c) {
@@ -18,54 +19,54 @@ function channelBadge(c) {
 }
 function channelTools() {
   return `<div class="desk-actions">
-     <button id="show-pads" title="Звуковая панель" aria-pressed="${padsOpen}">${icon("pads")}<span>Звуки</span></button>
-     <button id="add-channel" title="Добавить микс" ${disabledState()}>${icon("plus", 16)}<span>Микс</span></button>
+     <button id="show-pads" title="${tr("soundboard")}" aria-pressed="${padsOpen}">${icon("pads")}<span>${tr("sounds")}</span></button>
+     <button id="add-channel" title="${tr("addMix")}" ${disabledState()}>${icon("plus", 16)}<span>${tr("mix")}</span></button>
    </div>`;
 }
 function lane(i, side) {
   const main = i === master(),
     input = i === mic(),
-    name = main ? "Мастер" : names[i];
-  const target = side ? "Эфир" : input ? "Чат" : "Мне";
+    name = main ? tr("master") : names[i];
+  const target = side ? tr("live") : input ? tr("chat") : tr("me");
   const mixName = side
-    ? "Микс для зрителей"
+    ? tr("audienceMix")
     : input
-      ? "Микрофон в чат"
-      : "Личный микс";
+      ? tr("micToChat")
+      : tr("personalMix");
   const label = side
     ? "Fadewire Stream"
     : input
       ? "Fadewire Mic"
-      : "Наушники и колонки";
+      : tr("headphonesAndSpeakers");
   const glyph = icon(side ? "stream" : input ? "mic" : "headphones", 15);
   const control = main
     ? `<span class="master-label">${glyph}${target}</span>`
     : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${mixName}">${glyph}</button>
-    ${input ? "" : `<button class="solo" aria-label="Соло · ${name} · ${label}" title="Оставить только выбранные каналы · ${label}">S</button>`}`;
+    ${input ? "" : `<button class="solo" aria-label="${tr("solo")} ${name} · ${label}" title="${tr("keepOnlyTheSelectedChannels")} ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
    <div class="readout"><span></span><small>%</small></div>
    <div class="fader"><div class="rail"><i></i></div>
-   <input ${main ? `id="${side ? "stream-master-level" : "master-level"}"` : ""} type="range" min="0" max="100" aria-label="${name} · громкость · ${label}">
+   <input ${main ? `id="${side ? "stream-master-level" : "master-level"}"` : ""} type="range" min="0" max="100" aria-label="${name} ${tr("volume")} ${label}">
    ${
      main
        ? ""
        : `<div class="scale" aria-hidden="true">${[0, 6, 12, 24, 36, 48].map((d) => `<i style="top:${(d / 48) * 100}%">${d ? "−" + d : 0}</i>`).join("")}</div>
-   <div class="meter" title="Пиковый уровень · ${label}, дБFS">${[0, 1].map((k) => `<b><i data-bus="${side}" data-peak="${i * 2 + k}"></i></b>`).join("")}</div>`
+   <div class="meter" title="${tr("peakLevel")} ${label}${tr("dbfs")}">${[0, 1].map((k) => `<b><i data-bus="${side}" data-peak="${i * 2 + k}"></i></b>`).join("")}</div>`
    }</div>
    <div class="lane-actions">${control}</div>
   </div>`;
 }
 function lanes(i) {
   return `<div class="console-body">${lane(i, 0)}${streaming() ? lane(i, 1) : ""}
-  ${streaming() && i !== master() ? `<button class="link" aria-label="Связать уровни · ${names[i]}" aria-pressed="${profile().linked[i]}" title="Менять оба уровня вместе">${icon("link", 14)}</button>` : ""}</div>`;
+  ${streaming() && i !== master() ? `<button class="link" aria-label="${tr("linkLevels")} ${names[i]}" aria-pressed="${profile().linked[i]}" title="${tr("changeBothLevelsTogether")}">${icon("link", 14)}</button>` : ""}</div>`;
 }
 function masterStrip() {
-  return `<section class="strip master" aria-label="Мастер" title="Регулирует уровни каналов, кроме микрофона">
-    <div class="striphead"><label for="master-level">${icon("mixer", 19)}Мастер</label></div>
+  return `<section class="strip master" aria-label="${tr("master")}" title="${tr("controlsChannelLevelsExceptTheMicrophone")}">
+    <div class="striphead"><label for="master-level">${icon("mixer", 19)}${tr("master")}</label></div>
     ${lanes(master())}
     <div class="assignment outside" hidden>
-      <div class="bus-title" title="Громкость этих приложений не зависит от мастера"><i></i>Вне микса<span class="outside-count"></span></div>
-      <div class="tiles" aria-label="Приложения вне микшера"></div>
+      <div class="bus-title" title="${tr("masterVolumeDoesNotAffectThese")}"><i></i>${tr("outsideMix")}<span class="outside-count"></span></div>
+      <div class="tiles" aria-label="${tr("appsOutsideTheMixer")}"></div>
     </div>
   </section>`;
 }
@@ -80,7 +81,7 @@ function drawerActive() {
 function syncDrawer() {
   const open = drawerActive(),
     compact = narrowDrawer.matches;
-  $(".desk").classList.toggle("rows", compact);
+  $(".desk").classList.toggle("rows", compact || preferRows);
   $(".desk").classList.toggle("drawer-open", open);
   $(".drawer-slot").inert = !open;
   $(".drawer-slot").setAttribute("aria-hidden", !open);
@@ -103,6 +104,10 @@ function drawPanel() {
 }
 function ensureStripVisible() {
   if (!channelOpen || padsOpen || narrowDrawer.matches) return;
+  if (preferRows) {
+    $$(".channel")[channel]?.scrollIntoView({ block: "nearest" });
+    return;
+  }
   const strip = $$(".channel")[channel],
     bank = $(".bank");
   if (!strip || !bank) return;
@@ -185,11 +190,11 @@ function bank() {
   $(".desk").style.setProperty("--count", names.length);
   $(".desk").classList.toggle("streaming", streaming());
   $("main > .bank, main > .boot").outerHTML =
-    `<section class="bank" aria-label="Каналы" data-count="${names.length}">${masterStrip()}
+    `<section class="bank" aria-label="${tr("channelsName")}" data-count="${names.length}">${masterStrip()}
  <div class="programs">
   <div class="row-captions" aria-hidden="true">
-    <span>Канал и приложения</span>
-    <span>${streaming() ? "Громкость" : "Личный микс"}</span>
+    <span>${tr("channelAndApps")}</span>
+    <span>${streaming() ? tr("volumeName") : tr("personalMix")}</span>
   </div>
  ${names
    .map((n, i) => {
@@ -197,18 +202,19 @@ function bank() {
        label = esc(hardwareSummary(i));
      return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${swatch(c.color)}">
    <div class="striphead">
-     <button class="stripname" aria-controls="inspector" aria-expanded="false" title="Эквалайзер и обработка · ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
-     <button class="configure" aria-label="Настройки · ${n}" title="Название, оформление и формат звука">${icon("dots", 18)}</button>
+     <button class="stripname" aria-controls="inspector" aria-expanded="false" title="${tr("eqAndProcessing")} ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
+     <button class="configure" aria-label="${tr("settings")} ${n}" title="${tr("nameAppearanceAndAudioFormat")}">${icon("dots", 18)}</button>
    </div>
-   <div class="channel-info"><button class="source" aria-label="${i === mic() ? "Вход" : "Выход"} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
-   <button class="cable-label" title="Изменить формат · ${channelBadge(c)}" aria-label="Формат · ${n}">${esc(cableText(c.slot))}</button></div>
+   <div class="channel-info"><button class="source" aria-label="${i === mic() ? tr("input") : tr("outputName")} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
+   <button class="cable-label" title="${tr("changeFormat")} ${channelBadge(c)}" aria-label="${tr("format")} ${n}">${esc(cableText(c.slot))}</button></div>
    ${lanes(i)}
    <div class="assignment">
      <div class="bus-title"><i class="${readySlot(c.slot) ? "present" : ""}"></i>${channelBadge(c)}</div>
-     ${i === mic() ? `<button class="mic-path" title="Эхоподавление и тестовая запись">${icon("mic", 15)}Эхо и тест голоса</button>` : `<div class="tiles" aria-label="Приложения · ${n}"></div>`}
+     ${i === mic() ? `<button class="mic-path" title="${tr("echoCancellationAndTestRecording")}">${icon("mic", 15)}${tr("echoAndVoiceTest")}</button>` : `<div class="tiles" aria-label="${tr("apps")} ${n}"></div>`}
    </div></section>`;
    })
    .join("")}</div></section>`;
+  watchChannelOverflow();
   $(".bank").scrollLeft = x;
   $(".programs").scrollTop = y;
   $(".bank").inert = busy;
@@ -315,13 +321,13 @@ function states() {
       solo.disabled = b.muted[i] && !b.solo[i];
     }
     send.title =
-      (b.muted[i] ? "Включить · " : "Отключить · ") +
+      (b.muted[i] ? `${tr("enable")} ` : `${tr("disable")} `) +
       send.getAttribute("aria-label");
     if (quiet)
       send.title +=
         i === mic()
-          ? "\nМикрофон отключён для всех выходов"
-          : "\nДругой канал в режиме соло";
+          ? `\n${tr("microphoneMutedOnAllOutputs")}`
+          : `\n${tr("anotherChannelIsSoloed")}`;
   });
 }
 // A Windows session belongs to an endpoint. A tile belongs to an application.
@@ -416,21 +422,21 @@ function renderTiles() {
     const text = external
       ? ""
       : !readySlot(c.slot)
-        ? "Подключить канал"
+        ? tr("connectChannel")
         : i === 0 && devices.system_default !== endpoint(c.slot)
-          ? "Выбрать Game в Windows"
-          : "Перетащите приложение";
+          ? tr("selectGameInWindows")
+          : tr("dropAnAppHere");
     box.innerHTML =
       list
         .map((app, k) => {
           const name = esc(app.name.replace(/\.exe$/i, ""));
-          const scope = external ? " · Вне микшера" : "";
+          const scope = external ? ` ${tr("outsideMixer")}` : "";
           const tip = app.pending
-            ? "Переключаем выход в Windows…"
+            ? tr("changingWindowsOutput")
             : external
-              ? "Громкость задаёт Windows. Перетащите в канал или нажмите для выбора."
-              : "Перетащите или нажмите для выбора микса";
-          return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="Переместить ${name}${scope}" title="${name} · PID ${app.pid} · ${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
+              ? tr("windowsControlsTheVolumeDragTo")
+              : tr("dragOrClickToChooseA");
+          return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="${tr("move")} ${name}${scope}" title="${name} · PID ${app.pid} · ${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
         })
         .join("") ||
       (text ? `<button class="empty-tile">${text}</button>` : "");
@@ -440,7 +446,7 @@ function renderTiles() {
         if (!readySlot(c.slot)) {
           openSettings();
         } else if (i === 0) invoke("sound_settings").catch(notify);
-        else notify("Перетащите сюда плитку приложения.");
+        else notify(tr("dropAnAppTileHere"));
       };
     box.querySelectorAll(".tile").forEach((target, k) => {
       bindTile(target, list[k], i);
@@ -488,7 +494,7 @@ function bindTile(target, app, i) {
       d.ghost.style.width = rect.width + "px";
       document.body.append(d.ghost);
       target.classList.add("moving");
-      d.verticalScroll = narrowDrawer.matches;
+      d.verticalScroll = narrowDrawer.matches || preferRows;
       d.bank = d.verticalScroll ? $(".programs") : target.closest(".bank");
       d.bounds = d.bank.getBoundingClientRect();
     }
@@ -563,9 +569,9 @@ async function moveSession(app, i) {
   const c = profile().channels[i],
     device = endpoint(c.slot);
   if (running && activeGraph.slots[c.slot] !== device)
-    return notify("Перезапустите микшер, чтобы подключить этот вход.");
+    return notify(tr("restartTheMixerToConnectThis"));
   if (!device || i === mic())
-    return notify("Сначала подключите виртуальный канал");
+    return notify(tr("connectTheVirtualChannelFirst"));
   const key = appKey(app);
   const previous = pendingMoves.get(key);
   const job = { app, device };
@@ -590,9 +596,7 @@ async function moveSession(app, i) {
       if (!currentJob()) return;
       if (apps.some((a) => appKey(a) === key && a.endpoint === device)) return;
     }
-    notify(
-      "Приложение пока использует прежний выход. Проверьте устройство в его настройках.",
-    );
+    notify(tr("theAppIsStillUsingIts"));
   } catch (e) {
     if (currentJob()) notify(e);
   } finally {
@@ -606,7 +610,7 @@ async function moveSession(app, i) {
 function chooseDestination(app, i) {
   const dialog = $("#channel-sheet");
   tileMenu = true;
-  dialog.innerHTML = `<form method="dialog"><h2>Куда переместить ${esc(app.name)}?</h2><button aria-label="Закрыть">${icon("close")}</button></form>
+  dialog.innerHTML = `<form method="dialog"><h2>${tr("whereShouldWeMove")} ${esc(app.name)}?</h2><button aria-label="${tr("close")}">${icon("close")}</button></form>
  <div class="moves">${names
    .slice(0, -1)
    .map(
@@ -637,23 +641,23 @@ function openDevices(i) {
   const dialog = $("#channel-sheet"),
     c = profile().channels[i],
     isMic = i === mic();
-  dialog.innerHTML = `<form method="dialog"><h2>${isMic ? "Вход микрофона" : "Выходы · " + names[i]}</h2><button aria-label="Закрыть">${icon("close")}</button></form>
+  dialog.innerHTML = `<form method="dialog"><h2>${isMic ? tr("microphoneInput") : `${tr("outputs")} ` + names[i]}</h2><button aria-label="${tr("close")}">${icon("close")}</button></form>
   ${
     isMic
-      ? `<label class="field">Микрофон<select id="sheet-mic-source">${selectHtml(devices.inputs, routes().microphone, "Выключен")}</select></label>
- <p>В голосовом чате выберите Fadewire Mic. Прослушивание в наушниках выключено.</p>`
-      : `<fieldset><legend>Наушники и колонки</legend>
+      ? `<label class="field">${tr("microphone")}<select id="sheet-mic-source">${selectHtml(devices.inputs, routes().microphone, tr("deviceOff"))}</select></label>
+ <p>${tr("selectFadewireMicInVoiceChat")}</p>`
+      : `<fieldset><legend>${tr("headphonesAndSpeakers")}</legend>
  <div class="target-list">${
    availableOutputs()
      .map(
        (id) =>
          `<label><input type="checkbox" class="target" value="${esc(id)}" ${c.targets.includes(id) ? "checked" : ""}>${esc(display(id))}</label>`,
      )
-     .join("") || "Нет подключённых устройств"
+     .join("") || tr("noDevicesConnected")
  }</div></fieldset>
- <p>Если ничего не отмечено, используется основной выход. В Windows — Fadewire ${slotLabel(c.slot)}.</p>`
+ <p>${tr("leaveAllUncheckedToUseThe")} ${slotLabel(c.slot)}.</p>`
   }
-<div class="actions"><button id="apply-channel" class="primary">Применить</button></div>`;
+<div class="actions"><button id="apply-channel" class="primary">${tr("apply")}</button></div>`;
   dialog.onclose = null;
   $("#apply-channel").onclick = async () => {
     const targets = $$(".target:checked").map((el) => el.value);
@@ -695,12 +699,12 @@ function openChannel(i, focusFormat = false) {
   const isMic = c.slot === 5;
   let selectedIcon = c.symbol,
     selectedColor = c.color;
-  dialog.innerHTML = `<form method="dialog"><h2>${adding ? "Новый микс" : "Настройки канала"}</h2><button aria-label="Закрыть">${icon("close")}</button></form>
- <label class="field">Название<input id="mix-name" value="${esc(c.name)}" maxlength="28"></label>
- <div class="swatches">${choices.map((key, j) => `<button data-symbol="${key}" aria-label="${["Игра", "Чат", "Музыка", "Звук", "Наушники", "Эфир", "Приложения", "Динамик", "Микрофон"][j]}">${icon(key, 20)}</button>`).join("")}</div>
- <div class="swatches">${palette.map((color, j) => `<button data-paint="${color}" aria-label="Цвет ${j + 1}" style="--paint:${swatch(color)}"></button>`).join("")}</div>
+  dialog.innerHTML = `<form method="dialog"><h2>${adding ? tr("newMix") : tr("channelSettings")}</h2><button aria-label="${tr("close")}">${icon("close")}</button></form>
+ <label class="field">${tr("name")}<input id="mix-name" value="${esc(c.name)}" maxlength="28"></label>
+ <div class="swatches">${choices.map((key, j) => `<button data-symbol="${key}" aria-label="${[tr("game"), tr("chat"), tr("music"), tr("audio"), tr("headphones"), tr("live"), tr("appsName"), tr("speaker"), tr("microphone")][j]}">${icon(key, 20)}</button>`).join("")}</div>
+ <div class="swatches">${palette.map((color, j) => `<button data-paint="${color}" aria-label="${tr("color")} ${j + 1}" style="--paint:${swatch(color)}"></button>`).join("")}</div>
  ${formatFields(c.slot)}
- <div class="actions">${i > 0 && !isMic ? '<button id="remove-mix" class="danger">Удалить</button>' : ""}<button id="apply-channel" class="primary">${adding ? "Добавить микс" : "Сохранить"}</button></div><div role="alert" id="sheet-error"></div>`;
+ <div class="actions">${i > 0 && !isMic ? `<button id="remove-mix" class="danger">${tr("delete")}</button>` : ""}<button id="apply-channel" class="primary">${adding ? tr("addMix") : tr("save")}</button></div><div role="alert" id="sheet-error"></div>`;
   const readFormat = bindFormat(dialog);
   const preview = () => {
     dialog.style.setProperty("--accent", swatch(selectedColor));
@@ -727,6 +731,7 @@ function openChannel(i, focusFormat = false) {
   );
   preview();
   $("#apply-channel").onclick = async () => {
+    if (c.name !== $("#mix-name").value.trim()) delete c.stockName;
     c.name = $("#mix-name").value.trim();
     if (
       !c.name ||
@@ -734,7 +739,7 @@ function openChannel(i, focusFormat = false) {
         (x, j) => j !== i && x.name.toLowerCase() === c.name.toLowerCase(),
       )
     ) {
-      $("#sheet-error").textContent = "Укажите уникальное название";
+      $("#sheet-error").textContent = tr("chooseAUniqueName");
       return;
     }
     c.color = selectedColor;
@@ -762,19 +767,17 @@ function openChannel(i, focusFormat = false) {
     $("#remove-mix").onclick = (e) => {
       if (!e.target.dataset.ok) {
         e.target.dataset.ok = "1";
-        e.target.textContent = "Подтвердить";
+        e.target.textContent = tr("confirm");
         return;
       }
       if (sessionTiles().byChannel[i].length) {
-        $("#sheet-error").textContent =
-          "Сначала перенесите приложения в другой микс";
+        $("#sheet-error").textContent = tr("moveAppsToAnotherMixFirst");
         return;
       }
       if (
         sessionSnapshot.some((a) => a.active && a.endpoint === endpoint(c.slot))
       ) {
-        $("#sheet-error").textContent =
-          "Windows всё ещё использует этот выход. Переключите его в приложении перед удалением.";
+        $("#sheet-error").textContent = tr("windowsStillUsesThisOutputSwitch");
         return;
       }
       dialog.close();
@@ -786,4 +789,55 @@ function openChannel(i, focusFormat = false) {
   dialog.show();
   if (focusFormat) dialog.querySelector("[data-encoding]").focus();
   else $("#mix-name").select();
+}
+
+let overflowFrame;
+function updateOverflow() {
+  if (overflowFrame) return;
+  overflowFrame = requestAnimationFrame(() => {
+    overflowFrame = 0;
+    const link = $("#jump-channel"),
+      bank = $(".bank");
+    if (!link || !bank) return;
+    const rows = $(".desk").classList.contains("rows"),
+      container = rows ? $(".programs") : bank;
+    const rect = container.getBoundingClientRect();
+    let left = 0,
+      right = 0;
+    for (const channel of $$(".channel")) {
+      const r = channel.getBoundingClientRect();
+      if (
+        rows
+          ? r.bottom <= rect.top + $(".row-captions").offsetHeight
+          : r.right <= rect.left
+      )
+        left++;
+      if (rows ? r.top >= rect.bottom : r.left >= rect.right) right++;
+    }
+    link.hidden = !left && !right;
+    if (link.hidden) return;
+    const last = right > 0;
+    link.title =
+      tr(last ? "jumpMic" : "jumpFirst") +
+      " · " +
+      tr("hiddenChannels") +
+      " " +
+      (left + right);
+    link.setAttribute("aria-label", link.title);
+    link.textContent = last ? "+" + right : "−" + left;
+    link.onclick = () => {
+      const el = $$(".channel")[last ? mic() : 0];
+      el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      el.querySelector(".stripname").focus({ preventScroll: true });
+    };
+  });
+}
+const overflowObserver = new ResizeObserver(updateOverflow);
+function watchChannelOverflow() {
+  overflowObserver.disconnect();
+  for (const el of [$(".bank"), $(".programs")]) {
+    overflowObserver.observe(el);
+    el.addEventListener("scroll", updateOverflow, { passive: true });
+  }
+  updateOverflow();
 }

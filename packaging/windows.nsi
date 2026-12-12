@@ -19,18 +19,27 @@ SetCompressor /SOLID lzma
 !define MUI_UNICON "..\icons\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_REBOOTLATER_DEFAULT
-!define MUI_WELCOMEPAGE_TEXT "Микшер и виртуальные каналы будут установлены вместе.$\r$\n$\r$\nЕсли USB/IP для Windows ещё не установлен, мастер запустит его подписанный установщик с запросом прав администратора. Устройства USB могут ненадолго отключиться. Завершите копирование файлов и звонки. Рекомендуем создать точку восстановления Windows.$\r$\n$\r$\nПосле установки может потребоваться перезагрузка."
+!define MUI_WELCOMEPAGE_TEXT "$(FW_Intro)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Russian"
+LangString FW_Intro ${LANG_RUSSIAN} "Микшер и виртуальные каналы будут установлены вместе.$\r$\n$\r$\nЕсли USB/IP для Windows ещё не установлен, мастер запустит его подписанный установщик с запросом прав администратора. Устройства USB могут ненадолго отключиться. Завершите копирование файлов и звонки. Рекомендуем создать точку восстановления Windows.$\r$\n$\r$\nПосле установки может потребоваться перезагрузка."
+LangString FW_Intro ${LANG_ENGLISH} "The mixer and virtual channels will be installed together.$\r$\n$\r$\nIf USB/IP for Windows is missing, its signed setup will request administrator access. USB devices may disconnect briefly. Finish file transfers and calls first. We recommend creating a restore point.$\r$\n$\r$\nYou may need to restart Windows."
+LangString FW_Requires64 ${LANG_RUSSIAN} "Для Fadewire требуется 64-разрядная Windows."
+LangString FW_Requires64 ${LANG_ENGLISH} "Fadewire requires 64-bit Windows."
+LangString FW_UsbProgress ${LANG_RUSSIAN} "Установка USB/IP для виртуальных каналов…"
+LangString FW_UsbProgress ${LANG_ENGLISH} "Installing USB/IP for virtual channels…"
+LangString FW_UsbFailed ${LANG_RUSSIAN} "Для работы нужны виртуальные каналы USB/IP. Установка драйвера отменена или завершилась с ошибкой."
+LangString FW_UsbFailed ${LANG_ENGLISH} "USB/IP is required. Driver installation was cancelled or failed."
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Fadewire"
 
 Function .onInit
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK "Для Fadewire требуется 64-разрядная Windows."
+    MessageBox MB_OK "$(FW_Requires64)"
     Abort
   ${EndIf}
   ${GetParameters} $0
@@ -90,7 +99,7 @@ Section
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   File "${DIST}\USBip-0.9.8.1-x64.exe"
-  DetailPrint "Установка USB/IP для виртуальных каналов…"
+  DetailPrint "$(FW_UsbProgress)"
   ClearErrors
   ExecShellWait "runas" "$PLUGINSDIR\USBip-0.9.8.1-x64.exe" "/SILENT /TYPE=compact /NORESTART /TASKS=vcredist"
   IfErrors failed
@@ -99,7 +108,7 @@ Section
   SetRebootFlag true
   Goto installed
   failed:
-    MessageBox MB_ICONSTOP|MB_OK "Для работы нужны виртуальные каналы USB/IP. Установка драйвера отменена или завершилась с ошибкой."
+    MessageBox MB_ICONSTOP|MB_OK "$(FW_UsbFailed)"
     SetErrorLevel 1
     Abort
   installed:

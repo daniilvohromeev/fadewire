@@ -11,7 +11,7 @@ pub fn system_menu(window: tauri::Window, at_cursor: bool) -> Result<(), String>
     #[cfg(not(windows))]
     {
         let _ = (window, at_cursor);
-        Err("Системное меню доступно в Windows".into())
+        Err("fw.err_systemMenu".into())
     }
 }
 

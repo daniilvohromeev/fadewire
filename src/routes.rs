@@ -46,11 +46,11 @@ impl Routes {
             || self.channels[0].slot != 1
             || self.channels[n - 1].slot != MIC
         {
-            return Err("Нужны игровой канал и микрофон".into());
+            return Err("fw.err_required".into());
         }
         let mic = n - 1;
         if self.echo_delay > 200 {
-            return Err("Задержка эха до 200 мс".into());
+            return Err("fw.err_echoDelay".into());
         }
         let mut slots = BTreeMap::new();
         let mut targets = Vec::new();
@@ -63,33 +63,31 @@ impl Routes {
                 || !(0.0..=1.).contains(&c.spatial)
                 || !(15..=75).contains(&c.angle)
             {
-                return Err("Проверьте параметры канала".into());
+                return Err("fw.err_channel".into());
             }
-            let id = d.sockets.get(&c.slot).ok_or_else(|| {
-                format!(
-                    "Канал {} не подключён. Проверьте USB/IP.",
-                    crate::usb::label(c.slot)
-                )
-            })?;
+            let id = d
+                .sockets
+                .get(&c.slot)
+                .ok_or_else(|| format!("fw.err_missingChannel|{}", crate::usb::label(c.slot)))?;
             if !used.insert(id) || id.is_empty() || d.outputs.contains(id) || d.inputs.contains(id)
             {
-                return Err("Неверное виртуальное устройство".into());
+                return Err("fw.err_virtualDevice".into());
             }
             slots.insert(c.slot, id.clone());
             if i == mic {
                 if !c.targets.is_empty() {
-                    return Err("Прослушивание микрофона через колонки отключено".into());
+                    return Err("fw.err_monitoring".into());
                 }
                 if !self.microphone.is_empty() && !d.inputs.contains(&self.microphone) {
-                    return Err("Проверьте физический микрофон".into());
+                    return Err("fw.err_hardwareMic".into());
                 }
             } else if c.targets.is_empty() {
-                return Err("Выберите наушники или колонки в настройках".into());
+                return Err("fw.err_missingOutput".into());
             }
             let mut unique = HashSet::new();
             for output in &c.targets {
                 if !d.outputs.contains(output) || !unique.insert(output) {
-                    return Err("Выберите разные физические устройства".into());
+                    return Err("fw.err_distinctOutputs".into());
                 }
                 sinks.entry(output.clone()).or_default().push(i);
             }
@@ -113,9 +111,9 @@ impl Routes {
                         && !d.outputs.contains(s)
                         && !d.inputs.contains(s)
                 })
-                .ok_or("Не подключён Fadewire Stream")?
+                .ok_or("fw.err_streamMissing")?
                 .clone(),
-            _ => return Err("Для трансляции выберите Fadewire Stream или OBS".into()),
+            _ => return Err("fw.err_selectStream".into()),
         };
         if !stream.is_empty() {
             let sends: Vec<_> = (0..n)

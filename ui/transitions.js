@@ -7,7 +7,7 @@ async function switchAudio(
   change,
   { profileChange = false, reconnect = true } = {},
 ) {
-  if (busy || switching) throw Error("Дождитесь подключения каналов");
+  if (busy || switching) throw Error(tr("waitForTheChannelsToConnect"));
   const wasLive = running,
     before = structuredClone(data),
     prior = { channel, channelOpen, padsOpen };
@@ -43,9 +43,9 @@ async function switchAudio(
       try {
         await restoreGraph();
       } catch (recovery) {
-        throw Error("Не удалось восстановить звук · " + recovery);
+        throw Error(`${tr("couldNotRestoreAudio")} ` + recovery);
       }
-      throw Error("Возвращены прежние настройки · " + reason);
+      throw Error(`${tr("previousSettingsRestored")} ` + reason);
     }
     if (profileChange) $("#profile-editor").close();
   } finally {
@@ -60,7 +60,7 @@ function activate(index, edit = () => {}) {
   return switchAudio(
     () => {
       edit();
-      if (!data.profiles[index]) throw Error("Нет такого профиля");
+      if (!data.profiles[index]) throw Error(tr("profileNotFound"));
       data.index = index;
     },
     { profileChange: true },

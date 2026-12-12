@@ -1,13 +1,15 @@
 "use strict";
 
 // The format belongs to a Windows endpoint, independent of imported profiles.
-const cableEncodings = {
-  pcm8: "8 бит",
-  pcm16: "16 бит",
-  pcm24: "24 бита",
-  pcm32: "32 бита",
-  float32: "32 float",
-};
+function cableEncodings() {
+  return {
+    pcm8: tr("value8Bit"),
+    pcm16: tr("value16Bit"),
+    pcm24: tr("value24Bit"),
+    pcm32: tr("value32Bit"),
+    float32: "32 float",
+  };
+}
 const cableRates = [
   8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 88200, 96000,
   176400, 192000,
@@ -21,7 +23,7 @@ function allowedRates(encoding) {
 function savedCable(slot) {
   const f = data.cables?.[slot];
   return f &&
-    Object.hasOwn(cableEncodings, f.encoding) &&
+    Object.hasOwn(cableEncodings(), f.encoding) &&
     allowedRates(f.encoding).includes(f.rate)
     ? f
     : defaultCable;
@@ -31,13 +33,13 @@ function sameCable(a, b) {
 }
 function cableText(slot) {
   const f = devices.formats?.[slot];
-  if (!native) return "Предпросмотр";
-  if (!readySlot(slot) || !f) return "Нет подключения";
+  if (!native) return tr("preview");
+  if (!readySlot(slot) || !f) return tr("disconnected");
   return (
-    cableEncodings[f.encoding] +
+    cableEncodings()[f.encoding] +
     " · " +
-    String(f.rate / 1000).replace(".", ",") +
-    " кГц"
+    localNumber(f.rate / 1000) +
+    ` ${tr("khz")}`
   );
 }
 function connectSlots(slots, change) {
@@ -48,17 +50,17 @@ function connectSlots(slots, change) {
 }
 function formatFields(slot) {
   return `<div class="cable-format" data-cable="${slot}">
-    <label>Разрядность<select class="picker" data-encoding>${pickerOptions(
-      Object.entries(cableEncodings)
+    <label>${tr("bitDepth")}<select class="picker" data-encoding>${pickerOptions(
+      Object.entries(cableEncodings())
         .map(
           ([v, n]) =>
             `<option value="${v}">${n}${v === "float32" ? "" : " PCM"}</option>`,
         )
         .join(""),
     )}</select></label>
-    <label>Частота дискретизации<select class="picker" data-rate></select></label>
-    <p class="hint">Формат виртуального устройства Fadewire ${slotLabel(slot)} для всех профилей. Обработка — 48 кГц.</p>
-    <p class="hint" data-reconnect hidden>При смене формата звук ненадолго прервётся.</p>
+    <label>${tr("sampleRate")}<select class="picker" data-rate></select></label>
+    <p class="hint">${tr("theFormatOfFadewire")} ${slotLabel(slot)} ${tr("appliesToAllProfilesProcessingRuns")}</p>
+    <p class="hint" data-reconnect hidden>${tr("audioWillPauseBrieflyWhenThe")}</p>
   </div>`;
 }
 function bindFormat(parent, apply) {
@@ -79,7 +81,7 @@ function bindFormat(parent, apply) {
       rates
         .map(
           (v) =>
-            `<option value="${v}">${v.toLocaleString("ru-RU")} Гц</option>`,
+            `<option value="${v}">${v.toLocaleString(localeTag())} ${tr("unitHz")}</option>`,
         )
         .join(""),
     );
@@ -99,7 +101,7 @@ async function changeCable(slot, format, newChannel = null) {
   if (!newChannel && sameCable(savedCable(slot), format)) return;
   if (newChannel && !native)
     return applyTopology(() => insertChannel(newChannel));
-  if (busy) throw Error("Дождитесь подключения каналов");
+  if (busy) throw Error(tr("waitForTheChannelsToConnect"));
   const live = running,
     previousChannel = channel;
   busy = true;
@@ -109,7 +111,7 @@ async function changeCable(slot, format, newChannel = null) {
     if (connectionError || !requiredSlots().every(readySlot))
       throw Error(setupStatus());
     if (next && !sameCable(devices.formats?.[slot], next))
-      throw Error("Устройство не подтвердило формат");
+      throw Error(tr("theDeviceDidNotConfirmThe"));
     if (live) await startGraph(chooseRoutes());
   }
   try {
@@ -129,12 +131,12 @@ async function changeCable(slot, format, newChannel = null) {
       try {
         await attach(newChannel ? null : savedCable(slot));
       } catch (recovery) {
-        throw Error("Не удалось восстановить канал · " + recovery);
+        throw Error(`${tr("couldNotRestoreTheChannel")} ` + recovery);
       }
       throw Error(
         (newChannel
-          ? "Не удалось добавить канал · "
-          : "Возвращён прежний формат · ") + error,
+          ? `${tr("couldNotAddTheChannel")} `
+          : `${tr("previousFormatRestored")} `) + error,
       );
     }
     if (newChannel)

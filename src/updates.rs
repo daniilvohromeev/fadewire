@@ -51,9 +51,9 @@ impl Manifest {
             || self.sha256.len() != 64
             || !self.sha256.bytes().all(|c| c.is_ascii_hexdigit())
         {
-            return Err("Некорректная версия, размер или хеш обновления".into());
+            return Err("fw.err_metadata".into());
         }
-        let error = "Подпись обновления недействительна";
+        let error = "fw.err_signature";
         let signature = hex::decode(&self.signature).map_err(|_| error)?;
         UnparsedPublicKey::new(&ED25519, key)
             .verify(self.message().as_bytes(), &signature)
@@ -61,14 +61,13 @@ impl Manifest {
     }
     fn verify_bytes(&self, bytes: &[u8]) -> Result<()> {
         if self.size != bytes.len() as u64 || self.sha256 != hex::encode(Sha256::digest(bytes)) {
-            return Err("Установщик повреждён. Повторите загрузку.".into());
+            return Err("fw.err_setup".into());
         }
         Ok(())
     }
 }
 fn public_key() -> Result<Vec<u8>> {
-    hex::decode(include_str!("../assets/update-key.hex").trim())
-        .map_err(|_| "Ошибка ключа обновлений".into())
+    hex::decode(include_str!("../assets/update-key.hex").trim()).map_err(|_| "fw.err_key".into())
 }
 fn filename(version: &Version) -> String {
     format!("Fadewire-{version}-Setup-x64.exe")
@@ -116,23 +115,23 @@ fn fetch(url: &str, max: u64) -> Result<Vec<u8>> {
         .build()
         .new_agent();
     let mut response = agent.get(url).call().map_err(|e| match e {
-        ureq::Error::StatusCode(code) => format!("GitHub · HTTP {code}. Повторите позже."),
-        _ => "Нет соединения с GitHub. Проверьте сеть и повторите.".to_owned(),
+        ureq::Error::StatusCode(code) => format!("fw.err_githubHttp|{code}"),
+        _ => "fw.err_network".to_owned(),
     })?;
     if response.status() != 200 {
-        return Err("Неожиданный ответ GitHub".into());
+        return Err("fw.err_response".into());
     }
     response
         .body_mut()
         .with_config()
         .limit(max + 1)
         .read_to_vec()
-        .map_err(|_| "Не удалось прочитать файл с GitHub".to_owned())
+        .map_err(|_| "fw.err_readGithub".to_owned())
         .and_then(|b| {
             if b.len() as u64 <= max {
                 Ok(b)
             } else {
-                Err("Файл больше допустимого размера".into())
+                Err("fw.err_tooLarge".into())
             }
         })
 }
@@ -142,19 +141,17 @@ fn discover(current: &Version, previews: bool) -> Result<Option<Manifest>> {
         &format!("https://api.github.com/repos/{REPO}/releases?per_page=100"),
         6 * 1024 * 1024,
     )?;
-    let releases: Vec<Release> =
-        serde_json::from_slice(&bytes).map_err(|_| "Некорректный список версий GitHub")?;
+    let releases: Vec<Release> = serde_json::from_slice(&bytes).map_err(|_| "fw.err_versions")?;
     let Some(v) = select(&releases, current, previews) else {
         return Ok(None);
     };
     let bytes = fetch(&asset_url(&v, "update.json"), 4096)?;
-    let m: Manifest =
-        serde_json::from_slice(&bytes).map_err(|_| "Некорректное описание обновления")?;
+    let m: Manifest = serde_json::from_slice(&bytes).map_err(|_| "fw.err_manifest")?;
     m.authenticate(&v, &public_key()?)?;
     Ok(Some(m))
 }
 fn download(manifest: &Manifest) -> Result<Vec<u8>> {
-    let v = Version::parse(&manifest.version).map_err(|_| "Некорректная версия")?;
+    let v = Version::parse(&manifest.version).map_err(|_| "fw.err_version")?;
     manifest.authenticate(&v, &public_key()?)?;
     let bytes = fetch(&asset_url(&v, &filename(&v)), manifest.size)?;
     manifest.verify_bytes(&bytes)?;
@@ -176,21 +173,19 @@ impl Staged {
             // Keep the verified file locked against writes/deletions until CreateProcess returns.
             options.share_mode(1);
         }
-        let mut file = options
-            .open(&self.path)
-            .map_err(|_| "Файл обновления не найден")?;
+        let mut file = options.open(&self.path).map_err(|_| "fw.err_file")?;
         let mut bytes = Vec::new();
         (&mut file)
             .take(self.manifest.size + 1)
             .read_to_end(&mut bytes)
-            .map_err(|_| "Не удалось проверить файл")?;
+            .map_err(|_| "fw.err_verify")?;
         self.manifest.verify_bytes(&bytes)?;
         Ok(file)
     }
     fn write(dir: &Path, manifest: Manifest, bytes: &[u8]) -> Result<Self> {
-        let error = |e: std::io::Error| format!("Не удалось сохранить обновление — {e}");
+        let error = |e: std::io::Error| format!("fw.err_saveUpdate|{e}");
         fs::create_dir_all(dir).map_err(error)?;
-        let name = getrandom::u64().map_err(|_| "Ошибка временного файла")?;
+        let name = getrandom::u64().map_err(|_| "fw.err_temp")?;
         let path = dir.join(format!("Fadewire-{name:016x}.exe"));
         let mut file = OpenOptions::new()
             .create_new(true)
@@ -216,14 +211,13 @@ impl Staged {
             if restart {
                 cmd.arg("/FWRESTART");
             }
-            cmd.spawn()
-                .map_err(|e| format!("Не удалось открыть установщик — {e}"))?;
+            cmd.spawn().map_err(|e| format!("fw.err_openSetup|{e}"))?;
             Ok(())
         }
         #[cfg(not(windows))]
         {
             let _ = restart;
-            Err("Установка доступна в Windows x64".into())
+            Err("fw.err_installPlatform".into())
         }
     }
 }
@@ -240,7 +234,7 @@ struct Inner {
 pub struct Updater(Mutex<Inner>);
 impl Updater {
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, Inner>> {
-        self.0.lock().map_err(|_| "Обновления недоступны".into())
+        self.0.lock().map_err(|_| "fw.err_updates".into())
     }
 }
 #[derive(Serialize)]
@@ -315,7 +309,7 @@ pub async fn check_update(state: State<'_, Updater>) -> Result<Status> {
     .map_err(|e| e.to_string())??;
     let mut s = state.lock()?;
     if s.revision != revision {
-        return Err("Настройки обновления изменились".into());
+        return Err("fw.err_policyChanged".into());
     }
     if m.as_ref().map(|m| &m.sha256) != s.available.as_ref().map(|m| &m.sha256) {
         s.clear();
@@ -330,10 +324,7 @@ pub async fn download_update(app: tauri::AppHandle, state: State<'_, Updater>) -
         if s.ready.is_some() {
             return Ok(s.status());
         }
-        (
-            s.revision,
-            s.available.clone().ok_or("Сначала проверьте обновления")?,
-        )
+        (s.revision, s.available.clone().ok_or("fw.err_check")?)
     };
     let dir = cache(&app)?;
     let staged = tauri::async_runtime::spawn_blocking(move || {
@@ -360,14 +351,14 @@ fn install(app: &tauri::AppHandle, restart: bool) -> Result<()> {
     let staged = {
         let mut s = state.lock()?;
         if s.installing {
-            return Err("Обновление уже запускается".into());
+            return Err("fw.err_updateBusy".into());
         }
         if !restart && !s.automatic {
             return Ok(());
         }
         let Some(staged) = s.ready.clone() else {
             return if restart {
-                Err("Сначала скачайте обновление".into())
+                Err("fw.err_download".into())
             } else {
                 Ok(())
             };

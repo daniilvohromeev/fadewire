@@ -33,7 +33,7 @@ pub async fn midi(
         .ports()
         .into_iter()
         .find(|p| input.port_name(p).ok().as_ref() == Some(&name))
-        .ok_or("MIDI-контроллер недоступен")?;
+        .ok_or("fw.err_midiMissing")?;
     *slot = Some(
         input
             .connect(
@@ -65,19 +65,57 @@ pub fn show_window(app: tauri::AppHandle) {
     }
 }
 
-pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
-    let item = |id: &str, name: &str| MenuItem::with_id(app, id, name, true, None::<&str>);
-    let menu = Menu::with_items(
+fn tray_menu(app: &tauri::AppHandle, english: bool) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, ru: &str, en: &str| {
+        MenuItem::with_id(app, id, if english { en } else { ru }, true, None::<&str>)
+    };
+    Menu::with_items(
         app,
         &[
-            &item("show", "Открыть Fadewire")?,
-            &item("mic", "Микрофон · вкл/выкл")?,
-            &item("monitor", "Приложения в наушниках · вкл/выкл")?,
-            &item("stream", "Приложения в эфире · вкл/выкл (без микрофона)")?,
-            &item("exit", "Выйти")?,
+            &item("show", "Открыть Fadewire", "Open Fadewire")?,
+            &item("mic", "Микрофон · вкл/выкл", "Toggle microphone")?,
+            &item(
+                "monitor",
+                "Приложения в наушниках · вкл/выкл",
+                "Toggle headphone apps",
+            )?,
+            &item(
+                "stream",
+                "Приложения в эфире · вкл/выкл (без микрофона)",
+                "Toggle stream apps (excluding microphone)",
+            )?,
+            &item("exit", "Выйти", "Exit")?,
         ],
-    )?;
-    let mut tray = TrayIconBuilder::new()
+    )
+}
+
+#[tauri::command]
+pub fn tray_language(app: tauri::AppHandle, english: bool) -> Result<(), String> {
+    let menu = tray_menu(&app, english).map_err(|e| e.to_string())?;
+    if let Some(tray) = app.tray_by_id("mixer") {
+        tray.set_menu(Some(menu)).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn interface_zoom(window: tauri::WebviewWindow, percent: u16) -> Result<(), String> {
+    if !matches!(percent, 90 | 100 | 110 | 125 | 150) {
+        return Err("fw.err_range".into());
+    }
+    let zoom = percent as f64 / 100.;
+    window
+        .set_min_size(Some(tauri::LogicalSize::new(
+            (480. * zoom).ceil(),
+            (400. * zoom).ceil(),
+        )))
+        .map_err(|e| e.to_string())?;
+    window.set_zoom(zoom).map_err(|e| e.to_string())
+}
+
+pub fn tray(app: &mut tauri::App) -> tauri::Result<()> {
+    let menu = tray_menu(app.handle(), false)?;
+    let mut tray = TrayIconBuilder::with_id("mixer")
         .tooltip("Fadewire")
         .menu(&menu)
         .show_menu_on_left_click(false)

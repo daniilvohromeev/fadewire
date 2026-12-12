@@ -77,7 +77,7 @@ async fn route_app(pid: u32, name: String, device: String) -> Result<(), String>
     #[cfg(not(windows))]
     {
         let _ = (pid, name, device);
-        Err("Доступно только в Windows 11".into())
+        Err("fw.err_windows11".into())
     }
 }
 #[tauri::command]
@@ -92,7 +92,7 @@ fn sound_settings() -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        Err("Только Windows".into())
+        Err("fw.err_platform".into())
     }
 }
 use std::collections::HashMap;
@@ -110,9 +110,9 @@ fn parse_bindings(keys: &[String]) -> Result<HashMap<Shortcut, usize>, String> {
         }
         let key = text
             .parse::<Shortcut>()
-            .map_err(|_| format!("Неизвестное сочетание клавиш — {text}"))?;
+            .map_err(|_| format!("fw.err_invalidKey|{text}"))?;
         if bindings.insert(key, action).is_some() {
-            return Err(format!("Сочетание {text} уже назначено"));
+            return Err(format!("fw.err_duplicate|{text}"));
         }
     }
     Ok(bindings)
@@ -146,7 +146,7 @@ fn shortcuts(
             for new in added {
                 let _ = manager.unregister(new);
             }
-            return Err(format!("Не удалось назначить {} — {e}", keys[action]));
+            return Err(format!("fw.err_bind|{}|{e}", keys[action]));
         }
         added.push(key);
     }
@@ -160,7 +160,7 @@ fn shortcuts(
             for new in added {
                 let _ = manager.unregister(new);
             }
-            return Err(format!("Не удалось освободить сочетание — {e}"));
+            return Err(format!("fw.err_unbind|{e}"));
         }
         current.remove(&key);
     }
@@ -172,7 +172,7 @@ fn shortcuts(
 fn pad(engine: State<'_, Engine>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(pcm) => engine.sound(pcm),
-        _ => Err("Ожидается PCM".into()),
+        _ => Err("fw.err_pcm".into()),
     }
 }
 #[tauri::command]
@@ -273,6 +273,8 @@ fn main() {
             control::midi_ports,
             control::hide_window,
             control::show_window,
+            control::tray_language,
+            control::interface_zoom,
             startup::startup_mode,
             startup::launch_mode,
             updates::update_policy,
