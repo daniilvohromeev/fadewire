@@ -41,6 +41,7 @@ jobs:
             node --check $_.FullName
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - run: node tests/translations.cjs
       - run: choco install nsis -y --no-progress
       - shell: pwsh
         run: |

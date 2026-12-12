@@ -86,7 +86,7 @@ module.exports = async function checkPreferences({ page, click, snap }) {
       "Visible device fields at " + width,
     );
     if (width === 480) await snap("settings-small-en");
-    for (const tab of ["stream", "keys", "look", "app"]) {
+    for (const tab of ["stream", "keys", "look", "app", "health"]) {
       await click("#tab-" + tab);
       assert.ok(
         await page

@@ -1,0 +1,32 @@
+# Fadewire · Windows 11 x64
+
+## Install or update
+
+This is a preview release. Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
+
+Use the gear → App → Updates to check GitHub, choose stable or preview releases and set when to install. If you have an older interface, use the gear → Updates. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
+
+## Start mixing
+
+1. Launch Fadewire. Audio starts automatically with your last profile. Choose Audio in Settings to select your headphones, physical microphone and optional backup output. Apply resumes a live mixer after a brief interruption. An explicit stop stays in effect.
+2. Select Fadewire Game as the Windows playback default. Leave your game on the system default or select Fadewire Game inside it. Look for an active signal in Game. Move its fader to zero to check for duplicate monitoring.
+3. Add a mix and move Discord to Chat. If an app overrides Windows routing, select the Fadewire playback device in the app. Gray tiles under Master play outside the mixer. Drag or click a tile to assign it.
+4. Choose Fadewire Mic as the recording device for chat. The two master faders scale programs only. The footer microphone switch cuts both voice feeds. Use headphones for test recordings and echo cancellation.
+
+## Channels and streaming
+
+Click a channel name to edit EQ and processing. The format line below the hardware selector opens the virtual device settings. Each virtual endpoint keeps its own format across profiles. Start with 24-bit PCM at 48 kHz for a higher-resolution cable without rate conversion. The default is 16-bit at 48 kHz. DSP runs at 48 kHz float32. Some applications must reopen their device after a format change.
+
+Enable Stream, click the broadcast icon for each channel to send, then add Fadewire Stream as a single audio input in OBS. Disable duplicate desktop and microphone capture. The top fader in each compact row controls the personal mix or mic to chat. The lower fader controls the audience feed. The chain links individual movements. Solo affects programs only. Use Settings → Stream for the stream format, chat balance and optional local OBS URL. Keep the URL private.
+
+## Profiles and preferences
+
+The profile menu switches mixes. The pencil opens the editor. Copy a profile before experimenting. Delete requires confirmation. You can set an automatic profile for an active app. A muted microphone stays muted across switches.
+
+Use Settings → Appearance for language, zoom, reduced motion, channel rows and palettes. The mixer follows the system language by default, using English when Russian is unavailable. Use Shortcuts to search commands, assign key combinations or configure MIDI. App controls login and updates.
+
+## Recovery
+
+Health shows the active output, routes, apps outside the mixer, process memory, CPU time and buffer counters. It also keeps a short in-memory event history. Copy report excludes endpoint names, application names, private URLs and event text. CPU measures the native process with 100% per core. Buffer depth excludes hardware and Windows latency.
+
+If playback fails, confirm that Windows still lists the expected devices. Select Reconnect in Health. Only missing virtual ports are reattached. A configured backup takes over when available. The original output is preferred when reconnected. Fadewire does not choose another microphone if yours goes away. Use Stay stopped to cancel automatic recovery. When leaving Fadewire, select physical playback in Windows if you need audio after the mixer exits.

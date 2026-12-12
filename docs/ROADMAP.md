@@ -1,6 +1,6 @@
 # Release status
 
-**0.11.0 alpha 21** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**0.12.0 alpha 22** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |
@@ -9,6 +9,15 @@
 | Console | Adaptive horizontal channel rows, Focus inspector, six paired palettes, independent program masters, side-by-side sends, fixed tile areas, profiles and window controls | Windows Snap, DPI, Narrator and WebView2 behavior |
 | Processing | Parametric EQ, dynamics, KEMAR spatial processing, noise suppression, echo filter, pads and voice test | Listening tests, headset delays and quality comparisons |
 | Controls | Tray restore, optional sign-in launch, shortcut recording, MIDI CC and profile triggers | Physical controllers and application-specific Windows assignments |
+
+## Cumulative milestones
+
+- 0.9 · Device-first settings, protected profile switching and recovery on failed changes.
+- 0.10 · Russian and English catalogs, system language, scale controls, reduced motion, channel navigation and localized installer.
+- 0.11 · Fader deltas, shared filter coefficients, efficient resampling and suspended hidden meters.
+- 0.12 · Local audio diagnostics, backup switching, disconnected microphone handling and virtual port repair.
+
+[Automated evidence and measurements](VERIFICATION.md) cover the preview. Advanced routing and streaming features proposed for 0.13 remain future work.
 
 ## Known limits
 

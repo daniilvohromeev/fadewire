@@ -1,6 +1,6 @@
 // Isolated Tauri test bridge. No access to real Windows sessions or devices.
 module.exports = async (page) => {
-  await page.addInitScript(() => {
+  await page.addInitScript((current) => {
     const devices = {
       default_output: "Studio Headphones",
       default_input: "In · USB Microphone",
@@ -71,7 +71,7 @@ module.exports = async (page) => {
             window.updaterPolicy = args;
             if (changed)
               window.releaseStatus = {
-                current: "0.11.0-alpha.21",
+                current,
                 ready: false,
                 version: null,
               };
@@ -116,6 +116,7 @@ module.exports = async (page) => {
             )
               throw Error("USB/IP unavailable");
             window.slots = args.slots;
+            window.repair = args.repair;
             if (window.rejectStream && args.slots.includes(6))
               throw Error("No stream port");
             if (window.unavailable) throw Error("USB/IP unavailable");
@@ -198,6 +199,30 @@ module.exports = async (page) => {
             window.applied = structuredClone(args.mix);
             window.processing = structuredClone(args.processing);
           }
+          if (key === "diagnostics")
+            return {
+              running,
+              failed: false,
+              drops: 4,
+              cpu_ms: Math.round(performance.now() / 17),
+              memory_bytes: 42 * 1048576,
+              mic_rate: 48000,
+              outputs: running
+                ? [
+                    {
+                      name: window.started.routes.monitor,
+                      bus: 0,
+                      rate: 48000,
+                      channels: 2,
+                      max_us: 97,
+                      blocks: 123,
+                      queues: [
+                        { index: 0, frames: 960, shortages: 2, restarts: 1 },
+                      ],
+                    },
+                  ]
+                : [],
+            };
           if (key === "status")
             return {
               peaks: [
@@ -208,6 +233,7 @@ module.exports = async (page) => {
                 Array(12).fill(0.12),
               ],
               drops: 0,
+              failed: !!window.audioError,
             };
         },
       },
@@ -217,5 +243,5 @@ module.exports = async (page) => {
         },
       },
     };
-  });
+  }, require("../tauri.conf.json").version);
 };

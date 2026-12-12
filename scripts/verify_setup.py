@@ -17,7 +17,7 @@ props = data[0]
 options = dict(id=lzma.FILTER_LZMA1, lc=props % 9, lp=(props // 9) % 5,
                pb=props // 45, dict_size=int.from_bytes(data[1:5], "little"))
 contents = lzma.decompress(data[5:], format=lzma.FORMAT_RAW, filters=[options])
-for name in ("Fadewire.exe", "START-RU.txt", "THIRD-PARTY-NOTICES.txt"):
+for name in ("Fadewire.exe", "START-RU.txt", "START-EN.txt", "THIRD-PARTY-NOTICES.txt"):
     if contents.count((dist / name).read_bytes()) != 1:
         raise ValueError(f"Incorrect payload for {name}")
 from usbip_package import NAME, verify

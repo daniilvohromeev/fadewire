@@ -29,3 +29,7 @@ Both runs check shortcut capture and rollback, loading placeholders, live proces
 Run `scripts/windows-release.ps1` on Windows. Public updates additionally require [offline signing](docs/UPDATES.md). The script pins the unmodified USB/IP x64 package by SHA-256, checks Authenticode and verifies the final NSIS payload. Provide a signing certificate thumbprint only when a release certificate is available. The outer setup and Fadewire.exe need independent signatures. Keep binaries, recordings, local profile exports and keys out of Git. Follow the [hardware checklist](docs/ENGINE.md#windows-verification) before promoting a build.
 
 For full caption integration coverage, point `TAURI_DRAG_SCRIPT` at `tauri-2.13.0/src/window/scripts/drag.js` and `TAURI_SNAP_SCRIPT` at `tauri-plugin-snap-layout-1.0.9/dist-js/inline-injection.js` under the local Cargo registry before running `node tests/console.cjs`. The fixture injects the installed handlers into Chromium and records their native calls without modifying the host window.
+
+## Desktop checks since 0.12
+
+Run `node tests/translations.cjs` to validate Russian and English keys, then use the existing Playwright setup to run `node tests/layout.cjs` and `node tests/performance.cjs`. The console suite also runs the isolated profile, settings and recovery fixtures. See [measurement scope](docs/VERIFICATION.md). All tests use a mock bridge except Rust and installer checks. Avoid unescaped user text in templates and keep UI decisions independent of displayed translations.

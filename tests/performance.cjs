@@ -152,6 +152,18 @@ const setup = async (page) => {
     });
     await measure("hidden flag");
     await p.evaluate(() => {
+      delete document.hidden;
+      window.handlers["tray-hidden"]({ payload: true });
+    });
+    await measure("tray event", 1800);
+    await p.evaluate(() => {
+      window.handlers["tray-hidden"]({ payload: false });
+      Object.defineProperty(document, "hidden", {
+        value: true,
+        configurable: true,
+      });
+    });
+    await p.evaluate(() => {
       data.profiles[0].trigger = "no-match.exe";
     });
     await measure("hidden + trigger", 7600);
@@ -172,7 +184,7 @@ const setup = async (page) => {
       );
     }
     for (const row of report.idle.filter(
-      (x) => x.hidden || x.label === "modal",
+      (x) => x.hidden || x.label === "modal" || x.label === "tray event",
     ))
       assert.ok(!row.peaks, JSON.stringify(row));
     assert.ok(

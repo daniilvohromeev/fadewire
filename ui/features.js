@@ -369,7 +369,7 @@ function connectControls() {
     })
     .catch(notify);
   setInterval(() => {
-    if (document.hidden) autoCheck();
+    if (backgrounded()) autoCheck();
   }, 3500);
 }
 function midiSettings() {

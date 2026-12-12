@@ -144,10 +144,12 @@ impl Attached {
 #[derive(Default)]
 pub struct Hub(Mutex<BTreeMap<u32, Attached>>);
 impl Hub {
-    pub fn sync(&self, slots: &[u32], formats: &[Format]) -> Result<(), String> {
+    pub fn sync(&self, slots: &[u32], formats: &[Format], repair: &[u32]) -> Result<(), String> {
         let ids: BTreeSet<_> = slots.iter().copied().collect();
         if ids.len() != slots.len()
             || formats.len() != slots.len()
+            || repair.len() > ids.len()
+            || repair.iter().any(|id| !ids.contains(id))
             || !formats.iter().all(|f| f.valid())
             || !ids.contains(&1)
             || !ids.contains(&MIC)
@@ -160,7 +162,12 @@ impl Hub {
         let changed: Vec<_> = slots
             .iter()
             .zip(formats)
-            .filter_map(|(id, f)| current.get(id).filter(|a| a.port.format != *f).map(|_| *id))
+            .filter_map(|(id, f)| {
+                current
+                    .get(id)
+                    .filter(|a| a.port.format != *f || repair.contains(id))
+                    .map(|_| *id)
+            })
             .collect();
         if !changed.is_empty() {
             for id in &changed {

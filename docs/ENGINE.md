@@ -80,3 +80,9 @@ Run on a disposable Windows 11 x64 system before deploying to a daily-use workst
 - [ ] Use 80% and 60% levels. Move the master to 50%, then 0% and 100%. Verify 40% and 30%, program silence and restoration. Leave Mic live at two different levels. Neither master should change either Mic level. Check broadcast isolation and a linked individual fader.
 - [ ] Select Fadewire Mic in a call and Stream in OBS. Disable duplicate OBS sources. Check speech, pads, global mute, idle capture, restarting a call and independent stream levels.
 - [ ] Check 44.1/48 kHz hardware, unplug, fallback, sleep, port exhaustion and recovery. Measure impulse latency, load, queue loss and drift over an hour. Verify app exit releases only Fadewire ports and uninstall leaves shared USB/IP available.
+
+## 0.12 recovery and diagnostics
+
+Profile switches use the same transaction for manual and automatic selection. Only a previously playing graph resumes. Failed topology changes attempt to reactivate the prior profile. The selected monitor is preserved while a configured reserve is active. The app can continue without an unavailable microphone and never substitutes an unrelated input. A user stop or explicit retry cancellation clears pending recovery. A repeated failure within 3.5 seconds of recovery stops the immediate restart cycle. When no route can open, automatic retries are bounded and later inventory changes can trigger another attempt.
+
+The audio callback updates atomic counters for queue fill, short blocks, re-primes and peak render time. A diagnostics query reads these independently of the destructive peak-meter read. Off-screen indicators, hidden windows and inactive settings views avoid visual polling work. See [verification](VERIFICATION.md) for interpretation and limitations.

@@ -1785,6 +1785,7 @@ const { chromium } = require("playwright"),
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => data.index === 0);
     assert.deepEqual(errors, []);
+    await require("./recovery.cjs")({ browser, dir, theme });
     console.log("UI checks passed");
   } finally {
     await browser.close();

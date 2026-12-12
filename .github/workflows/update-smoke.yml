@@ -49,4 +49,7 @@ jobs:
           if (!(Test-Path "$dir\Uninstall.exe")) { throw 'Missing uninstaller' }
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Fadewire'
           if ((Get-ItemProperty $key).DisplayVersion -ne $version) { throw 'Installed version mismatch' }
+          foreach ($guide in @('START-EN.txt','START-RU.txt')) {
+            if (!(Test-Path "$dir\$guide")) { throw "Missing $guide" }
+          }
           Write-Host "Verified update to $version"

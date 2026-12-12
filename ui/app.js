@@ -193,7 +193,11 @@ async function flushMix() {
           );
           await invoke("apply", {
             mix: mix(),
-            processing: { channels, echo, echo_delay },
+            processing: {
+              channels,
+              echo: echo && !!activeGraph?.microphone,
+              echo_delay,
+            },
           });
         }
       } catch (error) {
@@ -272,6 +276,15 @@ function footer() {
   $("footer .end").onclick = () => shortcut(0);
   const hint = $("#setup-hint");
   if (hint) {
+    if (awaitingDevice) {
+      hint.hidden = false;
+      hint.innerHTML = `<span>${tr("awaitingDevice")}</span><button id="cancel-retry">${tr("cancelRetry")}</button>`;
+      $("#cancel-retry").onclick = () => {
+        cancelRecovery();
+        footer();
+      };
+      return;
+    }
     const missing = requiredSlots().some((id) => !readySlot(id));
     hint.hidden =
       !connectionError && !missing && devices.system_default === endpoint(1);
@@ -282,10 +295,7 @@ function footer() {
       $("#fix-output").onclick = async () => {
         if (!missing && !connectionError)
           return invoke("sound_settings").catch(notify);
-        if (running || busy) return openSettings();
-        $("#fix-output").disabled = true;
-        await connectVirtual();
-        render();
+        await recoverAudio(true);
       };
   }
 }
@@ -648,6 +658,8 @@ async function startPlayback() {
 }
 async function power() {
   if (busy) return;
+  cancelRecovery();
+  lastRecovery = 0;
   busy = true;
   render();
   try {
@@ -661,44 +673,43 @@ async function power() {
     render();
   }
 }
+let trayHidden = false;
+function backgrounded() {
+  return trayHidden || document.hidden;
+}
 let fade = [],
   timer;
 async function poll() {
   clearTimeout(timer);
   if (!running) return;
   try {
-    const meters = !document.hidden && !$("dialog[open]");
+    const meters = !backgrounded() && !$("dialog[open]");
+    const graph = activeGraph;
     const status = await invoke("status", { meters });
-    if (!running) return;
+    if (!running || graph !== activeGraph) return;
     if (status.failed && !busy) {
-      busy = true;
-      try {
-        const previous = backupActive || routes().monitor;
-        await stop();
-        inventoryRevision++;
-        devices = await invoke("devices");
-        rememberIds();
-        const r = chooseRoutes();
-        if (
-          r.monitor !== previous ||
-          profile().channels.some(
-            (c, i) => c.targets.length !== r.channels[i].targets.length,
-          )
-        ) {
-          await startGraph(r);
-          notify(`${tr("output")} ` + display(r.monitor));
-        } else notify(tr("deviceDisconnectedCheckYourDevicesIn"));
-      } finally {
-        busy = false;
-        render();
+      if (Date.now() - lastRecovery < 3500) {
+        busy = true;
+        try {
+          await stop();
+          logAudio("unstable");
+          notify(tr("unstable"));
+        } finally {
+          busy = false;
+          render();
+        }
+        return;
       }
+      logAudio("graphLost");
+      await recoverAudio();
+      return;
     }
     if (!status.playing && activePad !== null) padState(null);
     if (status.drops !== drops) {
       drops = status.drops;
       footer();
     }
-    if (meters && !document.hidden && !$("dialog[open]"))
+    if (meters && !backgrounded() && !$("dialog[open]"))
       drawMeters(status.peaks);
   } catch (e) {
     notify(e);
@@ -706,7 +717,7 @@ async function poll() {
   if (running)
     timer = setTimeout(
       poll,
-      document.hidden ? 500 : $("dialog[open]") ? 250 : 50,
+      backgrounded() ? 500 : $("dialog[open]") ? 250 : 50,
     );
 }
 $("#profile").onchange = (e) => activate(+e.target.value).catch(notify);
@@ -819,6 +830,13 @@ async function boot() {
     render();
     return;
   }
+  native.event
+    .listen("tray-hidden", (event) => {
+      trayHidden = event.payload;
+      watchDiagnostics();
+      if (!trayHidden) scheduleDevices();
+    })
+    .catch(notify);
   native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
   window.addEventListener("focus", scheduleDevices);
   render();
@@ -830,6 +848,12 @@ async function boot() {
     }
   }, 6000);
   const launch = await invoke("launch_mode").catch(() => "off");
+  if (launch !== "off" && native.window?.getCurrentWindow()?.isVisible) {
+    trayHidden = !(await native.window
+      .getCurrentWindow()
+      .isVisible()
+      .catch(() => true));
+  }
   if (launch === "tray") await connectVirtual();
   else {
     // At sign-in Windows may still be starting its audio service. Retry once
@@ -841,7 +865,10 @@ async function boot() {
         break;
       } catch (e) {
         backupActive = false;
-        if (delay) notify(e);
+        if (delay) {
+          logAudio("repairFailed", e);
+          notify(e);
+        }
       }
     }
   }
@@ -857,12 +884,12 @@ async function boot() {
     .catch(notify);
   const pollSessions = async () => {
     if (
-      !document.hidden &&
+      !backgrounded() &&
       !dragging &&
       !tileMenu &&
       !sessionsBusy &&
       !busy &&
-      !$("dialog[open]")
+      (!$("dialog[open]") || healthVisible())
     ) {
       sessionsBusy = true;
       try {
@@ -876,7 +903,7 @@ async function boot() {
   };
   pollSessions();
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !busy) scheduleDevices();
+    if (!backgrounded() && !busy) scheduleDevices();
   });
 }
 // A hidden login window may not receive any animation frames.

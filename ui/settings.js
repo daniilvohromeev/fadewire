@@ -26,6 +26,7 @@ function prefTabs() {
     keys: tr("shortcuts"),
     look: tr("appearance"),
     app: tr("app"),
+    health: tr("health"),
   };
 }
 let prefPage = "sound",
@@ -52,6 +53,7 @@ function showPage(key, focus = false) {
     if (active && focus) tab.focus();
   }
   $("#pref-scroll").scrollTop = 0;
+  watchDiagnostics();
   markDeviceChanges();
 }
 function openSettings(page) {
@@ -60,6 +62,7 @@ function openSettings(page) {
   settingsBody();
   const box = $("#preferences");
   if (!box.open) box.show();
+  watchDiagnostics();
 }
 function markDeviceChanges() {
   const dirty = JSON.stringify(prefDraft) !== JSON.stringify(deviceSelection());
@@ -72,9 +75,10 @@ function markDeviceChanges() {
       : tr("unsavedDeviceChanges")
     : ["sound", "stream"].includes(prefPage)
       ? tr("changesNow")
-      : prefPage === "keys"
+      : ["keys", "health"].includes(prefPage)
         ? ""
         : tr("liveChanges");
+  if ($("#enable-stream")) $("#enable-stream").disabled = dirty;
   if ($("#apply-stream-format"))
     $("#apply-stream-format").disabled =
       dirty || !$("#stream-format [data-reconnect]:not([hidden])");
@@ -86,6 +90,15 @@ function settingsBody(keepDraft = false) {
   const outputs = devices.outputs.filter(
     (id) => !prefDraft.exclude.includes(id),
   );
+  const fieldOptions = (items, value, placeholder) => {
+    const absent = value && !items.includes(value);
+    return (
+      selectHtml(items, value, placeholder) +
+      (absent
+        ? `<option selected disabled value="${esc(value)}">${esc(display(value))} · ${tr("disconnected")}</option>`
+        : "")
+    );
+  };
   const expanded = box.open
     ? [...box.querySelectorAll("details[open]")].map((x) => x.id)
     : [];
@@ -102,9 +115,9 @@ function settingsBody(keepDraft = false) {
   <div id="pref-scroll">
   <section id="prefs-sound" role="tabpanel" aria-labelledby="tab-sound">
   <div class="route-summary ${connectionError || !requiredSlots().every(readySlot) || devices.system_default !== endpoint(1) ? "warning" : ""}"><i></i><span>${esc(setupStatus())}</span></div>
-  <label class="field">${tr("mainOutput")}<select id="monitor">${selectHtml(outputs, prefDraft.monitor, tr("selectAnOutput"))}</select></label>
-  <label class="field">${tr("microphone")}<select id="mic-source">${selectHtml(devices.inputs, prefDraft.microphone, tr("deviceOff"))}</select></label>
-  <label class="field">${tr("backupOutput")}<select id="backup">${selectHtml(
+  <label class="field">${tr("mainOutput")}<select id="monitor">${fieldOptions(outputs, prefDraft.monitor, tr("selectAnOutput"))}</select></label>
+  <label class="field">${tr("microphone")}<select id="mic-source">${fieldOptions(devices.inputs, prefDraft.microphone, tr("deviceOff"))}</select></label>
+  <label class="field">${tr("backupOutput")}<select id="backup">${fieldOptions(
     outputs.filter((v) => v !== prefDraft.monitor),
     prefDraft.priority[0],
     tr("none"),
@@ -157,7 +170,8 @@ function settingsBody(keepDraft = false) {
  </select></label>
  <p class="hint login-hint" id="login-hint"></p>
 
-  <details id="updates"></details></section></div>
+  <details id="updates"></details></section>
+  <section id="prefs-health" role="tabpanel" aria-labelledby="tab-health">${diagnosticsMarkup()}</section></div>
   <div class="pref-bottom"><div role="status" id="settings-note"></div><span id="apply-hint"></span><button class="primary" id="apply-devices">${tr("apply")}</button></div>`;
   for (const tab of box.querySelectorAll("[role=tab]")) {
     tab.onclick = () => showPage(tab.dataset.page);
@@ -204,6 +218,7 @@ function settingsBody(keepDraft = false) {
     };
   }
   refreshSelection();
+  bindDiagnostics();
   bindAppearance();
   bindStartup();
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
@@ -257,13 +272,21 @@ function settingsBody(keepDraft = false) {
       switchAudio(
         () => {
           const { monitor, microphone, stream, priority, exclude } = prefDraft;
+          if (!monitor || !outputs.includes(monitor))
+            throw Error(tr("selectAnOutput"));
+          if (
+            microphone !== r.microphone &&
+            microphone &&
+            !devices.inputs.includes(microphone)
+          )
+            throw Error(tr("err_hardwareMic"));
           Object.assign(routes(), { monitor, microphone, stream });
           if (!microphone) routes().echo = false;
           data.micInitialized = true;
           Object.assign(profile(), { priority, exclude });
           chooseRoutes();
         },
-        { reconnect: false },
+        { reconnect: awaitingDevice },
       ),
     );
   if ($("#stream-format")) {
@@ -326,7 +349,7 @@ function scheduleDevices() {
       skeleton ||
       dragging ||
       tileMenu ||
-      $("dialog[open]") ||
+      $("dialog[open]:not(#preferences)") ||
       $(".fader input:active")
     ) {
       scheduleDevices();
@@ -356,13 +379,13 @@ function inventory(next) {
   }
   if (requiredSlots().every(readySlot)) connectionError = "";
 }
-async function connectVirtual(change) {
+async function connectVirtual(change, repair = []) {
   if (running) return;
   const rev = ++inventoryRevision;
   connectionError = "";
   try {
     const slots = requiredSlots();
-    const next = await connectSlots(slots, change);
+    const next = await connectSlots(slots, change, repair);
     if (rev === inventoryRevision) {
       inventory(next);
       if (slots.some((id) => !next.formats?.[id]))
@@ -382,11 +405,24 @@ async function refreshDevices(background = false) {
   try {
     const next = await invoke("devices");
     if (rev !== inventoryRevision) return;
-    if (background && (busy || dragging || tileMenu || $("dialog[open]"))) {
+    if (
+      background &&
+      (busy || dragging || tileMenu || $("dialog[open]:not(#preferences)"))
+    ) {
       scheduleDevices();
       return;
     }
+    const previous = endpointSignature(devices);
     inventory(next);
+    if (
+      !busy &&
+      !skeleton &&
+      (graphNeedsRepair() ||
+        (awaitingDevice && previous !== endpointSignature(devices)))
+    ) {
+      await recoverAudio();
+      return;
+    }
     if (!running && !skeleton) {
       bank();
     } else {
@@ -400,7 +436,15 @@ async function refreshDevices(background = false) {
   }
 }
 async function startGraph(r) {
-  activeGraph = await invoke("start", { routes: r, mix: mix() });
+  const opened = await invoke("start", { routes: r, mix: mix() });
+  activeGraph = {
+    ...opened,
+    monitor: r.monitor,
+    microphone: r.microphone,
+    attached: { ...devices.sockets },
+  };
+  backupActive = r.monitor !== routes().monitor ? r.monitor : "";
+  cancelRecovery();
   running = true;
   obsUrl = "";
   if (r.stream === OBS) {

@@ -1,6 +1,53 @@
 "use strict";
 // Stable keys, Russian and English. Do not use translated text as state.
 const messages = {
+  health: ["Проверка", "Health"],
+  repair: ["Восстановить", "Reconnect"],
+  repairHint: [
+    "Проверим устройства и переподключим недоступные каналы. Звук ненадолго прервётся.",
+    "Check devices and reconnect missing channels. Audio will pause briefly.",
+  ],
+  copyHealth: ["Копировать отчёт", "Copy report"],
+  copiedHealth: [
+    "Отчёт скопирован без названий приложений и устройств.",
+    "Report copied without device or application names.",
+  ],
+  copyFailed: ["Не удалось скопировать отчёт.", "Could not copy the report."],
+  sessionLog: ["События с запуска", "Session events"],
+  devicesReady: ["Устройства подключены", "Devices connected"],
+  micMissing: ["Микрофон недоступен", "Microphone unavailable"],
+  activeOutput: ["Активный выход", "Active output"],
+  audioRecovered: ["Звук восстановлен", "Audio restored"],
+  repairFailed: ["Не удалось восстановить звук ·", "Audio recovery failed ·"],
+  unstable: [
+    "Повторный сбой. Проверьте подключения в настройках.",
+    "Another audio failure. Check devices in Settings.",
+  ],
+  graphLost: ["Потеряно подключение к устройству", "Device connection lost"],
+  awaitingDevice: [
+    "Ожидание устройства. Звук возобновится после подключения.",
+    "Waiting for a device. Audio will resume when connected.",
+  ],
+  cancelRetry: ["Не возобновлять", "Stay stopped"],
+  noInput: ["Нет входа", "No input"],
+  noSessions: ["Нет приложений", "No apps"],
+  noSend: ["Нет активных выходов", "No active sends"],
+  needsAttention: ["Проверьте подключение", "Check connection"],
+  signalPath: ["Путь сигнала", "Signal path"],
+  performance: ["Работа микшера", "Mixer performance"],
+  cpuLabel: ["CPU движка · 100% на ядро", "Engine CPU · 100% per core"],
+  memoryLabel: ["Память движка", "Engine memory"],
+  maxRender: ["Пиковое время блока на выходе", "Peak output block time"],
+  queueDepth: ["Максимум в очередях на момент чтения", "Largest sampled queue"],
+  overflow: ["Переполнение · кадров", "Overflow · frames"],
+  shortages: ["Неполные блоки", "Short blocks"],
+  refills: ["Повторные заполнения", "Buffer restarts"],
+  metricsHint: [
+    "Показатели процесса без WebView. Счётчики с последнего запуска звука. Время в очереди не учитывает задержку Windows и устройства.",
+    "Process figures exclude WebView. Counters start when audio opens. Queue time excludes Windows and hardware latency.",
+  ],
+  noEvents: ["Событий пока нет", "No events yet"],
+
   rowsChoice: [
     "Каналы строками даже в широком окне",
     "Use rows in wide windows",
@@ -61,7 +108,7 @@ const messages = {
   audioStopped: ["Звук остановлен", "Audio stopped"],
   backup: ["Резерв ·", "Backup ·"],
   chooseOutput: ["Выбрать выход", "Choose output"],
-  droppedSamples: ["Пропущено сэмплов ·", "Dropped samples ·"],
+  droppedSamples: ["Пропущено кадров ·", "Dropped frames ·"],
   fadewireVersion: ["Версия Fadewire", "Fadewire version"],
   connect: ["Подключить", "Connect"],
   windowsSound: ["Звук Windows", "Windows sound"],

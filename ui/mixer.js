@@ -5,6 +5,8 @@ let dragging = null,
   skeleton = true;
 const disabledState = () => (busy ? "disabled" : "");
 function hardwareSummary(i) {
+  if (i === mic() && running && routes().microphone && !activeGraph.microphone)
+    return tr("micMissing");
   if (i === mic())
     return display(routes().microphone) || tr("chooseMicrophone");
   const list = running ? activeGraph.targets[i] : profile().channels[i].targets;

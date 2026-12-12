@@ -1,3 +1,4 @@
+pub mod health;
 use crate::{bridge, dsp::*, spatial::Renderer};
 use arc_swap::ArcSwap;
 use cpal::{
@@ -23,6 +24,7 @@ pub struct Engine {
     active: Mutex<Option<Arc<Shared>>>,
 }
 struct Shared {
+    health: health::Health,
     mix: ArcSwap<Compiled>,
     clip: bridge::TestClip,
 
@@ -172,6 +174,8 @@ struct Tap {
     fill_error: f64,
     waiting: usize,
     last_fill: usize,
+    stats: Arc<health::Queue>,
+    primed: bool,
 }
 impl Tap {
     fn new(index: usize, rx: Consumer<Frame>, ratio: f64, target: usize) -> Self {
@@ -188,6 +192,8 @@ impl Tap {
             fill_error: 0.,
             waiting: 0,
             last_fill: 0,
+            stats: Default::default(),
+            primed: false,
         }
     }
     fn reset(&mut self) {
@@ -199,6 +205,10 @@ impl Tap {
     }
     fn prime(&mut self) {
         // Only this consumer removes frames. Both callers check for >= 2.
+        if self.primed {
+            self.stats.restarts.fetch_add(1, Relaxed);
+        }
+        self.primed = true;
         self.a = self.rx.pop().unwrap();
         self.b = self.rx.pop().unwrap();
         self.phase = 0.;
@@ -212,6 +222,7 @@ impl Tap {
         }
         let needed = (frames as f64 * self.ratio).ceil() as usize;
         let fill = self.rx.slots();
+        self.stats.fill.store(fill as u32, Relaxed);
         if !self.ready {
             // Let short sounds finish even if no further USB requests arrive.
             self.waiting = if fill == self.last_fill && fill > 0 {
@@ -286,6 +297,7 @@ fn mixer(
                         let _ = t.rx.pop();
                     }
                     t.reset();
+                    t.primed = false;
                 }
             }
             previous = Some(now);
@@ -322,6 +334,9 @@ fn mixer(
                         frame[k] += sample;
                     }
                 }
+            }
+            if available < frames {
+                t.stats.shortages.fetch_add(1, Relaxed);
             }
             if available <= frames {
                 t.reset();
@@ -555,6 +570,13 @@ impl Engine {
             }
         }
         let shared = Arc::new(Shared {
+            health: health::Health {
+                mic_rate: sources
+                    .iter()
+                    .find(|(i, _, _, _)| *i == plan.mic)
+                    .map(|x| x.2),
+                ..Default::default()
+            },
             mix: ArcSwap::from_pointee(Compiled {
                 processing: Arc::new(Processing::from(&r)),
                 ..Compiled::new(&m)
@@ -616,7 +638,27 @@ impl Engine {
             } else {
                 None
             };
-            let mut render = mixer(channels, bus, taps, shared.clone(), reference);
+            let output = Arc::new(health::Destination {
+                bus,
+                name: name.clone(),
+                rate,
+                channels,
+                taps: taps.iter().map(|t| (t.index, t.stats.clone())).collect(),
+                max_us: 0.into(),
+                blocks: 0.into(),
+            });
+            shared
+                .health
+                .outputs
+                .lock()
+                .map_err(err)?
+                .push(output.clone());
+            let mut mix_output = mixer(channels, bus, taps, shared.clone(), reference);
+            let mut render = move |block: &mut [f32]| {
+                let start = std::time::Instant::now();
+                mix_output(block);
+                output.record(start.elapsed());
+            };
             if let Some((d, c)) = dev {
                 let error = shared.clone();
                 streams.audio.push(
@@ -782,6 +824,7 @@ mod tests {
     use super::*;
     fn state() -> Arc<Shared> {
         Arc::new(Shared {
+            health: Default::default(),
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
 
@@ -1258,6 +1301,44 @@ mod tests {
             }],
         };
         (engine, source, rx)
+    }
+    #[test]
+    fn reports_shortage_and_reprime_independently_of_overflow() {
+        let engine = Engine::default();
+        let shared = state();
+        *engine.active.lock().unwrap() = Some(shared.clone());
+        let (mut tx, rx) = RingBuffer::new(4096);
+        let t = Tap::new(0, rx, 1., RESERVE);
+        let output = Arc::new(health::Destination {
+            bus: 0,
+            name: "Test".into(),
+            rate: 48000,
+            channels: 2,
+            taps: vec![(0, t.stats.clone())],
+            max_us: 0.into(),
+            blocks: 0.into(),
+        });
+        shared.health.outputs.lock().unwrap().push(output.clone());
+        let mut audio = mixer(2, 0, vec![t], shared, None);
+        let mut block = [0.; 960];
+        audio(&mut block);
+        assert_eq!(output.taps[0].1.shortages.load(Relaxed), 0);
+        for _ in 0..2 {
+            for _ in 0..1100 {
+                tx.push([0.03; 2]).unwrap();
+            }
+            for _ in 0..3 {
+                audio(&mut block);
+                output.record(std::time::Duration::from_micros(81));
+            }
+        }
+        let d = serde_json::to_value(engine.diagnostics().unwrap()).unwrap();
+        let o = &d["outputs"][0];
+        assert_eq!(d["drops"], 0);
+        assert_eq!(o["blocks"], 6);
+        assert_eq!(o["max_us"], 81);
+        assert_eq!(o["queues"][0]["shortages"], 2);
+        assert_eq!(o["queues"][0]["restarts"], 1);
     }
     #[test]
     fn level_updates_reuse_filters_and_preserve_mix_rules() {

@@ -54,12 +54,15 @@ pub async fn midi(
 }
 #[tauri::command]
 pub fn hide_window(window: tauri::Window) -> Result<(), String> {
-    window.hide().map_err(|e| e.to_string())
+    window.hide().map_err(|e| e.to_string())?;
+    let _ = window.emit("tray-hidden", true);
+    Ok(())
 }
 #[tauri::command]
 pub fn show_window(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
+        let _ = w.emit("tray-hidden", false);
         let _ = w.unminimize();
         let _ = w.set_focus();
     }

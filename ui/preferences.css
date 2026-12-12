@@ -337,3 +337,73 @@ select:focus-visible {
 .desk .channel .meter i {
   transition: none;
 }
+
+#prefs-health h3 {
+  margin: 12px 0 5px;
+  font-size: 15px;
+}
+#prefs-health .hint {
+  margin: 6px 0 12px;
+}
+.health-actions,
+.health-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.health-actions {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.health-line,
+.health-route {
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  padding: 8px 0;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.health-line strong,
+.health-route b {
+  font-weight: 560;
+  color: var(--text);
+  max-width: 62%;
+}
+.health-line strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.health-route b {
+  display: block;
+  color: var(--brand);
+  margin-bottom: 3px;
+}
+#prefs-health #health-history {
+  margin-top: 8px;
+}
+@media (max-width: 540px) {
+  #preferences .pref-tabs button {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .pref-tabs {
+    gap: 0;
+  }
+}
+
+.pref-bottom:has(#settings-note:empty):has(#apply-hint:empty):has(
+    #apply-devices[hidden]
+  ) {
+  display: none;
+}
+#pref-scroll #health-live h3 {
+  font-size: 14px;
+}
+#health-live .health-route b {
+  font-size: 13px;
+}
+#pref-scroll #stream-format .hint {
+  font-size: 12px;
+}

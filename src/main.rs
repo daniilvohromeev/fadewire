@@ -61,6 +61,10 @@ fn levels(engine: State<'_, Engine>, changes: Vec<(usize, usize, u32, f32)>) -> 
     engine.levels(&changes)
 }
 #[tauri::command]
+fn diagnostics(engine: State<'_, Engine>) -> Result<audio::health::Diagnostics, String> {
+    engine.diagnostics()
+}
+#[tauri::command]
 fn status(engine: State<'_, Engine>, meters: bool) -> Result<audio::Status, String> {
     engine.status(meters)
 }
@@ -192,10 +196,11 @@ async fn connect_channels(
     engine: State<'_, Engine>,
     slots: Vec<u32>,
     formats: Vec<usb::Format>,
+    repair: Option<Vec<u32>>,
 ) -> Result<audio::Devices, String> {
     let hub = engine.hub.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        hub.sync(&slots, &formats)?;
+        hub.sync(&slots, &formats, repair.as_deref().unwrap_or_default())?;
         let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
         loop {
             let mut list = audio::devices()?;
@@ -246,6 +251,7 @@ fn main() {
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && window.hide().is_ok()
             {
+                let _ = window.emit("tray-hidden", true);
                 api.prevent_close();
             }
         })
@@ -291,6 +297,7 @@ fn main() {
             levels,
             validate,
             status,
+            diagnostics,
             apps,
             sound_settings,
             route_app,

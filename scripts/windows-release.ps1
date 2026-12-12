@@ -12,6 +12,7 @@ Invoke-VerifiedCommand 'cargo' @('test','--locked')
 Invoke-VerifiedCommand 'cargo' @('build','--release','--locked','--target','x86_64-pc-windows-msvc')
 Copy-Item 'target\x86_64-pc-windows-msvc\release\fadewire.exe' "$dist\Fadewire.exe"
 Copy-Item 'docs\START-RU.md' "$dist\START-RU.txt"
+Copy-Item 'docs\START-EN.md' "$dist\START-EN.txt"
 $env:PYTHONIOENCODING = 'utf-8'
 Invoke-VerifiedCommand 'python' @('scripts/notices.py',"$dist\THIRD-PARTY-NOTICES.txt")
 Invoke-VerifiedCommand 'python' @('scripts/usbip_package.py',$dist)

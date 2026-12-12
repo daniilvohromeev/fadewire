@@ -368,7 +368,11 @@ function chooseRoutes() {
     r = structuredClone(p.routes);
   const out = availableOutputs().filter((k) => k !== r.stream);
   r.monitor = [r.monitor, ...p.priority].find((k) => out.includes(k)) || "";
-  backupActive = r.monitor !== p.routes.monitor ? r.monitor : "";
+  // Never substitute a different microphone when the configured one vanishes.
+  if (r.microphone && !devices.inputs.includes(r.microphone)) {
+    r.microphone = "";
+    r.echo = false;
+  }
   r.channels = p.channels.map((c, i) => {
     const targets =
       i === mic() ? [] : c.targets.filter((id) => out.includes(id));

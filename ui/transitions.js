@@ -24,7 +24,7 @@ async function switchAudio(
     if (connectionError || !requiredSlots().every(readySlot))
       throw Error(setupStatus());
     if (profileChange) await invoke("shortcuts", { keys: data.keys });
-    if (wasLive) await startGraph(chooseRoutes());
+    if (wasLive || awaitingDevice) await startGraph(chooseRoutes());
   }
   try {
     if (wasLive) await stop();

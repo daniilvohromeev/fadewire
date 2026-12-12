@@ -42,11 +42,11 @@ function cableText(slot) {
     ` ${tr("khz")}`
   );
 }
-function connectSlots(slots, change) {
+function connectSlots(slots, change, repair = []) {
   const formats = slots.map((slot) =>
     slot === change?.slot ? change.format : savedCable(slot),
   );
-  return invoke("connect_channels", { slots, formats });
+  return invoke("connect_channels", { slots, formats, repair });
 }
 function formatFields(slot) {
   return `<div class="cable-format" data-cable="${slot}">
