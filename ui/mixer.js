@@ -431,16 +431,27 @@ function selectSessions(snapshot, previous) {
   for (const app of snapshot) {
     if (!app.pid || !app.endpoint || !app.name) continue;
     const key = appKey(app);
-    // Compare the signal and activity first. A move can break a tie only
-    // after Windows reports a session on the requested device.
+    const assigned =
+      requestedOutputs.get(key) ||
+      (linkedSlot(key) ? endpoint(LINK) : pinnedDevice(key));
+    // Discord can keep a voice call open on Chat while its notification
+    // renderer plays through Media. Never invent a session on Chat. A live
+    // connection wins over idle history, including a previous call.
+    const chat =
+      /^discord(?:ptb|canary)?\.exe$/i.test(app.name) &&
+      app.endpoint === endpoint(2);
+    const voice =
+      chat && !app.silenced && (!assigned || assigned === app.endpoint);
     const rank =
-      (app.active ? (app.has_signal && !app.silenced ? 2 : 1) : 0) * 8 +
-      ((requestedOutputs.get(key) ||
-        (linkedSlot(key) ? endpoint(LINK) : pinnedDevice(key))) === app.endpoint
-        ? 4
-        : 0) +
-      (prior.get(key) === app.endpoint ? 2 : 0) +
-      (devices.system_default === app.endpoint ? 1 : 0);
+      (app.active ? 256 : 0) +
+      (voice ? 128 : 0) +
+      (app.active && app.has_signal && !app.silenced ? 64 : 0) +
+      (assigned === app.endpoint ? 32 : 0) +
+      (app.preferred ? 16 : 0) +
+      (app.communications && chat ? 8 : 0) +
+      (prior.get(key) === app.endpoint ? 4 : 0) +
+      (devices.system_default === app.endpoint ? 2 : 0) +
+      (app.silenced ? 0 : 1);
     const best = winners.get(key);
     if (
       !best ||

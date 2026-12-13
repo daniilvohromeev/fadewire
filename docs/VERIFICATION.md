@@ -1,6 +1,6 @@
-# Verification · 0.12.5-alpha.27
+# Verification · 0.12.6-alpha.28
 
-Versions 0.9 to 0.12 are cumulative. The signed 0.12.5 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The signed 0.12.6 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -45,3 +45,5 @@ Run `node tests/routing.cjs` with the same Playwright configuration. This checks
 The Link fixture keeps Game as the Windows default, plays Chrome and Discord on Chat, and moves Chrome alone. It verifies the first assignment, internal moves, both undo paths, restart, conflict handling and a failed handoff with no USB packets. PID changes and pauses must not cause background preference writes. The native tests separately verify 24-bit USB/IP samples and route live PCM through simultaneous simulated outputs, checking that the independent Chat feed continues and disabled sends remain silent.
 
 On a Windows audio PC, keep Fadewire Game as default. Play continuous audio in Chrome on Chat and a separate source on Chat. Enable streaming with Game excluded first. Drag Chrome to Game once. Check that Windows shows Link, that only Chrome follows the Game fader and that OBS stays silent for Game until enabled. Move Chrome between Chat and Game while playing, undo, then restart Fadewire. Confirm the Chrome output remains Link, including after a pause. This physical check is outstanding.
+
+The alpha 28 browser fixtures add simultaneous Discord voice and notification sessions, a cold Link startup delayed beyond one second, a refused Link assignment, direct fallback, bounded failures and an anonymous last-move report. A Rust fixture checks that three Chrome processes sharing one policy produce one change per role. Mock sessions cannot verify the behavior of an installed browser or a real driver. Confirm the shared-mode probe and application audio separately on Windows.

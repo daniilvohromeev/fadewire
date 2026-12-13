@@ -156,6 +156,19 @@ fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
     Ok((dev, c.config()))
 }
 
+// Called on a control thread only, after validating this is one of our
+// render terminals. Keep the stream alive through the Windows preference
+// write. Zeroes never register as signal or change the Windows volume.
+#[cfg(windows)]
+pub fn warm_playback(id: &str) -> Response<(Stream, u32)> {
+    let (dev, config) = find(id, false)?;
+    let stream = dev
+        .build_output_stream(&config, |block: &mut [f32], _| block.fill(0.), |_| {}, None)
+        .map_err(err)?;
+    stream.play().map_err(err)?;
+    Ok((stream, config.sample_rate))
+}
+
 // The USB transport, hardware and OBS can have different periods and clocks.
 // Keep one extra 10 ms source block, plus interpolation lookahead. Only the
 // mixer uses this policy: the echo reference has its own explicit delay.

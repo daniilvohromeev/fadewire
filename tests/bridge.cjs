@@ -154,6 +154,8 @@ module.exports = async (page) => {
           }
           if (key === "route_app") {
             if (window.failRoute) throw Error("route refused");
+            if (window.rejectLink && args.device === "link")
+              throw "fw.err_routeRejected";
             const targets = window.sessions.filter(
               (s) => s.app_id === args.appId && s.name === args.name,
             );

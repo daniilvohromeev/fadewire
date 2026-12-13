@@ -902,6 +902,7 @@ async function boot() {
       !backgrounded() &&
       !dragging &&
       !sessionsBusy &&
+      !pendingMoves.size &&
       !busy &&
       (!$("dialog[open]") || healthVisible())
     ) {

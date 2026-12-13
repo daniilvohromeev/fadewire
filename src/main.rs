@@ -75,25 +75,36 @@ fn status(engine: State<'_, Engine>, meters: bool) -> Result<audio::Status, Stri
 }
 #[tauri::command]
 async fn apps() -> Result<Vec<sessions::Session>, String> {
-    tauri::async_runtime::spawn_blocking(sessions::sessions)
-        .await
-        .map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(|| {
+        let rows = sessions::sessions()?;
+        #[cfg(windows)]
+        let rows = {
+            let mut rows = rows;
+            policy::mark_preferred(&mut rows);
+            rows
+        };
+        Ok(rows)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn route_app(
+    engine: State<'_, Engine>,
     app_id: String,
     name: String,
     device: String,
 ) -> Result<routing::Receipt, String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(move || policy::route(app_id, name, device))
+        let hub = engine.hub.clone();
+        tauri::async_runtime::spawn_blocking(move || policy::route(app_id, name, device, hub))
             .await
             .map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (app_id, name, device);
+        let _ = (app_id, name, device, engine);
         Err("fw.err_windows11".into())
     }
 }

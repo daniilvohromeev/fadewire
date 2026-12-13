@@ -369,7 +369,7 @@ function connectControls() {
     })
     .catch(notify);
   setInterval(() => {
-    if (!backgrounded() || sessionsBusy || busy) return;
+    if (!backgrounded() || sessionsBusy || busy || pendingMoves.size) return;
     if (!running || !data.link) return autoCheck();
     sessionsBusy = true;
     refreshApps()

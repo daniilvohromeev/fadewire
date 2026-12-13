@@ -386,6 +386,63 @@ const path = require("node:path"),
         await page.waitForFunction(() => !pendingMoves.size);
         await inSlot(slot);
       };
+      // Discord opens Chat for a live call and Media for notifications.
+      // Media can have a peak during a pause in the conversation.
+      await page.evaluate(async () => {
+        const voice = window.sessions[1];
+        const media = {
+          ...voice,
+          pid: 182,
+          endpoint: endpoint(3),
+          preferred: true,
+          has_signal: true,
+        };
+        voice.has_signal = false;
+        window.sessions.push(media);
+        apps = [media];
+        await refreshApps();
+      });
+      const discord = page.locator(".tile").filter({ hasText: "Discord" });
+      const discordOn = async (slot) => {
+        assert.equal(await discord.count(), 1);
+        assert.equal(
+          await page
+            .locator('[data-slot="' + slot + '"] .tile')
+            .filter({ hasText: "Discord" })
+            .count(),
+          1,
+        );
+      };
+      await discordOn(2);
+      await page.evaluate(async () => {
+        window.sessions[1].active = false;
+        await refreshApps();
+      });
+      await discordOn(3);
+      await page.evaluate(async () => {
+        window.sessions[1].active = true;
+        window.sessions[2].active = false;
+        await refreshApps();
+      });
+      await discordOn(2);
+      await page.evaluate(async () => {
+        window.sessions.pop();
+        window.sessions[1].has_signal = true;
+        await refreshApps();
+      });
+      assert.equal(
+        await page.evaluate(() => {
+          const first = {
+            ...window.sessions[1],
+            name: "Other.exe",
+            app_id: "other",
+            endpoint: endpoint(3),
+          };
+          const assigned = { ...first, preferred: true, endpoint: endpoint(2) };
+          return selectSessions([first, assigned], [first])[0].endpoint;
+        }),
+        "chat",
+      );
       await inSlot(2);
       const starts = await page.evaluate(() => window.starts);
       await drag(1);
@@ -454,7 +511,17 @@ const path = require("node:path"),
         await refreshApps();
       });
       await inSlot(2);
-      assert.equal(await page.evaluate(() => window.routeCalls), 1);
+      // Only the two routes inside this one gesture may be attempted.
+      assert.equal(await page.evaluate(() => window.routeCalls), 2);
+      assert.deepEqual(
+        await page.evaluate(() =>
+          lastMoveTrace.attempts.map((x) => [x.port, x.stage, x.restored]),
+        ),
+        [
+          [256, "noSession", true],
+          [1, "noSession", true],
+        ],
+      );
       await page.evaluate(() => {
         window.ignoreRoute = false;
         window.flows[256] = { packets: false, signal: false };
@@ -462,6 +529,77 @@ const path = require("node:path"),
       await drop();
       await inSlot(2);
       assert.equal(await page.evaluate(() => window.linkSlot), 0);
+      // The endpoint opens before USB starts. Confirm that the graph takes
+      // the feed without waiting for the first non-silent packet.
+      await page.evaluate(() => {
+        window.routeCalls = 0;
+        window.flows[256] = { packets: false, signal: false };
+      });
+      await tile.dragTo(target);
+      await page.waitForFunction(
+        () => window.linkSlot === 1 && pendingMoves.size,
+      );
+      await page.waitForTimeout(1050);
+      await page.evaluate(
+        () => (window.flows[256] = { packets: true, signal: true }),
+      );
+      await page.waitForFunction(() => !pendingMoves.size);
+      await inSlot(1);
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
+      await drag(2);
+      await drag(1);
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
+      // Windows cannot open Link but can open the real Game cable.
+      await page.evaluate(async () => {
+        window.sessions[0].endpoint = "chat";
+        window.flows[256] = { packets: false, signal: false };
+        window.flows[1] = { packets: true, signal: true };
+        await refreshApps();
+      });
+      await drag(1);
+      assert.deepEqual(
+        await page.evaluate(() =>
+          lastMoveTrace.attempts.map((x) => [x.port, x.stage]),
+        ),
+        [
+          [256, "noInput"],
+          [1, "connected"],
+        ],
+      );
+      assert.equal(await page.evaluate(() => window.preference), "game");
+      assert.equal(await page.evaluate(() => window.linkSlot), 0);
+      assert.doesNotMatch(
+        await page.evaluate(() => JSON.stringify(lastMoveTrace)),
+        /chrome|discord|speakers|exe-|pid/i,
+      );
+      await page.evaluate(async () => {
+        window.sessions[0].endpoint = "chat";
+        window.rejectLink = true;
+        await refreshApps();
+      });
+      await drag(1);
+      assert.equal(
+        await page.evaluate(() => lastMoveTrace.attempts[0].rejected),
+        true,
+      );
+      await click("#preferences-btn");
+      await click("#tab-health");
+      await page.waitForFunction(() =>
+        document
+          .querySelector("#health-live")
+          .textContent.includes(tr("lastTransfer")),
+      );
+      const report = await page.evaluate(() => JSON.parse(reportText).lastMove);
+      assert.equal(report.systemDefault, 1);
+      assert.deepEqual(
+        report.attempts.map((step) => step.port),
+        [256, 1],
+      );
+      assert.doesNotMatch(
+        JSON.stringify(report),
+        /chrome|discord|speakers|exe-|pid/i,
+      );
+      await page.keyboard.press("Escape");
       assert.deepEqual(errors, []);
       console.log(
         locale,

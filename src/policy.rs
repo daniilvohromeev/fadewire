@@ -122,7 +122,64 @@ fn with_policy<T: Send + 'static>(
     .join()
     .map_err(|_| "fw.err_routing".to_string())?
 }
-pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, String> {
+// Read preferences only for ambiguous tiles. A failure of this private
+// interface must never hide sessions or prevent the mixer from starting.
+pub fn mark_preferred(rows: &mut [crate::sessions::Session]) {
+    use std::collections::{HashMap, HashSet};
+    let mut first = HashMap::new();
+    let mut ambiguous = HashSet::new();
+    for row in rows.iter() {
+        let endpoint = first.entry(&row.app_id).or_insert(&row.endpoint);
+        if *endpoint != &row.endpoint {
+            ambiguous.insert(&row.app_id);
+        }
+    }
+    if ambiguous.is_empty() {
+        return;
+    }
+    let candidates: Vec<_> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| ambiguous.contains(&r.app_id))
+        .filter_map(|(i, r)| {
+            Some((
+                i,
+                r.pid,
+                render_path(&r.endpoint.parse::<cpal::DeviceId>().ok()?.1),
+            ))
+        })
+        .collect();
+    let Ok(matches) = with_policy(move |factory| {
+        let mut choices = HashMap::new();
+        let mut matches = vec![];
+        for (i, pid, target) in candidates {
+            let choice = choices.entry(pid).or_insert_with(|| {
+                [0, 1]
+                    .into_iter()
+                    .filter_map(|role| factory.get(pid, role).ok())
+                    .find(|s| !s.is_empty())
+            });
+            if choice
+                .as_ref()
+                .is_some_and(|id| id.eq_ignore_ascii_case(&target))
+            {
+                matches.push(i);
+            }
+        }
+        Ok(matches)
+    }) else {
+        return;
+    };
+    for index in matches {
+        rows[index].preferred = true;
+    }
+}
+pub fn route(
+    app_id: String,
+    name: String,
+    device: String,
+    hub: std::sync::Arc<crate::usb::Hub>,
+) -> Result<Receipt, String> {
     let (raw, slot) = crate::endpoints::playback_target(&device)?;
     let target = render_path(&raw);
     with_policy(move |factory| {
@@ -140,13 +197,34 @@ pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, St
         {
             return Err("fw.err_busyChannel".into());
         }
+        let packets = || hub.recent_packets(slot);
+        let browser = name.eq_ignore_ascii_case("chrome.exe");
+        let before = browser && packets();
+        let warm = if browser && !before && hub.formats()?.contains_key(&slot) {
+            crate::audio::warm_playback(&device).ok()
+        } else {
+            None
+        };
+        if warm.is_some() {
+            let until = Instant::now() + Duration::from_millis(120);
+            while Instant::now() < until && !packets() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+        let probe = browser.then(|| routing::Probe {
+            wasapi_rate: warm.as_ref().map(|(_, rate)| *rate),
+            packets_before: before,
+            packets_after: packets(),
+        });
         let changes = routing::assign(factory, &pids, &target, &defaults)?;
+        drop(warm);
         history.retain(|entry| entry.time.elapsed() < Duration::from_secs(90));
         if changes.is_empty() {
             // A failed new gesture must never undo a different, earlier one.
             return Ok(Receipt {
                 pids,
                 undo: None,
+                probe,
                 system_default,
             });
         }
@@ -165,6 +243,7 @@ pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, St
         Ok(Receipt {
             pids,
             undo: Some(ticket),
+            probe,
             system_default,
         })
     })

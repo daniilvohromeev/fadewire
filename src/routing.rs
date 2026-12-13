@@ -10,6 +10,14 @@ pub struct Receipt {
     pub pids: Vec<u32>,
     pub undo: Option<u32>,
     pub system_default: bool,
+    pub probe: Option<Probe>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Probe {
+    pub wasapi_rate: Option<u32>,
+    pub packets_before: bool,
+    pub packets_after: bool,
 }
 
 #[cfg(any(windows, test))]
@@ -93,22 +101,29 @@ pub fn assign(
         }
     }
     for (index, change) in changes.iter_mut().enumerate() {
-        let result = policy
-            .set(change.pid, change.role, &change.applied)
-            .and_then(|()| {
-                let observed = policy.get(change.pid, change.role)?;
-                // Do not turn an explicit drop into a reset. If Windows
-                // normalizes the persisted choice, the live session is still
-                // verified independently after the drop.
-                if same(&observed, target)
-                    || (observed.is_empty() && defaults.follows(change.role, target))
-                {
-                    change.applied = observed;
-                    Ok(())
-                } else {
-                    Err("fw.err_routeRejected".into())
-                }
-            });
+        // The helper and parent can share a single Windows preference.
+        // Do not trigger a second device change when the first PID updated both.
+        let result = (|| {
+            if index >= 2
+                && !same(&change.previous, target)
+                && same(&policy.get(change.pid, change.role)?, target)
+            {
+                return Ok(());
+            }
+            policy.set(change.pid, change.role, &change.applied)?;
+            let observed = policy.get(change.pid, change.role)?;
+            // Do not turn an explicit drop into a reset. If Windows
+            // normalizes the persisted choice, the live session is still
+            // verified independently after the drop.
+            if same(&observed, target)
+                || (observed.is_empty() && defaults.follows(change.role, target))
+            {
+                change.applied = observed;
+                Ok(())
+            } else {
+                Err("fw.err_routeRejected".into())
+            }
+        })();
         if let Err(e) = result {
             // A write can partially succeed. Do not overwrite a later external change.
             if restore(policy, &changes[..=index]).is_err() {
@@ -195,6 +210,27 @@ mod tests {
         }
     }
     #[test]
+    fn shared_chrome_preference_does_not_repeat_notifications_for_each_pid() {
+        #[derive(Default)]
+        struct Shared(Mock);
+        impl Preferences for Shared {
+            fn get(&self, _: u32, role: i32) -> Result<String, String> {
+                self.0.get(1, role)
+            }
+            fn set(&self, _: u32, role: i32, device: &str) -> Result<(), String> {
+                self.0.set(1, role, device)
+            }
+        }
+        let shared = Shared::default();
+        assign(&shared, &[11], "Chat", &defaults("Game")).unwrap();
+        let before = shared.0.writes.get();
+        let changes = assign(&shared, &[11, 19, 23], "Link", &defaults("Game")).unwrap();
+        assert_eq!(shared.0.writes.get() - before, 2);
+        restore(&shared, &changes).unwrap();
+        assert_eq!(shared.get(19, 0).unwrap(), "Chat");
+        assert_eq!(shared.get(23, 1).unwrap(), "Chat");
+    }
+    #[test]
     fn chrome_is_pinned_even_on_the_windows_default_and_can_undo() {
         for dest in ["Game", "Chat", "Media", "Aux"] {
             let m = Mock::default();
@@ -266,6 +302,8 @@ mod tests {
     #[test]
     fn chrome_uses_live_audio_processes_only() {
         let session = |pid, active, id: &str| Session {
+            preferred: false,
+            communications: false,
             pid,
             active,
             name: "chrome.exe".into(),

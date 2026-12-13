@@ -85,6 +85,7 @@ function showDiagnostics(d) {
     d.memory_bytes == null ? null : Math.round(d.memory_bytes / 1048576);
   const summary = {
     version: updates.version,
+    lastMove: lastMoveTrace,
     running: d.running,
     failed: d.failed,
     cpuOneCore: cpu === null ? null : Math.round(cpu * 10) / 10,
@@ -176,9 +177,6 @@ function showDiagnostics(d) {
     .map((app) => {
       const key = appKey(app),
         dest = pinnedDevice(key);
-      if (!dest) return "";
-      const target = profile().channels.find((c) => endpoint(c.slot) === dest);
-      if (!target) return "";
       const live = [
         ...new Set(
           sessionSnapshot
@@ -186,6 +184,10 @@ function showDiagnostics(d) {
             .map((s) => s.endpoint),
         ),
       ];
+      const target = profile().channels.find(
+        (c) => endpoint(c.slot) === (dest || observedOutput(app)),
+      );
+      if (!target || (!dest && live.length < 2)) return "";
       const actual =
         live
           .map((id) => {
@@ -203,6 +205,26 @@ function showDiagnostics(d) {
       );
     })
     .join("");
+  const lastMove = lastMoveTrace?.attempts
+    .map((step) => {
+      const status = {
+        waiting: "unknownFlow",
+        request: "unknownFlow",
+        internal: "routeInternal",
+        noSession: "noLiveSession",
+        previousOutput: "routeOld",
+        noInput: "noCableSignal",
+        error: "routeFailed",
+        idle: "waitingPlayback",
+        connected: step.usbSignal ? "audioDetected" : "routeOpen",
+      }[step.stage];
+      return (
+        (step.port === LINK ? "Link" : slotLabel(step.port)) +
+        " · " +
+        tr(status)
+      );
+    })
+    .join(" → ");
   const alert =
     missingPorts().length || connectionError || d.failed || awaitingDevice;
   const headline = alert
@@ -215,6 +237,7 @@ function showDiagnostics(d) {
     <p class="hint">${esc(hint)}</p>
     ${line(tr("activeOutput"), d.running ? physical(activeGraph?.monitor) || "—" : "—")}
     ${line(tr("mainOutput"), display(routes().monitor) || "—")}
+    ${lastMove ? line(tr("lastTransfer"), lastMove) : ""}
     ${assignments ? `<h3>${tr("applicationRoutes")}</h3>${assignments}` : ""}
     <h3>${tr("signalPath")}</h3>${path}
     ${outside.length ? line(tr("outsideMix"), outside.map((a) => a.name).join(", ")) : ""}

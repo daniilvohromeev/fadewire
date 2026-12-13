@@ -76,6 +76,11 @@ const messages = {
     "Fadewire Stream is a Windows recording device for OBS. Send app audio to Fadewire Game or another channel.",
   ],
 
+  lastTransfer: ["Последний перенос", "Last move"],
+  noLiveSession: ["Сеанс не открылся", "Session did not open"],
+  noCableSignal: ["Нет звука на входе", "No input signal"],
+  routeInternal: ["Переключено в микшере", "Switched in mixer"],
+  routeOpen: ["Сеанс открыт", "Session open"],
   linkShared: [
     "Link занят другим приложением или выбран основным выходом Windows.",
     "Link is shared with another app or set as the Windows default.",

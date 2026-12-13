@@ -12,7 +12,7 @@ pub(super) struct Activity {
 }
 #[derive(Serialize)]
 pub struct Flow {
-    packets: bool,
+    pub(super) packets: bool,
     signal: bool,
     muted: bool,
 }

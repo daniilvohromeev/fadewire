@@ -3,6 +3,9 @@ use serde::Serialize;
 
 #[derive(Serialize)]
 pub struct Session {
+    // Hints only for choosing between sessions of the same executable.
+    pub preferred: bool,
+    pub communications: bool,
     pub active: bool,
     pub has_signal: bool,
     pub silenced: bool,
@@ -64,6 +67,11 @@ pub fn sessions() -> Result<Vec<Session>, String> {
             .map_err(|e| e.to_string())?;
         let result = (|| -> windows::core::Result<Vec<Session>> {
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+            let communications = en
+                .GetDefaultAudioEndpoint(eRender, eCommunications)
+                .and_then(|d| d.GetId())
+                .and_then(crate::endpoints::take_id)
+                .ok();
             let devices = en.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
             let mut list = Vec::<Session>::new();
             let mut identities = std::collections::HashMap::new();
@@ -74,6 +82,7 @@ pub fn sessions() -> Result<Vec<Session>, String> {
                 let Ok(raw) = dev.GetId().and_then(crate::endpoints::take_id) else {
                     continue;
                 };
+                let voice = communications.as_deref() == Some(&raw);
                 let endpoint = cpal::DeviceId(cpal::platform::HostId::Wasapi, raw).to_string();
                 let Ok(manager) = dev.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None) else {
                     continue;
@@ -131,6 +140,8 @@ pub fn sessions() -> Result<Vec<Session>, String> {
                                 .unwrap_or_else(|| (format!("pid-{id}"), format!("PID {id}")))
                         });
                         list.push(Session {
+                            preferred: false,
+                            communications: voice,
                             pid: id,
                             endpoint: endpoint.clone(),
                             active,

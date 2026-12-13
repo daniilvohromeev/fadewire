@@ -225,6 +225,14 @@ impl Hub {
         }
         Ok(())
     }
+    #[cfg(windows)]
+    pub fn recent_packets(&self, slot: u32) -> bool {
+        self.0.try_lock().is_ok_and(|ports| {
+            ports
+                .get(&slot)
+                .is_some_and(|a| a.port.online.load(Acquire) && a.port.activity.flow().packets)
+        })
+    }
     pub fn flows(&self) -> BTreeMap<u32, Flow> {
         let Ok(map) = self.0.try_lock() else {
             return BTreeMap::new();

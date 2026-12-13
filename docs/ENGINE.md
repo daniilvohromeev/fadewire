@@ -101,8 +101,17 @@ During a gesture, the mixer can retry once for a replacement audio PID. Failed s
 
 ### Fadewire Link
 
-The optional playback terminal uses product D100, serial FWIRE0256 and stereo PCM24 at 48 kHz. Slot 256 lies outside the user strip range. The hub attaches it after the required ports. The first Chrome drop on Game or the default strip requests Link when available. The WebView stores a local executable identity hash and strip slot separately from shareable profiles. The active graph resolves that slot against the current channel list. A missing target leaves Link silent.
+The optional playback terminal uses product D100, serial FWIRE0256 and stereo PCM24 at 48 kHz. Slot 256 lies outside the user strip range. The hub attaches it after the required ports. The first Chrome drop on any strip requests Link when available. The WebView stores a local executable identity hash and strip slot separately from shareable profiles. The active graph resolves that slot against the current channel list. A missing target leaves Link silent.
 
 [The Link router](../src/audio/link.rs) builds a fresh processor and queues for the chosen strip off the audio threads. Each callback reads one published route. Old buffers stay with the previous route. The regular cable keeps its own processor and joins Link at the strip gain and destination mix. Both passes gate audience audio. Switching Link leaves the hardware monitor, Chat sessions, mic, USB ports and stream readers connected. The master never receives a standalone audio feed.
 
 Only one Chrome installation can own Link. This is a shared Windows endpoint. If an external app manually opens it, samples can mix before the next session check disables forwarding. Avoid sharing it or setting it as a system default. Fadewire cannot extract individual programs from an already mixed USB stream.
+
+
+### Investigating a failed move
+
+On a Chrome assignment to a cold virtual endpoint, the Windows control thread tries a shared-mode render stream of zeroes. It waits up to 120 ms for USB activity and holds the stream through the preference write. The probe never unmutes the device. Packet activity alone is insufficient to confirm audible playback. The session check distinguishes an open session from actual signal. Helper PIDs with a shared preference skip redundant writes.
+
+The mixer arms Link when it observes the browser session. Verification can continue for over two seconds while audio starts. If Link fails and the earlier preference is unchanged or restored, the same gesture can try the regular virtual terminal of the selected strip once. A later external preference change blocks a guarded restore. The copied report includes the last move as anonymous port numbers, stages and flags. The probe rate describes the shared Windows engine. It can differ from the cable format. A null rate with packets already present means the probe was unnecessary.
+
+For ambiguous sessions, the UI considers real activity, the Windows preference, the last local assignment and the previous tile. Discord may hold an active Chat session while a separate session renders notifications. Chat has priority when both exist and there is no competing local assignment. This is a display heuristic. It cannot determine a future voice output configured privately in Discord.
