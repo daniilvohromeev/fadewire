@@ -74,6 +74,35 @@ mod windows_format {
     fn failure(e: windows::core::Error) -> String {
         format!("fw.err_formatPolicy|0x{:08X}", e.code().0)
     }
+    // Tauri may reuse a blocking worker on which CPAL has already selected
+    // STA. Do not initialize MTA there, or uninitialize another owner's COM.
+    // Join before the USB transaction can commit or roll back.
+    fn with_format_mta<T: Send + 'static>(
+        operation: impl FnOnce() -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        std::thread::Builder::new()
+            .name("format-com".into())
+            .spawn(move || {
+                struct Apartment;
+                impl Drop for Apartment {
+                    fn drop(&mut self) {
+                        // SAFETY: this guard exists only after S_OK or S_FALSE,
+                        // and is dropped on the initializing thread.
+                        unsafe { CoUninitialize() };
+                    }
+                }
+                // SAFETY: fresh worker, with all interfaces scoped to operation.
+                unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
+                    .ok()
+                    .map_err(|e| format!("fw.err_formatCom|0x{:08X}", e.code().0))?;
+                let _apartment = Apartment;
+                operation()
+            })
+            .map_err(|_| "fw.err_formatWorker")?
+            .join()
+            .map_err(|_| "fw.err_formatWorker")?
+    }
+
     pub fn reconcile(
         id: &str,
         slot: u32,
@@ -84,14 +113,11 @@ mod windows_format {
         if actual != slot || !needs_change(slot, request, previous, previous) {
             return Err("fw.err_selectCable".into());
         }
-        let name = HSTRING::from(raw);
-        // SAFETY: all interfaces live within this MTA. Both 40-byte format
-        // buffers outlive their synchronous calls. No closest match is used.
-        unsafe {
-            CoInitializeEx(None, COINIT_MULTITHREADED)
-                .ok()
-                .map_err(failure)?;
-            let result = (|| {
+        with_format_mta(move || {
+            let name = HSTRING::from(raw);
+            // SAFETY: all interfaces are created and released inside the MTA.
+            // Both format buffers outlive their synchronous calls.
+            unsafe {
                 let en: IMMDeviceEnumerator =
                     CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(failure)?;
                 let dev = en.GetDevice(&name).map_err(failure)?;
@@ -141,10 +167,50 @@ mod windows_format {
                     || "fw.err_formatUnsupported".to_owned(),
                     |hr| format!("fw.err_formatPolicy|0x{:08X}", hr.0),
                 ))
-            })();
-            CoUninitialize();
-            result
+            }
+        })
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn format_worker_from_sta_avoids_rpc_e_changed_mode() {
+        use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
+        fn apartment() -> APTTYPE {
+            let mut ty = APTTYPE::default();
+            let mut qualifier = APTTYPEQUALIFIER::default();
+            // SAFETY: both out parameters are valid for the duration of the call.
+            unsafe { CoGetApartmentType(&mut ty, &mut qualifier) }.unwrap();
+            ty
         }
+        std::thread::spawn(|| {
+            // SAFETY: simulate the STA already owned by CPAL on a reused worker.
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
+                .ok()
+                .unwrap();
+            let caller = std::thread::current().id();
+            let original = apartment();
+            assert!(matches!(original, APTTYPE_STA | APTTYPE_MAINSTA));
+            // The former implementation failed at this exact call. A failed
+            // CoInitializeEx does not acquire a reference to release.
+            let conflict = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            assert_eq!(conflict, RPC_E_CHANGED_MODE);
+            for _ in 0..2 {
+                let worker = with_format_mta(|| {
+                    assert_eq!(apartment(), APTTYPE_MTA);
+                    Ok(std::thread::current().id())
+                })
+                .unwrap();
+                assert_ne!(worker, caller);
+                assert_eq!(apartment(), original);
+            }
+            let failure = with_format_mta::<()>(|| Err("fw.err_formatUnsupported".into()));
+            assert_eq!(failure.unwrap_err(), "fw.err_formatUnsupported");
+            assert_eq!(apartment(), original);
+            // SAFETY: balance only our successful STA initialization.
+            unsafe { CoUninitialize() };
+        })
+        .join()
+        .unwrap();
     }
 }
 #[cfg(windows)]

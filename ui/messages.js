@@ -448,6 +448,14 @@ const messages = {
     "Драйвер отклонил выбранную разрядность на этой частоте.",
     "The driver rejected this bit depth at the selected sample rate.",
   ],
+  err_formatCom: [
+    "Не удалось инициализировать COM для смены формата ({0}).",
+    "Could not initialize COM for the format change ({0}).",
+  ],
+  err_formatWorker: [
+    "Не удалось завершить смену формата в отдельном потоке.",
+    "The format change worker could not finish.",
+  ],
   err_formatPolicy: [
     "Windows не приняла формат выбранного выхода ({0}).",
     "Windows could not apply the output format ({0}).",

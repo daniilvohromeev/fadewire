@@ -1,6 +1,6 @@
-# Verification · 0.12.10-alpha.32
+# Verification · 0.12.11-alpha.33
 
-Versions 0.9 to 0.12 are cumulative. Alpha 32 separates idle format confirmation from playback verification. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 33 isolates the Windows shared format operation from reused COM threads. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -52,3 +52,5 @@ The PCM16 regression switches 48 → 16 → 48 kHz twice and checks the frame co
 The alpha 31 fixtures use fresh 24-bit Game connections, stale metadata, a failed endpoint, 24-bit samples in three- and four-byte containers, saving during an unfinished Chrome move, a simulated app restart and changed endpoint IDs. A browser page reload does not reproduce a Windows reboot. On a Windows audio PC move Chrome to Game, save PCM24 / 48 kHz, reboot Windows and test Chat → Game again while playing. Repeat with the mixer launched at sign-in and with a manual launch. Check playback24 in Health and confirm the other channels remain independent.
 
 The alpha 32 regression exercises idle Game, Chat, Media and Aux with 24-bit PCM at 48 kHz, both valid container sizes, stale and absent endpoint properties, the 16-bit return path, and the guard against unrelated or changed devices. UI fixtures check a successful idle switch, rollback and error code reporting. The Windows COM setter and physical audio remain unverified on a live Windows audio system.
+
+The Windows-only regression test `format_worker_from_sta_avoids_rpc_e_changed_mode` initializes the caller as STA and reproduces RPC_E_CHANGED_MODE when the old path tries to select MTA on that same thread. It then verifies two successful calls on dedicated MTA workers and an error return while preserving the original STA. This test needs Windows but does not touch any audio device. Test Game and Chat separately on Windows with the USB devices attached, switching from PCM16 to PCM24 at 48 kHz and back.
