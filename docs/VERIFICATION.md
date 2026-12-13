@@ -1,6 +1,6 @@
 # Verification · 0.12.7-alpha.29
 
-Versions 0.9 to 0.12 are cumulative. The alpha 29 build is a local preview for direct routing and isolated format changes. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The alpha 29 prerelease includes direct routing and isolated format changes. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
