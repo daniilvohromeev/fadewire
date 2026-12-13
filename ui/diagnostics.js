@@ -93,6 +93,14 @@ function showDiagnostics(d) {
     micRate: d.mic_rate,
     elapsedMs: d.elapsed_ms ?? 0,
     micTiming: d.mic_timing ?? null,
+    micProcessing: d.mic_timing
+      ? {
+          gateDb:
+            mix().strips[mic()].gate <= -80 ? null : mix().strips[mic()].gate,
+          denoise: profile().channels[mic()].denoise,
+          echoRequested: routes().echo,
+        }
+      : null,
     outputs: outlets.map(
       ({ bus, name, rate, channels, blocks, max_us, queues }) => ({
         destination:
@@ -253,6 +261,7 @@ function showDiagnostics(d) {
         line(tr("micGap"), ms(timing.peak_gap_us)),
         line(tr("micLate"), timing.late),
         line(tr("micSlow"), timing.over_budget),
+        line(tr("micUsbLate"), d.usb?.[5]?.late_transfers ?? "—"),
         line(
           tr("micReserve"),
           micTap?.reading

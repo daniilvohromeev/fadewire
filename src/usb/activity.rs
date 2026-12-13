@@ -1,7 +1,7 @@
 //! No audio leaves the callback. Publish only that packets and nonzero
 //! samples have recently crossed the virtual endpoint in its own direction.
 use serde::Serialize;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Instant;
 
 pub(super) struct Activity {
@@ -9,12 +9,16 @@ pub(super) struct Activity {
     packet: AtomicU64,
     signal: AtomicU64,
     muted: AtomicBool,
+    late: AtomicU32,
+    peak_late_us: AtomicU32,
 }
 #[derive(Serialize)]
 pub struct Flow {
     pub(super) packets: bool,
     signal: bool,
     muted: bool,
+    late_transfers: u32,
+    peak_late_us: u32,
 }
 
 impl Activity {
@@ -24,6 +28,8 @@ impl Activity {
             packet: 0.into(),
             signal: 0.into(),
             muted: false.into(),
+            late: 0.into(),
+            peak_late_us: 0.into(),
         }
     }
     fn now(&self) -> u64 {
@@ -40,6 +46,15 @@ impl Activity {
         }
         self.packet.store(time, Relaxed);
     }
+    // Count once per transfer, not per audio frame. The output client
+    // can still have buffered samples when a transfer starts late.
+    pub fn dispatch(&self, delay: std::time::Duration, packets: usize) {
+        let us = delay.as_micros().min(u32::MAX as u128) as u32;
+        self.peak_late_us.fetch_max(us, Relaxed);
+        if us as usize >= packets.max(1) * 1000 {
+            self.late.fetch_add(1, Relaxed);
+        }
+    }
     pub fn flow(&self) -> Flow {
         self.at(self.now())
     }
@@ -48,6 +63,8 @@ impl Activity {
         let packets = recent(self.packet.load(Relaxed));
         let muted = packets && self.muted.load(Relaxed);
         Flow {
+            late_transfers: self.late.load(Relaxed),
+            peak_late_us: self.peak_late_us.load(Relaxed),
             packets,
             muted,
             signal: packets && !muted && recent(self.signal.load(Relaxed)),
@@ -58,6 +75,15 @@ impl Activity {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dispatch_delay_is_relative_to_packet_count() {
+        let a = Activity::new();
+        a.dispatch(std::time::Duration::from_millis(9), 10);
+        a.dispatch(std::time::Duration::from_millis(12), 10);
+        assert_eq!(a.flow().late_transfers, 1);
+        assert_eq!(a.flow().peak_late_us, 12000);
+        assert!(!a.flow().signal);
+    }
     #[test]
     fn distinguishes_reader_silence_mute_and_expiry() {
         let a = Activity::new();

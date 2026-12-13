@@ -194,6 +194,8 @@ impl Urb {
         }
         let gain = dev.gain();
         if dev.active {
+            port.activity
+                .dispatch(self.due.elapsed(), self.packets.len() / 16);
             if !incoming {
                 let mut dst = samples.iter_mut();
                 for packet in self.packets.chunks_exact(16) {

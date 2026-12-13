@@ -181,6 +181,7 @@ const messages = {
   micGap: ["Максимальный интервал на входе", "Longest mic callback interval"],
   micLate: ["Задержки подачи с микрофона", "Late mic callbacks"],
   micSlow: ["Обработка дольше блока", "Mic processing over budget"],
+  micUsbLate: ["Задержки передачи Fadewire Mic", "Late Fadewire Mic transfers"],
   micReserve: [
     "Дополнительный запас Fadewire Mic",
     "Extra Fadewire Mic buffer",

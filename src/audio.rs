@@ -172,6 +172,7 @@ pub fn warm_playback(id: &str) -> Response<(Stream, u32)> {
 // mixer uses this policy: the echo reference has its own explicit delay.
 const QUEUE_FRAMES: usize = 16384;
 const RESERVE: usize = 480;
+const MAX_EXTRA: usize = 3 * RESERVE;
 const TAIL: usize = 96;
 const STALE_FRAMES: usize = 48000 / 10;
 struct Tap {
@@ -184,6 +185,8 @@ struct Tap {
     ready: bool,
     target: usize,
     extra: usize,
+    rendered: usize,
+    idle: usize,
     gain: f32,
     fill_error: f64,
     waiting: usize,
@@ -199,6 +202,8 @@ impl Tap {
             ratio,
             target,
             extra: 0,
+            rendered: 0,
+            idle: 0,
             phase: 0.,
             a: [0.; 2],
             b: [0.; 2],
@@ -211,8 +216,14 @@ impl Tap {
             primed: false,
         }
     }
+    fn set_extra(&mut self, frames: usize) {
+        let max = self.rx.buffer().capacity().saturating_sub(2 * self.target) / RESERVE * RESERVE;
+        self.extra = frames.min(MAX_EXTRA).min(max);
+        self.stats.extra_frames.store(self.extra as u32, Relaxed);
+    }
     fn reset(&mut self) {
         self.ready = false;
+        self.rendered = 0;
         self.gain = 0.;
         self.fill_error = 0.;
         self.waiting = 0;
@@ -311,8 +322,8 @@ fn mixer(
                     if let Ok(stale) = t.rx.read_chunk(t.rx.slots()) {
                         stale.commit_all();
                     }
-                    t.extra = 0;
-                    t.stats.extra_frames.store(0, Relaxed);
+                    t.set_extra(0);
+                    t.idle = 0;
                     t.reset();
                     t.primed = false;
                 }
@@ -325,6 +336,22 @@ fn mixer(
         for t in &mut taps {
             let n = t.index;
             let target = levels[n];
+            // Protect both Mic and the voice sent to Stream/OBS before
+            // the first late callback. Program strips keep their fast start.
+            let voice = n == shared.mic;
+            if voice && t.extra == 0 {
+                t.set_extra(RESERVE);
+            }
+            if !t.ready && t.rx.slots() == 0 {
+                t.idle = t
+                    .idle
+                    .saturating_add((frames as f64 * t.ratio).ceil() as usize);
+                if t.idle >= STALE_FRAMES && t.extra > 0 {
+                    t.set_extra(if voice { RESERVE } else { 0 });
+                }
+            } else {
+                t.idle = 0;
+            }
             let Some((ratio, available)) = t.prepare(frames) else {
                 continue;
             };
@@ -359,13 +386,14 @@ fn mixer(
             if available < frames {
                 t.stats.shortages.fetch_add(1, Relaxed);
             }
+            t.rendered = t
+                .rendered
+                .saturating_add((frames.min(available) as f64 * ratio).round() as usize);
             if available <= frames {
-                // A late capture burst can otherwise cause repeated drains.
-                // Grow only this call's virtual microphone queue. Never add
-                // latency to the personal mix, other strips or OBS.
-                if bus == 2 && n == shared.mic {
-                    t.extra = (t.extra + RESERVE).min(2 * RESERVE);
-                    t.stats.extra_frames.store(t.extra as u32, Relaxed);
+                // A short notification ending normally should not penalize
+                // the next one. Sustained sources learn their own reserve.
+                if voice || t.rendered >= 6 * RESERVE {
+                    t.set_extra(t.extra + RESERVE);
                 }
                 t.reset();
             }
@@ -1216,6 +1244,109 @@ mod tests {
         }
         assert_eq!(errors, 0);
     }
+    #[test]
+    fn speech_tail_delayed_bursts_on_all_paths() {
+        let mut total = 0;
+        // An uninterrupted source, four late 10ms deliveries followed by
+        // a catch-up burst, including the mic as heard by an OBS consumer.
+        for (bus, channel) in [(0, 0), (0, 1), (1, 0), (1, 4), (2, 4)] {
+            let (mut tx, rx) = RingBuffer::new(QUEUE_FRAMES);
+            let tap = Tap::new(channel, rx, 1., RESERVE);
+            let stats = tap.stats.clone();
+            let mut render = mixer(2, bus, vec![tap], state(), None);
+            let mut out = [0.; 960];
+            let mut gaps = 0;
+            for k in 0..1200 {
+                let blocks = match k % 40 {
+                    10..=13 => 0,
+                    14 => 5,
+                    _ => 1,
+                };
+                for _ in 0..blocks * 480 {
+                    tx.push([0.125; 2]).unwrap();
+                }
+                render(&mut out);
+                if k >= 160 && out.iter().any(|x| *x < 0.12) {
+                    gaps += 1;
+                }
+            }
+            eprintln!(
+                "burst bus {bus}, channel {channel}: {gaps} affected blocks after warmup, {} short, {} restarts",
+                stats.shortages.load(Relaxed),
+                stats.restarts.load(Relaxed)
+            );
+            assert!(stats.shortages.load(Relaxed) <= 3);
+            assert!(stats.restarts.load(Relaxed) <= 3);
+            assert!(stats.extra_frames.load(Relaxed) as usize <= MAX_EXTRA);
+            total += gaps;
+        }
+        assert_eq!(total, 0);
+    }
+    #[test]
+    fn quiet_endings_survive_the_filtered_and_bypassed_mic_and_stream() {
+        for gate in [-80., -36.] {
+            let shared = state();
+            let mut config = crate::dsp::tests::mix();
+            config.strips[4].gate = gate;
+            shared.mix.store(Arc::new(Compiled {
+                processing: Arc::new(fx(false, 0., 30)),
+                ..Compiled::new(&config)
+            }));
+            let mut sends = vec![];
+            let mut outputs = vec![];
+            for bus in [2, 1] {
+                let (queue, rx) = RingBuffer::new(QUEUE_FRAMES);
+                let tap = Tap::new(4, rx, 1., RESERVE);
+                sends.push(Sink {
+                    queue,
+                    stats: tap.stats.clone(),
+                    missed: 0,
+                    on_demand: true,
+                    broadcast: bus == 1,
+                });
+                outputs.push(mixer(2, bus, vec![tap], shared.clone(), None));
+            }
+            let mut source = ChannelInput {
+                i: 4,
+                shared: shared.clone(),
+                tx: sends,
+                proc: Processor::default(),
+                voice: Some(crate::voice::Voice::new()),
+                echo: None,
+                renderer: Renderer::new(1, 0., 30),
+                step: 1.,
+                phase: 0.,
+                last: [0.; 8],
+            };
+            for block in 0..50 {
+                let mut samples = [0.; 480];
+                let level = if block < 15 { 0.028 } else { 0.003 };
+                for (i, s) in samples.iter_mut().enumerate() {
+                    *s = level * (std::f32::consts::TAU * 200. * i as f32 / 48000.).sin();
+                }
+                if block == 40 {
+                    config.mic_off = true;
+                    shared.mix.store(Arc::new(Compiled::new(&config)));
+                }
+                source.feed(&samples, 1);
+                for render in &mut outputs {
+                    let mut out = [0.; 960];
+                    render(&mut out);
+                    if (34..40).contains(&block) {
+                        let peak = out.iter().fold(0f32, |p, x| p.max(x.abs()));
+                        assert!(
+                            peak > 0.0027 && peak <= 0.00301,
+                            "{gate} dB block {block}: {peak}"
+                        );
+                    }
+                    if block >= 40 {
+                        assert!(out.iter().all(|v| *v == 0.));
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn discord_mic_recovers_from_repeated_two_period_capture_delays() {
         let (mut tx, rx) = RingBuffer::new(QUEUE_FRAMES);

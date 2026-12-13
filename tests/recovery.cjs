@@ -41,6 +41,11 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
     const report = JSON.parse(await page.evaluate(() => reportText));
     assert.equal(report.elapsedMs, 75000);
     assert.equal(report.micTiming.late, 1);
+    assert.deepEqual(report.micProcessing, {
+      gateDb: null,
+      denoise: false,
+      echoRequested: false,
+    });
     const micQueue = report.outputs.find((o) => o.destination === "mic")
       .queues[0];
     assert.deepEqual(

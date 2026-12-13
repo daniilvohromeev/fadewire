@@ -1,6 +1,6 @@
-# Verification · 0.12.13-alpha.35
+# Verification · 0.12.14-alpha.36
 
-Versions 0.9 to 0.12 are cumulative. Alpha 35 adds microphone buffering, queue diagnostics and recording format reconciliation. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 36 covers quiet speech endings, scheduling and per-output buffering. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -66,3 +66,9 @@ Run `cargo test --locked discord_mic_recovers -- --nocapture`. This synthetic 12
 Loopback USB/IP tests check signed stereo capture through both recording slots. Fixtures switch each terminal across 16, 24 and 32 bits and back to 16, test fractional rates and verify the other terminal keeps playing. Browser tests cover the two controls and per-slot rejection lists. Physical checks still needed include live Discord and OBS, Windows device format readback and call latency with effects on and off.
 
 Run `node tests/balance.cjs` with the browser fixture environment to check the main Game/Chat slider at 15 viewport sizes with the inspector open and closed, in Russian and English. Its width is 1.3 times the previous width. The test also moves the knob from the expanded hit area and double-clicks to reset.
+
+### Alpha 36
+
+Use `cargo test --locked speech_tail -- --nocapture` and `cargo test --locked short_scheduling_stalls -- --nocapture`. The 12-second simulation delays four 10 ms deliveries every 400 ms. It sends the missing audio in the next burst. Short-block counts fell from 30 to 2 on both microphone routes and from 30 to 3 on the tested program routes. No attenuated blocks appeared after the first 1.6 seconds of adaptation. The two-period mic fixture had zero short blocks. In a separate simulated clock test, thirty 16 ms stalls previously accumulated 480 ms of drift. The new schedule returns to its ideal deadline. This does not measure Windows wall-clock accuracy.
+
+With a −36 dB gate, a test input of 0.025 for 100 ms followed by 0.003 for 220 ms retained 39.6% of the tail level before and 100% after. The test verifies later attenuation too. A second fixture sends a quiet 200 Hz tail through both microphone outputs with the gate on and off, then checks mute. These deterministic test signals cannot establish what a Discord listener hears. Verify on a Windows machine with a microphone, Discord and OBS.

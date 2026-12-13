@@ -175,6 +175,7 @@ impl Peak {
 pub struct Filter {
     bands: [Option<Peak>; 10],
     gate: f32,
+    hold_frames: u32,
     ratio: f32,
     width: f32,
     lr: Frame,
@@ -195,6 +196,7 @@ impl Filter {
                     .then(|| Peak::new(b, rate))
             }),
             gate: if s.gate <= -80. { 0. } else { linear(s.gate) },
+            hold_frames: (rate * 0.18).round() as u32,
             ratio: 0.85 * s.compression,
             width: s.width,
             delay: ((rate * 0.00032).round() as usize).clamp(1, 63),
@@ -214,6 +216,7 @@ pub struct Processor {
     delay: [[Frame; 2]; 10],
     envelope: f32,
     open: f32,
+    hold: u32,
     energy: f32,
     correction: f32,
     spatial: Spatial,
@@ -271,9 +274,18 @@ impl Processor {
             } else {
                 f.release
             };
+        // Quiet consonants can fall below the gate well before speech ends.
+        // Hold gain only after the threshold was crossed. No delayed audio
+        // is stored here and output/mic mutes still take effect immediately.
         if f.gate == 0. {
             self.open = 1.;
-        } else if self.envelope >= f.gate {
+            self.hold = 0;
+        } else if self.envelope >= f.gate || self.hold > 0 {
+            self.hold = if self.envelope >= f.gate {
+                f.hold_frames
+            } else {
+                self.hold - 1
+            };
             self.open += (1. - self.open) * f.attack;
         } else if self.envelope < f.gate * 0.75 {
             self.open *= 1. - f.release;
@@ -429,6 +441,27 @@ pub(crate) mod tests {
             }
         }
         assert!((peak - linear(6.)).abs() < 0.005);
+    }
+    #[test]
+    fn speech_tail_survives_gate_but_stationary_noise_closes() {
+        let mut s = strip();
+        s.gate = -36.;
+        let f = Filter::new(s, 48000.);
+        let mut p = Processor::default();
+        for _ in 0..4800 {
+            p.run([0.025; 2], &f);
+        }
+        // A 220 ms quiet syllable after a louder vowel.
+        let mut ratio = 0.;
+        for _ in 0..10560 {
+            ratio = p.run([0.003; 2], &f)[0] / 0.003;
+        }
+        eprintln!("quiet tail retained at 220 ms: {:.1}%", ratio * 100.);
+        assert!(ratio > 0.95);
+        for _ in 0..48000 {
+            p.run([0.003; 2], &f);
+        }
+        assert!(p.run([0.003; 2], &f)[0] < 0.00001);
     }
     #[test]
     fn dynamics() {

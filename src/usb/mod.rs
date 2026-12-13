@@ -22,6 +22,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+pub(crate) use timing::Cadence;
 pub const MIC: u32 = 5;
 pub const STREAM: u32 = 6;
 pub const MAX_SLOT: u32 = 255;

@@ -21,7 +21,7 @@ impl Denoiser {
             cursor: 0,
             enabled: true,
             discard: false,
-            speech: 1.,
+            speech: 0.,
         }
     }
     pub fn enable(&mut self, enabled: bool) {
@@ -30,7 +30,7 @@ impl Denoiser {
             self.cursor = 0;
             self.output.fill(0.);
             self.discard = true;
-            self.speech = 1.;
+            self.speech = 0.;
         }
     }
     fn sample(&mut self, sample: f32) -> f32 {
@@ -56,6 +56,7 @@ impl Denoiser {
 pub struct Voice {
     left: Denoiser,
     gain: f32,
+    hold: usize,
     right: Option<Box<Denoiser>>,
 }
 impl Voice {
@@ -63,6 +64,7 @@ impl Voice {
         Self {
             left: Denoiser::new(),
             gain: 1.,
+            hold: 0,
             right: None,
         }
     }
@@ -70,17 +72,34 @@ impl Voice {
         Self {
             left: Denoiser::new(),
             gain: 1.,
+            hold: 0,
             right: Some(Box::new(Denoiser::new())),
         }
     }
     pub fn enable(&mut self, enabled: bool) {
         if !enabled {
             self.gain = 1.;
+            self.hold = 0;
         }
         self.left.enable(enabled);
         if let Some(right) = &mut self.right {
             right.enable(enabled);
         }
+    }
+    fn follow_speech(&mut self, speech: f32) {
+        // RNNoise has already attenuated background noise. Avoid applying
+        // a second attenuation as soon as its voice probability dips.
+        if speech >= 0.5 {
+            self.hold = 18 * N;
+        } else if self.hold > 0 {
+            self.hold -= 1;
+        }
+        let target = if self.hold > 0 {
+            1.
+        } else {
+            0.18 + 0.82 * ((speech - 0.10) / 0.40).clamp(0., 1.)
+        };
+        self.gain += (target - self.gain) * if target > self.gain { 0.012 } else { 0.00025 };
     }
     pub fn run(&mut self, frame: Frame) -> Frame {
         if !self.left.enabled {
@@ -92,8 +111,7 @@ impl Voice {
             .right
             .as_ref()
             .map_or(self.left.speech, |r| self.left.speech.max(r.speech));
-        let target = 0.18 + 0.82 * ((speech - 0.10) / 0.40).clamp(0., 1.);
-        self.gain += (target - self.gain) * if target > self.gain { 0.012 } else { 0.00025 };
+        self.follow_speech(speech);
         if let Some(right) = &mut self.right {
             [
                 self.left.sample(frame[0]) * self.gain,
@@ -107,6 +125,25 @@ impl Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn speech_tail_survives_short_vad_dips_without_bypassing_the_denoiser() {
+        for mut voice in [Voice::new(), Voice::stereo()] {
+            for _ in 0..4 * N {
+                voice.follow_speech(0.9);
+            }
+            for _ in 0..16 * N {
+                voice.follow_speech(0.01);
+            }
+            assert!(voice.gain > 0.99);
+            for _ in 0..80 * N {
+                voice.follow_speech(0.01);
+            }
+            assert!(voice.gain < 0.20);
+            voice.enable(false);
+            assert_eq!(voice.hold, 0);
+            assert_eq!(voice.run([0.3, -0.1]), [0.3, -0.1]);
+        }
+    }
     #[test]
     fn speech_frames_are_finite_and_mono() {
         let mut v = Voice::new();

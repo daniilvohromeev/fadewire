@@ -31,7 +31,7 @@ flowchart LR
 
 The USB worker schedules full-speed packets against successive millisecond deadlines. A short gap between a reply and the next request preserves the running clock. Idle periods rebase the clock. Each endpoint reuses its PCM buffers and clears the capture buffer before filling it. On Windows the worker requests [MMCSS audio scheduling](https://learn.microsoft.com/en-us/windows/win32/api/avrt/nf-avrt-avsetmmthreadcharacteristicsw) and a [1 ms timer period](https://learn.microsoft.com/en-us/windows/win32/api/timeapi/nf-timeapi-timebeginperiod) during transfers. These are best-effort requests. The guard releases them on an idle timeout or worker exit.
 
-Each output waits for a complete block, at least 480 more source frames and interpolation lookahead. With 480-frame blocks at 48 kHz, output starts on the third callback, adding about 20 ms of buffering in the test. Actual end-to-end delay depends on hardware, USB scheduling and the host application. The echo reference keeps its own delay. Drift correction responds to sustained queue errors. A real shortage tapers the last 2 ms and the next block restarts after buffering. Short sounds can finish without another input packet.
+Each output waits for a complete block, at least 480 more source frames and interpolation lookahead. With 480-frame blocks at 48 kHz, program output starts on the third callback and microphone output on the fourth, for about 20 ms and 30 ms of buffering in the test. Actual end-to-end delay depends on hardware, USB scheduling and the host application. The echo reference keeps its own delay. Drift correction responds to sustained queue errors. A real shortage tapers the last 2 ms and the next block restarts after buffering. Short sounds can finish without another input packet.
 
 ### Repeatable regression
 
@@ -139,6 +139,12 @@ The slot and USB identity must match the requested direction. Only slots 5 and 6
 
 ### Discord microphone timing
 
-Fadewire Mic adds 480 frames to its prefill and drift target after its queue drains, capped at 960 extra frames at the 48 kHz mix clock. The reserve resets after a reader gap above 100 ms. Monitoring and stream queues keep their existing targets. Queue counters are shared by the producer and consumer. Overflow accounting for virtual recording devices requires a read in the last 100 ms. A full buffer while no client is reading is discarded on resume without incrementing the active drop counter.
+Each microphone tap, including the stream and optional WAV path, starts 480 frames above baseline. A drain adds another 480 frames, capped at 1440 extra frames. Program taps start at baseline and can grow after sustained playback. A gap of 100 ms without queued samples clears the learned reserve. Recording endpoints also discard history after a reader gap above 100 ms. Queue counters are shared by the producer and consumer. Overflow accounting for virtual recording devices requires a read in the last 100 ms. A full buffer while no client is reading is discarded on resume without incrementing the active drop counter.
 
 The report includes session time, queue-level drops, short blocks, re-primes, peak sampled fill, and the extra reserve. The capture callback publishes its processing duration and the time between input callbacks. A callback is marked late when the gap exceeds the previous block length by more than the greater of that length or 5 ms. Over-budget processing is measured separately against the incoming block duration. Neither metric is a hardware discontinuity flag. The output timing excludes microphone DSP and transport. Optional noise reduction and echo cancellation run on the microphone input path.
+
+### Speech endings and scheduling
+
+A gate which has opened holds its gain through 180 ms below threshold before normal release. The denoiser holds only its secondary gain for 18 speech frames. Neither step adds an audio delay line or bypasses mute. The additional reserve is per tap and the drift target follows it. There is no replay of earlier speech.
+
+USB and optional WAV output preserve an ideal sample clock across short delivery stalls. Recovery spaces newly scheduled transfers by at least half the normal period. A lag of 100 ms or more rebases the clock. The report includes micProcessing and per-port late_transfers and peak_late_us. The latter measure dispatch lateness relative to the scheduled deadline, not latency at the remote listener.

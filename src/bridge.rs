@@ -127,13 +127,14 @@ pub fn listen(mut render: impl FnMut(&mut [f32]) + Send + 'static) -> Result<Tas
         let mut frames = [0f32; 960];
         let mut bytes = [0u8; 1920];
         let mut client = None::<TcpStream>;
-        let mut next = Instant::now();
+        let mut clock = crate::usb::Cadence::default();
         while !quit.load(Relaxed) {
             if client.is_none()
                 && let Ok((s, _)) = listener.accept()
             {
                 client = accept(s, &path).ok().flatten();
             }
+            let next = clock.reserve(Instant::now(), 10);
             render(&mut frames);
             if let Some(s) = client.as_mut() {
                 for (p, v) in bytes.chunks_exact_mut(2).zip(frames) {
@@ -143,11 +144,7 @@ pub fn listen(mut render: impl FnMut(&mut [f32]) + Send + 'static) -> Result<Tas
                     client = None;
                 }
             }
-            next += Duration::from_millis(10);
             thread::sleep(next.saturating_duration_since(Instant::now()));
-            if next.elapsed() > Duration::from_millis(30) {
-                next = Instant::now();
-            }
         }
     }))
 }
