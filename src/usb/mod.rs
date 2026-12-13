@@ -46,6 +46,10 @@ struct Port {
     slot: u32,
     format: Format,
     activity: activity::Activity,
+    // These are per attachment. A cached endpoint or a previous cable cannot
+    // supply configuration or playback evidence for a new instance.
+    configured: AtomicBool,
+    playback_verified: AtomicBool,
     online: AtomicBool,
     closed: AtomicBool,
     socket: Mutex<Option<TcpStream>>,
@@ -57,6 +61,8 @@ impl Port {
             slot,
             format,
             activity: activity::Activity::new(),
+            configured: false.into(),
+            playback_verified: false.into(),
             online: false.into(),
             closed: false.into(),
             socket: Mutex::new(None),
@@ -140,6 +146,12 @@ impl Drop for Attached {
 }
 impl Attached {
     fn start(slot: u32, format: Format) -> Result<Self, String> {
+        Self::start_until(slot, format, Instant::now() + Duration::from_secs(15))
+    }
+    fn start_until(slot: u32, format: Format, deadline: Instant) -> Result<Self, String> {
+        if Instant::now() >= deadline {
+            return Err("fw.err_usbTimeout".into());
+        }
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
         let tcp = listener.local_addr().map_err(|e| e.to_string())?.port();
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
@@ -152,7 +164,7 @@ impl Attached {
         let thread_port = port.clone();
         let secret = token.clone();
         let worker = std::thread::spawn(move || {
-            let until = Instant::now() + Duration::from_secs(12);
+            let until = (Instant::now() + Duration::from_secs(12)).min(deadline);
             while Instant::now() < until && !thread_port.closed.load(Acquire) {
                 match listener.accept() {
                     Ok((socket, _)) => {
@@ -174,7 +186,7 @@ impl Attached {
             port,
             worker: Some(worker),
         };
-        attach(slot, tcp, &token)?;
+        attach(slot, tcp, &token, deadline)?;
         if !result.port.online.load(Acquire) {
             return Err(format!("fw.err_offline|{}", label(slot)));
         }
@@ -294,11 +306,11 @@ impl Hub {
     }
 }
 #[cfg(not(windows))]
-fn attach(_: u32, _: u16, _: &str) -> Result<(), String> {
+fn attach(_: u32, _: u16, _: &str, _: Instant) -> Result<(), String> {
     Err("fw.err_virtualPlatform".into())
 }
 #[cfg(windows)]
-fn attach(slot: u32, port: u16, token: &str) -> Result<(), String> {
+fn attach(slot: u32, port: u16, token: &str, until: Instant) -> Result<(), String> {
     use std::{
         os::windows::process::CommandExt,
         process::{Command, Stdio},
@@ -330,7 +342,6 @@ fn attach(slot: u32, port: u16, token: &str) -> Result<(), String> {
         .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("USB/IP — {e}"))?;
-    let until = Instant::now() + Duration::from_secs(15);
     loop {
         if let Some(code) = child.try_wait().map_err(|e| e.to_string())? {
             return if code.success() {

@@ -143,7 +143,14 @@ module.exports = async (page) => {
               await new Promise((resolve) => (window.finishFormat = resolve));
             const restored = args.format.encoding === window.rejectFormat;
             if (!restored) devices.formats[args.slot] = args.format;
-            return { devices: structuredClone(devices), restored };
+            return {
+              devices: structuredClone(devices),
+              restored,
+              failure: restored ? "fw.err_releaseTimeout" : null,
+              confirmation: restored
+                ? "restored"
+                : window.confirmation || "windows",
+            };
           }
           if (key === "route_app") {
             if (window.failRoute) throw Error("route refused");

@@ -1,6 +1,6 @@
-# Verification · 0.12.7-alpha.29
+# Verification · 0.12.8-alpha.30
 
-Versions 0.9 to 0.12 are cumulative. The alpha 29 prerelease includes direct routing and isolated format changes. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 30 adds packet verification for format changes on playback channels. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -45,3 +45,6 @@ Run `node tests/routing.cjs` with the same Playwright configuration. This checks
 The direct routing fixture keeps Game as the Windows default and moves Chrome from Chat to Game while Discord has voice and notification sessions. It checks a delayed signal, undo, no background rewrites and report privacy. The format fixture checks the busy state and restoration without restarting the mixer. Native unit tests retain a second live callback through rate and precision changes and rollback, check retired device migration and validate Windows format descriptors.
 
 On Windows, keep a continuous source playing in Chat, change Game from PCM16 at 48 kHz to PCM24 at 44.1 kHz and back, then drag Chrome directly to Game. Check for interruption on Chat, ensure the selected device is the only one being replaced and compare Windows and USB formats in Health. Reopen OBS after changing Stream if required. The physical checks are outstanding.
+
+
+The PCM16 regression switches 48 → 16 → 48 kHz twice and checks the frame count at the 48 kHz mixer boundary. A loopback USB/IP transfer sends 160 stereo frames in ten 64-byte packets at 16 kHz. Separate tests simulate stale and missing Windows endpoint formats, a disconnected port, short packets and rollback. Browser fixtures cover preserving the selected 16 kHz setting and surfacing the underlying error on a failed change. Physical Windows validation is still required.

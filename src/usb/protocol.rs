@@ -47,6 +47,8 @@ fn request(s: &mut TcpStream, token: &str, slot: u32) -> io::Result<()> {
 // One scratch area per endpoint. No PCM allocation on the deadline path.
 struct Scratch {
     remainder: u32,
+    playback_ms: u32,
+    playback_frames: u32,
     samples: Vec<f32>,
     bytes: Vec<u8>,
 }
@@ -55,8 +57,31 @@ impl Scratch {
     fn new(format: Format) -> Self {
         Self {
             remainder: 0,
+            playback_ms: 0,
+            playback_frames: 0,
             samples: vec![0.; MAX_PACKETS * format.packet() / format.encoding.bytes()],
             bytes: vec![0; MAX_PACKETS * format.packet()],
+        }
+    }
+    // A full-speed packet spans one millisecond. Allow fractional frame
+    // clocks (e.g. 44 / 45 frames) but never count empty or short packets.
+    fn observe_playback(&mut self, port: &Port, bytes: usize) {
+        let f = port.format;
+        let frames = (bytes / f.frame()) as u32;
+        let ms = self.playback_ms + 1;
+        let total = self.playback_frames + frames;
+        if !(f.rate / 1000..=f.rate.div_ceil(1000)).contains(&frames)
+            || (total * 1000).abs_diff(ms * f.rate) >= 1000
+        {
+            self.playback_ms = 0;
+            self.playback_frames = 0;
+        } else if ms >= 8 {
+            port.playback_verified.store(true, Release);
+            self.playback_ms = 0;
+            self.playback_frames = 0;
+        } else {
+            self.playback_ms = ms;
+            self.playback_frames = total;
         }
     }
 }
@@ -157,6 +182,11 @@ impl Urb {
         }
         if total > limit {
             return Err(bad());
+        }
+        if dev.active && !incoming && !port.playback_verified.load(Acquire) {
+            for packet in self.packets.chunks_exact(16) {
+                scratch.observe_playback(port, word(packet, 8) as usize);
+            }
         }
         let samples = &mut scratch.samples[..total / width];
         if incoming {
@@ -266,7 +296,13 @@ pub(super) fn serve(mut stream: TcpStream, token: &str, port: Arc<Port>) -> io::
             } else if word(&job.header, 16) == 0 {
                 match dev.control(&job.header[40..], &job.bytes) {
                     Ok(mut data) => {
+                        if job.header[40..42] == [0, 9] {
+                            port.configured.store(job.header[42] == 1, Release);
+                            port.playback_verified.store(false, Release);
+                        }
                         if !dev.active {
+                            scratch.playback_ms = 0;
+                            scratch.playback_frames = 0;
                             scratch.remainder = 0;
                         }
                         data.truncate(word(&job.header, 24) as usize);
@@ -391,6 +427,43 @@ mod tests {
             h.extend([0; 8]);
         }
         h
+    }
+    #[test]
+    fn verify_pcm16_16khz_uses_only_valid_packets_on_this_connection() {
+        let format = Format {
+            rate: 16000,
+            ..Format::default()
+        };
+        let port = Port::new(1, format);
+        let mut scratch = Scratch::new(format);
+        for n in [64, 64, 64, 64, 64, 0, 64, 64, 64, 64, 32] {
+            scratch.observe_playback(&port, n);
+        }
+        assert!(!port.playback_verified.load(Acquire));
+        for _ in 0..8 {
+            scratch.observe_playback(&port, 64);
+        }
+        assert!(port.playback_verified.load(Acquire));
+        assert!(!Port::new(1, format).playback_verified.load(Acquire));
+    }
+    #[test]
+    fn playback_16khz_pcm16_delivers_160_stereo_frames_per_10ms() {
+        let f = Format {
+            rate: 16000,
+            ..Format::default()
+        };
+        let played = Arc::new(Mutex::new(Vec::new()));
+        let seen = played.clone();
+        let (mut client, worker) =
+            formatted_client(1, f, move |x| seen.lock().unwrap().extend_from_slice(x));
+        let samples = [0, 64, 0, 192].repeat(160);
+        client.write_all(&transfer(1, 5, &samples, 64)).unwrap();
+        let mut response = [0; 208];
+        client.read_exact(&mut response).unwrap();
+        assert_eq!(word(&response, 24), 640);
+        assert_eq!(*played.lock().unwrap(), [0.5, -0.5].repeat(160));
+        drop(client);
+        worker.join().unwrap().unwrap();
     }
     #[test]
     fn local_usb_playback_and_microphone_are_separate() {

@@ -803,6 +803,37 @@ const { chromium } = require("playwright"),
     await page.waitForFunction(() => !busy && running);
     assert.ok(await page.isHidden("#format-progress"));
 
+    // The Windows property can still say 48 kHz while a newly attached
+    // PCM16 port already receives valid 16 kHz USB audio.
+    await page.evaluate(() => {
+      devicesFixture.windows_formats = {
+        1: { rate: 48000, channels: 2, bits: 16, container: 16, float: false },
+      };
+      window.confirmation = "playback";
+    });
+    await chooseCable(1, "pcm16", "16000");
+    assert.equal(
+      await page.textContent(game + " .cable-label"),
+      "16 бит · 16 кГц",
+    );
+    assert.equal(await page.evaluate(() => savedCable(1).rate), 16000);
+    assert.equal(await page.evaluate(() => formatConflict(1)), true);
+    assert.equal(
+      await page.evaluate(() => lastFormatCheck.confirmation),
+      "playback",
+    );
+    assert.ok(await page.isHidden("#format-progress"));
+    const retunesBefore = await page.evaluate(() => window.retunes);
+    await chooseCable(1, "pcm16", "16000");
+    assert.equal(await page.evaluate(() => window.retunes), retunesBefore);
+    await page.evaluate(() => {
+      devicesFixture.windows_formats = {};
+      window.confirmation = "configured";
+    });
+    await chooseCable(1, "pcm16", "48000");
+    await chooseCable(1, "pcm16", "16000");
+    assert.equal(await page.evaluate(() => savedCable(1).rate), 16000);
+    await chooseCable(1, "pcm24", "48000");
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),
@@ -818,7 +849,14 @@ const { chromium } = require("playwright"),
     );
     await page.evaluate(() => (window.rejectFormat = "float32"));
     await chooseCable(1, "float32", "96000");
-    assert.match(await page.textContent("#notice"), /Возвращён прежний формат/);
+    assert.match(
+      await page.textContent("#notice"),
+      /Возвращён прежний формат.*Windows не освободила/,
+    );
+    assert.equal(
+      await page.evaluate(() => lastFormatCheck.failure),
+      "err_releaseTimeout",
+    );
     await click("#notice");
     assert.equal(
       await page.textContent(game + " .cable-label"),

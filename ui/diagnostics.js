@@ -80,6 +80,7 @@ function showDiagnostics(d) {
   const summary = {
     version: updates.version,
     lastMove: lastMoveTrace,
+    lastFormat: lastFormatCheck,
     running: d.running,
     failed: d.failed,
     cpuOneCore: cpu === null ? null : Math.round(cpu * 10) / 10,

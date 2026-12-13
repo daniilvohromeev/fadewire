@@ -1,5 +1,5 @@
 //! Distinguish Fadewire USB audio functions from physical playback hardware.
-mod wave;
+pub(crate) mod wave;
 use crate::usb;
 use serde::Serialize;
 use std::collections::BTreeMap;

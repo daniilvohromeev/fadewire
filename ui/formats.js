@@ -70,7 +70,8 @@ function windowsFormatLabel(slot) {
     tr("khz")
   );
 }
-let formatJob = null;
+let formatJob = null,
+  lastFormatCheck = null;
 function beginFormatChange(slot, format, adding) {
   const el = $("#format-progress");
   const started = performance.now();
@@ -138,7 +139,7 @@ function bindFormat(parent, apply) {
     previous = savedCable(slot);
   const read = () => ({ encoding: encoding.value, rate: Number(rate.value) });
   const changed = () => {
-    const unchanged = sameCable(read(), previous) && !formatConflict(slot);
+    const unchanged = sameCable(read(), previous);
     box.querySelector("[data-reconnect]").hidden = unchanged;
     if (apply) apply.disabled = unchanged || busy;
   };
@@ -168,7 +169,7 @@ async function changeCable(slot, format, newChannel = null) {
   if (
     !newChannel &&
     sameCable(savedCable(slot), format) &&
-    !formatConflict(slot)
+    sameCable(devices.formats?.[slot], format)
   )
     return;
   if (newChannel && !native)
@@ -183,9 +184,32 @@ async function changeCable(slot, format, newChannel = null) {
     if (!newChannel && readySlot(slot) && devices.formats?.[slot]) {
       // Ignore stale device notifications from the old connection.
       inventoryRevision++;
-      const { devices: next, restored } = await invoke("retune_channel", {
+      const started = performance.now();
+      lastFormatCheck = {
+        slot,
+        requested: format,
+        previous: devices.formats[slot],
+        stage: "switching",
+      };
+      const {
+        devices: next,
+        restored,
+        confirmation,
+        failure,
+      } = await invoke("retune_channel", {
         slot,
         format,
+      });
+      const failureCode =
+        typeof failure === "string"
+          ? /^fw\.(err_\w+)/.exec(failure)?.[1]
+          : null;
+      Object.assign(lastFormatCheck, {
+        stage: restored ? "restored" : "connected",
+        confirmation,
+        failure: failureCode || null,
+        elapsedMs: Math.round(performance.now() - started),
+        windowsFormat: next.windows_formats?.[slot] || null,
       });
       inventory(next);
       if (live) {
@@ -195,12 +219,14 @@ async function changeCable(slot, format, newChannel = null) {
       }
       if (restored)
         throw Error(
-          tr("previousFormatRestored") + " " + tr("err_deviceFormat"),
+          tr("previousFormatRestored") +
+            " " +
+            (failureCode ? localizedError(failure) : tr("err_deviceFormat")),
         );
       if (
         !readySlot(slot) ||
         !sameCable(next.formats?.[slot], format) ||
-        formatConflict(slot, next)
+        (formatConflict(slot, next) && confirmation !== "playback")
       )
         throw Error(tr("theDeviceDidNotConfirmThe"));
     } else {
@@ -247,6 +273,10 @@ async function changeCable(slot, format, newChannel = null) {
     data.cables ??= {};
     data.cables[slot] = format;
     save();
+  } catch (error) {
+    if (lastFormatCheck?.stage === "switching")
+      lastFormatCheck.stage = "failed";
+    throw error;
   } finally {
     progress.finish();
     busy = false;

@@ -435,9 +435,13 @@ const messages = {
     "Форматы Windows и кабеля различаются",
     "Windows and cable formats differ",
   ],
+  err_endpointTimeout: [
+    "Windows не успела подключить устройство",
+    "Windows did not make the device available in time",
+  ],
   err_deviceFormat: [
-    "Windows не подтвердила формат канала",
-    "Windows did not confirm the channel format",
+    "Не удалось подтвердить формат кабеля",
+    "Could not verify the cable format",
   ],
   err_formatRecovery: [
     "Не удалось подключить канал даже с прежним форматом. Откройте «Проверка».",
