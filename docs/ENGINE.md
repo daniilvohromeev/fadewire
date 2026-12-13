@@ -130,3 +130,5 @@ The Windows format operation runs on a dedicated MTA thread. A runtime worker ma
 ### Integer PCM32
 
 At 48 kHz, stereo PCM32 uses 384 bytes per millisecond. Its Windows descriptor requests the PCM subtype, 32 valid bits and a four-byte container. The sample size overlaps with float32 and padded PCM24. A conflicting Windows report with the same four-byte layout cannot be resolved by packet size alone. Fadewire uses the guarded shared-mode change and rechecks the endpoint. The mixer continues processing in float32, so a 32-bit integer cable does not provide a bit-exact round trip.
+
+Format filtering starts with the USB packet budget. The local exclusions are keyed by slot, logical encoding and frequency, outside exported profiles. Only an explicit unsupported-format verdict after all candidate representations were rejected suppresses a pair. The session does not infer a blacklist from empty audio queues, an unavailable endpoint, a failed policy write or a timeout. Clearing the exclusions for one slot changes no audio settings.

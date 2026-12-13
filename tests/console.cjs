@@ -946,6 +946,71 @@ const { chromium } = require("playwright"),
       window.formatError = null;
       devicesFixture.windows_formats = {};
     });
+    // A definitive driver rejection belongs to one exact slot and pair.
+    assert.deepEqual(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("fadewire.v3")).rejectedFormats[1],
+      ),
+      ["pcm32/48000"],
+    );
+    const ratesInSheet = () =>
+      page
+        .locator("#channel-sheet [data-rate] option")
+        .evaluateAll((options) => options.map((o) => o.value));
+    await click(game + " .cable-label");
+    await page.selectOption("#channel-sheet [data-encoding]", "pcm32");
+    assert.ok(!(await ratesInSheet()).includes("48000"));
+    assert.ok((await ratesInSheet()).includes("96000"));
+    assert.equal(await page.inputValue("#channel-sheet [data-rate]"), "");
+    assert.ok(await page.isDisabled("#apply-channel"));
+    await snap("format-filtered");
+    await page.selectOption("#channel-sheet [data-rate]", "44100");
+    assert.ok(await page.isEnabled("#apply-channel"));
+    await page.selectOption("#channel-sheet [data-encoding]", "float32");
+    assert.ok((await ratesInSheet()).includes("48000"));
+    await page.keyboard.press("Escape");
+    await click(chat + " .cable-label");
+    await page.selectOption("#channel-sheet [data-encoding]", "pcm32");
+    assert.ok((await ratesInSheet()).includes("48000"));
+    assert.ok(await page.isHidden("#channel-sheet [data-reset-formats]"));
+    await page.keyboard.press("Escape");
+    await click(game + " .cable-label");
+    await page.selectOption("#channel-sheet [data-encoding]", "pcm32");
+    const callsBeforeReset = await page.evaluate(() => window.retunes);
+    await click("#channel-sheet [data-reset-formats]");
+    assert.ok((await ratesInSheet()).includes("48000"));
+    assert.equal(await page.evaluate(() => window.retunes), callsBeforeReset);
+    assert.deepEqual(
+      await page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("fadewire.v3")).rejectedFormats[1] ||
+          [],
+      ),
+      [],
+    );
+    await page.keyboard.press("Escape");
+    // All rates denied removes the encoding, without affecting other slots.
+    await page.evaluate(() => {
+      data.rejectedFormats[1] = allowedRates("pcm32").map(
+        (hz) => "pcm32/" + hz,
+      );
+    });
+    await click(game + " .cable-label");
+    assert.equal(
+      await page
+        .locator('#channel-sheet [data-encoding] option[value="pcm32"]')
+        .count(),
+      0,
+    );
+    await click("#channel-sheet [data-reset-formats]");
+    assert.equal(
+      await page
+        .locator('#channel-sheet [data-encoding] option[value="pcm32"]')
+        .count(),
+      1,
+    );
+    await page.keyboard.press("Escape");
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),
@@ -968,6 +1033,12 @@ const { chromium } = require("playwright"),
     assert.equal(
       await page.evaluate(() => lastFormatCheck.failure),
       "err_releaseTimeout",
+    );
+    assert.ok(
+      await page.evaluate(() => selectableRates(1, "float32").includes(96000)),
+    );
+    assert.ok(
+      await page.evaluate(() => selectableRates(2, "pcm24").includes(48000)),
     );
     await click("#notice");
     assert.equal(

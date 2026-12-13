@@ -947,3 +947,18 @@ legend {
 .cable-format [data-reconnect] {
   color: var(--text);
 }
+
+.cable-limits {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.cable-limits [data-reset-formats]:not([hidden]) {
+  color: var(--brand);
+  font-size: 12px;
+  min-height: 24px;
+  padding: 2px 4px;
+}

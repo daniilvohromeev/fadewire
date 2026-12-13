@@ -472,6 +472,8 @@ const messages = {
     "Во время переключения Windows изменила формат выхода.",
     "The Windows endpoint format changed during the switch.",
   ],
+  chooseSampleRate: ["Выберите частоту", "Choose a rate"],
+  showRejectedFormats: ["Показать скрытые ({0})", "Show hidden ({0})"],
   cableMaximum: [
     "Для этой разрядности до {0} кГц.",
     "Up to {0} kHz at this bit depth.",

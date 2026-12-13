@@ -23,6 +23,27 @@ function allowedRates(encoding) {
     (rate) => Math.ceil(rate / 1000) * 2 * bytes <= 1023,
   );
 }
+// A driver verdict applies to exactly one terminal, encoding and rate.
+// This is local device state, so it is never part of profile exports.
+function rejectedFor(slot) {
+  const values = data.rejectedFormats?.[slot];
+  return new Set(Array.isArray(values) ? values : []);
+}
+function rememberRejection(slot, format) {
+  const blocked = rejectedFor(slot);
+  const key = format.encoding + "/" + format.rate;
+  if (blocked.has(key)) return;
+  blocked.add(key);
+  data.rejectedFormats ??= {};
+  data.rejectedFormats[slot] = [...blocked];
+  save();
+}
+function selectableRates(slot, encoding) {
+  const blocked = rejectedFor(slot);
+  return allowedRates(encoding).filter(
+    (rate) => !blocked.has(encoding + "/" + rate),
+  );
+}
 function savedCable(slot) {
   const f = data.cables?.[slot];
   return f &&
@@ -162,18 +183,11 @@ function connectSlots(slots, change, repair = []) {
 }
 function formatFields(slot) {
   return `<div class="cable-format" data-cable="${slot}">
-    <label>${tr("bitDepth")}<select class="picker" data-encoding>${pickerOptions(
-      Object.entries(cableEncodings())
-        .map(
-          ([v, n]) =>
-            `<option value="${v}">${n}${v === "float32" ? "" : " PCM"}</option>`,
-        )
-        .join(""),
-    )}</select></label>
+    <label>${tr("bitDepth")}<select class="picker" data-encoding></select></label>
     <label>${tr("sampleRate")}<select class="picker" data-rate></select></label>
     <p class="hint">${tr("theFormatOfFadewire")} ${slotLabel(slot)} ${tr("appliesToAllProfilesProcessingRuns")}</p>
     ${formatConflict(slot) ? `<p class="hint">${tr("windowsFormatMismatch")} · Windows ${windowsFormatLabel(slot)}</p>` : ""}
-    <p class="hint" data-maximum></p>
+    <div class="cable-limits"><span class="hint" data-maximum></span><button type="button" class="plain" data-reset-formats hidden></button></div>
     <p class="hint" data-reconnect hidden>${tr("audioWillPauseBrieflyWhenThe")}</p>
   </div>`;
 }
@@ -182,32 +196,70 @@ function bindFormat(parent, apply) {
     slot = Number(box.dataset.cable),
     encoding = box.querySelector("[data-encoding]"),
     rate = box.querySelector("[data-rate]"),
-    previous = savedCable(slot);
+    reset = box.querySelector("[data-reset-formats]"),
+    previous = savedCable(slot),
+    submit = apply || parent.querySelector("#apply-channel");
   const read = () => ({ encoding: encoding.value, rate: Number(rate.value) });
   const changed = () => {
     const unchanged = sameCable(read(), previous) && !retryFormat(slot);
-    box.querySelector("[data-reconnect]").hidden = unchanged;
-    if (apply) apply.disabled = unchanged || busy;
+    const invalid = !rate.value || !encoding.value;
+    box.querySelector("[data-reconnect]").hidden = unchanged || invalid;
+    submit.disabled = busy || invalid || (!!apply && unchanged);
   };
   function updateRates(wanted) {
-    const rates = allowedRates(encoding.value);
-    box.querySelector("[data-maximum]").textContent = tr(
-      "cableMaximum",
-    ).replace("{0}", String(rates.at(-1) / 1000));
+    const rates = selectableRates(slot, encoding.value);
+    const available = rates.includes(wanted);
+    const hint = box.querySelector("[data-maximum]");
+    hint.textContent = rates.length
+      ? tr("cableMaximum").replace("{0}", String(rates.at(-1) / 1000))
+      : "";
     rate.innerHTML = pickerOptions(
-      rates
+      (available
+        ? ""
+        : `<option value="" disabled hidden>${tr("chooseSampleRate")}</option>`) +
+        rates
+          .map(
+            (v) =>
+              `<option value="${v}">${v.toLocaleString(localeTag())} ${tr("unitHz")}</option>`,
+          )
+          .join(""),
+    );
+    rate.value = available ? String(wanted) : "";
+    changed();
+  }
+  function fill(wanted) {
+    const encodings = Object.entries(cableEncodings()).filter(
+      ([v]) => selectableRates(slot, v).length,
+    );
+    encoding.innerHTML = pickerOptions(
+      encodings
         .map(
-          (v) =>
-            `<option value="${v}">${v.toLocaleString(localeTag())} ${tr("unitHz")}</option>`,
+          ([v, n]) =>
+            `<option value="${v}">${n}${v === "float32" ? "" : " PCM"}</option>`,
         )
         .join(""),
     );
-    rate.value = rates.includes(wanted) ? wanted : 48000;
-    changed();
+    encoding.value = encodings.some(([v]) => v === wanted.encoding)
+      ? wanted.encoding
+      : encodings[0]?.[0] || "";
+    const count = rejectedFor(slot).size;
+    reset.hidden = !count;
+    reset.textContent = tr("showRejectedFormats").replace("{0}", String(count));
+    updateRates(wanted.rate);
   }
-  encoding.value = previous.encoding;
-  updateRates(previous.rate);
-  encoding.onchange = () => updateRates(+rate.value);
+  reset.onclick = () => {
+    const selected = read();
+    delete data.rejectedFormats[slot];
+    save();
+    fill({
+      encoding: selected.encoding || previous.encoding,
+      rate: selected.rate || previous.rate,
+    });
+    if (apply) markDeviceChanges();
+    encoding.focus();
+  };
+  fill(previous);
+  encoding.onchange = () => updateRates(+rate.value || previous.rate);
   rate.onchange = changed;
   return read;
 }
@@ -274,6 +326,12 @@ async function changeCable(slot, format, newChannel = null) {
         elapsedMs: Math.round(performance.now() - started),
         windowsFormat: next.windows_formats?.[slot] || null,
       });
+      if (
+        restored &&
+        failure === "fw.err_formatUnsupported" &&
+        !sameCable(format, next.formats?.[slot])
+      )
+        rememberRejection(slot, format);
       inventory(next);
       if (live) {
         activeGraph.attached[slot] = endpoint(slot);

@@ -185,7 +185,12 @@ fn try_layouts<T>(
             ) || e.starts_with("fw.err_offline|") =>
         {
             if let Some(alternate) = format.alternate_playback(slot) {
-                open(alternate)
+                // Only report a permanent rejection if both layouts got
+                // that verdict. A timeout on either layout stays retryable.
+                match open(alternate) {
+                    Err(last) if last == "fw.err_formatUnsupported" => Err(e),
+                    other => other,
+                }
             } else {
                 Err(e)
             }
@@ -486,6 +491,37 @@ mod tests {
                 confirmation(&port.port, &list, false),
                 Some(Confirmation::Windows)
             );
+        }
+    }
+
+    #[test]
+    fn only_a_definitive_rejection_of_every_layout_hides_a_format() {
+        let request = Format {
+            encoding: format::Encoding::Pcm24,
+            rate: 48000,
+        };
+        for (first, last, expected) in [
+            (
+                "fw.err_deviceFormat",
+                "fw.err_formatUnsupported",
+                "fw.err_deviceFormat",
+            ),
+            (
+                "fw.err_formatUnsupported",
+                "fw.err_endpointTimeout",
+                "fw.err_endpointTimeout",
+            ),
+            (
+                "fw.err_formatUnsupported",
+                "fw.err_formatUnsupported",
+                "fw.err_formatUnsupported",
+            ),
+        ] {
+            let error = try_layouts::<()>(1, request, |f| {
+                Err(if f == request { first } else { last }.to_owned())
+            })
+            .unwrap_err();
+            assert_eq!(error, expected);
         }
     }
 
