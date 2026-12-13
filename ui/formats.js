@@ -31,16 +31,82 @@ function savedCable(slot) {
 function sameCable(a, b) {
   return a?.encoding === b.encoding && a.rate === b.rate;
 }
-function cableText(slot) {
-  const f = devices.formats?.[slot];
-  if (!native) return tr("preview");
-  if (!readySlot(slot) || !f) return tr("disconnected");
+function formatLabel(f) {
   return (
     cableEncodings()[f.encoding] +
     " · " +
     localNumber(f.rate / 1000) +
-    ` ${tr("khz")}`
+    " " +
+    tr("khz")
   );
+}
+function cableText(slot) {
+  const f = devices.formats?.[slot];
+  if (!native) return tr("preview");
+  if (formatJob?.slot === slot) return formatLabel(formatJob.format);
+  if (!readySlot(slot) || !f) return tr("disconnected");
+  return formatLabel(f);
+}
+function formatConflict(slot, inventory = devices) {
+  const win = inventory.windows_formats?.[slot],
+    wire = inventory.formats?.[slot];
+  return !!(
+    win &&
+    wire &&
+    (win.channels !== 2 ||
+      wire.rate !== win.rate ||
+      wire.encoding !== (win.float ? "float" : "pcm") + win.bits)
+  );
+}
+function windowsFormatLabel(slot) {
+  const win = devices.windows_formats?.[slot];
+  if (!win) return "—";
+  return (
+    (win.float ? "Float " : "PCM ") +
+    win.bits +
+    " · " +
+    localNumber(win.rate / 1000) +
+    " " +
+    tr("khz")
+  );
+}
+let formatJob = null;
+function beginFormatChange(slot, format, adding) {
+  const el = $("#format-progress");
+  const started = performance.now();
+  const c = adding || profile().channels.find((c) => c.slot === slot);
+  const title = c?.name || "Fadewire " + slotLabel(slot);
+  el.style.setProperty("--accent", c ? swatch(c.color) : "var(--brand)");
+  el.querySelector("strong").textContent = title + " · " + formatLabel(format);
+  const detail = el.querySelector("span");
+  detail.textContent = tr(adding ? "connectingChannel" : "switchingFormat");
+  const time = el.querySelector("time");
+  time.textContent = "";
+  el.hidden = false;
+  const job = { slot, format, live: running && !adding };
+  formatJob = job;
+  const clock = setInterval(() => {
+    const elapsed = Math.floor((performance.now() - started) / 1000);
+    time.textContent = elapsed + " " + tr("formatSeconds");
+    if (elapsed >= 3 && !job.restoring)
+      detail.textContent = tr("waitingFormat");
+  }, 1000);
+  job.restore = () => {
+    job.restoring = true;
+    job.format = savedCable(slot);
+    el.querySelector("strong").textContent =
+      title + " · " + formatLabel(job.format);
+    detail.textContent = tr("restoringFormat");
+    refreshFormatLabels();
+  };
+  return {
+    restoring: job.restore,
+    finish() {
+      clearInterval(clock);
+      el.hidden = true;
+      formatJob = null;
+    },
+  };
 }
 function connectSlots(slots, change, repair = []) {
   const formats = slots.map((slot) =>
@@ -60,6 +126,7 @@ function formatFields(slot) {
     )}</select></label>
     <label>${tr("sampleRate")}<select class="picker" data-rate></select></label>
     <p class="hint">${tr("theFormatOfFadewire")} ${slotLabel(slot)} ${tr("appliesToAllProfilesProcessingRuns")}</p>
+    ${formatConflict(slot) ? `<p class="hint">${tr("windowsFormatMismatch")} · Windows ${windowsFormatLabel(slot)}</p>` : ""}
     <p class="hint" data-reconnect hidden>${tr("audioWillPauseBrieflyWhenThe")}</p>
   </div>`;
 }
@@ -71,7 +138,7 @@ function bindFormat(parent, apply) {
     previous = savedCable(slot);
   const read = () => ({ encoding: encoding.value, rate: Number(rate.value) });
   const changed = () => {
-    const unchanged = sameCable(read(), previous);
+    const unchanged = sameCable(read(), previous) && !formatConflict(slot);
     box.querySelector("[data-reconnect]").hidden = unchanged;
     if (apply) apply.disabled = unchanged || busy;
   };
@@ -95,58 +162,95 @@ function bindFormat(parent, apply) {
   return read;
 }
 
-// Stop the graph before replacing exactly one USB port. Persist only after
-// Windows reports the replacement and the previously live graph opens.
+// A format change replaces one USB terminal. Adding a strip still
+// changes the graph topology and needs the full transaction below.
 async function changeCable(slot, format, newChannel = null) {
-  if (!newChannel && sameCable(savedCable(slot), format)) return;
+  if (
+    !newChannel &&
+    sameCable(savedCable(slot), format) &&
+    !formatConflict(slot)
+  )
+    return;
   if (newChannel && !native)
     return applyTopology(() => insertChannel(newChannel));
-  if (busy) throw Error(tr("waitForTheChannelsToConnect"));
+  if (busy || pendingMoves.size) throw Error(tr("waitForTheChannelsToConnect"));
   const live = running,
     previousChannel = channel;
   busy = true;
-  render();
-  async function attach(next) {
-    await connectVirtual({ slot, format: next });
-    if (connectionError || !requiredSlots().every(readySlot))
-      throw Error(setupStatus());
-    if (next && !sameCable(devices.formats?.[slot], next))
-      throw Error(tr("theDeviceDidNotConfirmThe"));
-    if (live) await startGraph(chooseRoutes());
-  }
+  const progress = beginFormatChange(slot, format, newChannel);
   try {
-    if (live) await stop();
-    if (newChannel) {
-      insertChannel(newChannel);
-      syncLayout();
-    }
-    try {
-      await attach(format);
-    } catch (error) {
+    render();
+    if (!newChannel && readySlot(slot) && devices.formats?.[slot]) {
+      // Ignore stale device notifications from the old connection.
+      inventoryRevision++;
+      const { devices: next, restored } = await invoke("retune_channel", {
+        slot,
+        format,
+      });
+      inventory(next);
+      if (live) {
+        activeGraph.attached[slot] = endpoint(slot);
+        if (slot === 6) activeGraph.stream = endpoint(slot);
+        else activeGraph.slots[slot] = endpoint(slot);
+      }
+      if (restored)
+        throw Error(
+          tr("previousFormatRestored") + " " + tr("err_deviceFormat"),
+        );
+      if (
+        !readySlot(slot) ||
+        !sameCable(next.formats?.[slot], format) ||
+        formatConflict(slot, next)
+      )
+        throw Error(tr("theDeviceDidNotConfirmThe"));
+    } else {
+      async function attach(next) {
+        await connectVirtual({ slot, format: next });
+        if (connectionError || !requiredSlots().every(readySlot))
+          throw Error(setupStatus());
+        if (
+          next &&
+          (!sameCable(devices.formats?.[slot], next) || formatConflict(slot))
+        )
+          throw Error(tr("theDeviceDidNotConfirmThe"));
+        if (live) await startGraph(chooseRoutes());
+      }
+      if (live) await stop();
       if (newChannel) {
-        eraseChannel(profile().channels.indexOf(newChannel));
-        channel = previousChannel;
+        insertChannel(newChannel);
         syncLayout();
       }
       try {
-        await attach(newChannel ? null : savedCable(slot));
-      } catch (recovery) {
-        throw Error(`${tr("couldNotRestoreTheChannel")} ` + recovery);
+        await attach(format);
+      } catch (error) {
+        progress.restoring();
+        if (newChannel) {
+          eraseChannel(profile().channels.indexOf(newChannel));
+          channel = previousChannel;
+          syncLayout();
+        }
+        try {
+          await attach(newChannel ? null : savedCable(slot));
+        } catch (recovery) {
+          throw Error(tr("couldNotRestoreTheChannel") + " " + recovery);
+        }
+        throw Error(
+          tr(newChannel ? "couldNotAddTheChannel" : "previousFormatRestored") +
+            " " +
+            error,
+        );
       }
-      throw Error(
-        (newChannel
-          ? `${tr("couldNotAddTheChannel")} `
-          : `${tr("previousFormatRestored")} `) + error,
-      );
+      if (newChannel)
+        await invoke("shortcuts", { keys: data.keys }).catch(notify);
+      if (running) poll();
     }
-    if (newChannel)
-      await invoke("shortcuts", { keys: data.keys }).catch(notify);
     data.cables ??= {};
     data.cables[slot] = format;
     save();
   } finally {
+    progress.finish();
     busy = false;
     render();
-    if (running) poll();
+    if (native) scheduleDevices();
   }
 }

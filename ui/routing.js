@@ -12,7 +12,6 @@ function pins() {
   return profileRoutes.get(p);
 }
 function pinnedDevice(key) {
-  if (linkedSlot(key)) return endpoint(linkedSlot(key));
   const pin = pins().get(key);
   if (!pin) return "";
   const channel = profile().channels.find((c) => c.slot === pin.slot);
@@ -22,55 +21,34 @@ function pinnedDevice(key) {
   }
   return endpoint(channel.slot);
 }
-// Link is a transport, never a mixer strip or a hardware monitor.
-const LINK = 256;
-function linkIsolated(snapshot, key) {
-  const id = endpoint(LINK);
-  return (
-    !!id &&
-    devices.system_default !== id &&
-    !snapshot.some((s) => s.active && s.endpoint === id && appKey(s) !== key)
-  );
-}
-function linkedSlot(key) {
-  if (data.link?.key !== key) return 0;
-  const slot = data.link.slot;
-  if (slot === 5 || !profile().channels.some((c) => c.slot === slot)) return 0;
-  return running && activeGraph?.linkSlot !== slot ? 0 : slot;
-}
 function observedOutput(app) {
-  const key = appKey(app);
-  if (app.endpoint === endpoint(LINK)) return endpoint(linkedSlot(key));
-  return app.active ? app.endpoint : pinnedDevice(key) || app.endpoint;
+  return app.active ? app.endpoint : pinnedDevice(appKey(app)) || app.endpoint;
 }
-async function setLink(slot) {
-  const graph = activeGraph;
-  if (!running || !graph || graph.linkSlot === slot) return;
-  await invoke("switch_link", { slot });
-  if (graph === activeGraph) graph.linkSlot = slot;
-}
-function rememberLink(next) {
-  data.link = next;
-  save();
-}
-// Session refreshes may close a shared cable or resume an established
-// internal feed. They must never write a Windows output preference.
-async function reconcileLink(snapshot) {
-  const owner = data.link;
-  if (!running || !owner || !activeGraph?.attached[LINK] || pendingMoves.size)
-    return;
-  const safe = linkIsolated(snapshot, owner.key);
-  const known = safe && owner.slot !== 5 && !!activeGraph.slots[owner.slot];
-  const present = snapshot.some(
-    (s) => s.endpoint === endpoint(LINK) && appKey(s) === owner.key,
+// One upgrade attempt for a retired device. The native policy guard checks
+// both saved roles against the old IDs before allowing any change.
+async function migrateRetiredOutput() {
+  const prior = data.link;
+  if (!prior || !running || busy || pendingMoves.size) return;
+  const app = apps.find(
+    (a) => appKey(a) === prior.key && /^chrome\.exe$/i.test(a.name),
   );
-  const next = known && present ? owner.slot : 0;
-  if ((activeGraph.linkSlot || 0) === next) return;
+  if (!app) return;
+  delete data.link;
+  save();
+  const legacy = Object.entries(data.known || {})
+    .filter(([, label]) => /\bFadewire Link\b/i.test(label))
+    .map(([id]) => id);
+  const target = activeGraph?.slots[prior.slot];
+  if (!legacy.length || !target || prior.slot === 5) return;
   try {
-    await setLink(next);
-    if (!safe) logAudio("linkShared");
-  } catch (e) {
-    logAudio("routeFailed", e);
+    await invoke("route_app", {
+      appId: prior.key,
+      name: app.name,
+      device: target,
+      legacy,
+    });
+  } catch {
+    // A changed preference or an absent device always wins over migration.
   }
 }
 function routeState(snapshot, key, device) {
@@ -179,18 +157,7 @@ async function undoLastOutput() {
   const { ticket, app, slot } = feedback;
   clearFeedback();
   try {
-    if (ticket.local) {
-      if (!linkIsolated(sessionSnapshot, appKey(app)))
-        throw Error(tr("linkShared"));
-      await setLink(ticket.local.slot);
-      rememberLink(ticket.local);
-    } else {
-      await invoke("undo_route", { ticket: ticket.windows ?? ticket });
-      if (ticket.windows) {
-        await setLink(0);
-        rememberLink(ticket.previous);
-      }
-    }
+    await invoke("undo_route", { ticket });
     pins().delete(appKey(app));
     requestedOutputs.delete(appKey(app));
     await refreshApps();
@@ -234,39 +201,18 @@ let lastMoveTrace = null;
 const portNumber = (id) =>
   Number(Object.keys(devices.sockets || {}).find((k) => endpoint(k) === id)) ||
   0;
-async function handoff({ app, key, source, slot, current, trace, viaLink }) {
+async function handoff({ app, key, source, slot, current, trace }) {
   const target = endpoint(slot);
   const step = { port: slot, stage: "request" };
   trace.attempts.push(step);
-  const write = async () => {
-    try {
-      return await native.core.invoke("route_app", {
-        appId: key,
-        name: app.name,
-        device: target,
-      });
-    } catch (error) {
-      // Only a rejection with no partial assignment can use another port.
-      step.rejected = [
-        "fw.err_busyChannel",
-        "fw.err_selectCable",
-        "fw.err_routeRejected",
-      ].includes(error);
-      throw localizedError(error);
-    }
-  };
+  const write = () =>
+    invoke("route_app", { appId: key, name: app.name, device: target });
   let receipt,
     state,
     usb,
-    armed = false,
     replaced = false;
-  const before = activeGraph?.linkSlot || 0;
   const restore = async () => {
     if (!current()) return false;
-    if (armed) {
-      armed = false;
-      await setLink(before);
-    }
     const ticket = receipt?.undo;
     if (ticket == null || !current()) return false;
     receipt = null;
@@ -288,17 +234,13 @@ async function handoff({ app, key, source, slot, current, trace, viaLink }) {
     }
     // A cold Chrome renderer can disappear for several polls. Only an
     // observed target or a verified idle assignment can finish early.
-    const waits = viaLink
-      ? [0, 60, 120, 240, 400, 600, 800]
-      : [0, 70, 140, 240, 360, 540];
+    const waits = [0, 60, 120, 240, 400, 600, 800];
     for (const delay of waits) {
       if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
       if (!current()) return;
       const snapshot = await refreshApps();
       if (!current()) return;
       if (!snapshot) continue;
-      if (viaLink && !linkIsolated(snapshot, key))
-        throw Error(tr("linkShared"));
       state = routeState(snapshot, key, target);
       step.active = state.active;
       step.signal = state.signal;
@@ -329,13 +271,6 @@ async function handoff({ app, key, source, slot, current, trace, viaLink }) {
         }
         continue;
       }
-      // Start consuming the first packet as soon as the owner appears.
-      // A Windows session can start well before the USB playback clock.
-      if (viaLink && !armed) {
-        await setLink(trace.destination);
-        armed = true;
-        if (!current()) return;
-      }
       if (running && !state.muted) {
         usb = (await invoke("diagnostics").catch(() => null))?.usb?.[slot];
         if (!current()) return;
@@ -343,26 +278,23 @@ async function handoff({ app, key, source, slot, current, trace, viaLink }) {
         step.usbSignal = usb?.signal;
       }
       if (state.elsewhere && !state.signal) continue;
-      if (viaLink && !state.muted && !usb?.muted && !usb?.packets) continue;
       if (
         state.muted ||
         usb?.muted ||
         !running ||
         !source.has_signal ||
-        (viaLink ? usb?.signal : state.signal && (!usb || usb.signal))
+        (state.signal && (!usb || usb.signal))
       )
         break;
     }
     if (!current()) return;
     const missingAudio =
+      running &&
+      source.has_signal &&
       !state?.muted &&
       !usb?.muted &&
-      running &&
-      (viaLink
-        ? usb?.packets === false || (source.has_signal && !usb?.signal)
-        : source.has_signal &&
-          ((!state?.signal && usb?.packets === false) ||
-            (trace.attempts.length > 1 && usb?.signal === false)));
+      !state?.signal &&
+      usb?.packets === false;
     if (!state?.active || (state.elsewhere && !state.signal) || missingAudio) {
       step.stage = !state?.active
         ? "noSession"
@@ -375,22 +307,13 @@ async function handoff({ app, key, source, slot, current, trace, viaLink }) {
         restored,
         state,
         usb,
-        unchanged: receipt?.undo === null,
       };
     }
     step.stage = "connected";
     return { receipt, state, usb };
   } catch (error) {
     step.stage = "error";
-    if (current() && (armed || receipt)) await restore();
-    else if (
-      viaLink &&
-      step.rejected &&
-      current() &&
-      source.active &&
-      source.endpoint !== target
-    )
-      return { failed: true, unchanged: true };
+    if (current() && receipt) await restore();
     throw error;
   }
 }
@@ -398,7 +321,6 @@ async function handoff({ app, key, source, slot, current, trace, viaLink }) {
 // Only user gestures can change the Windows preference. Serialize the entire
 // transaction (including any guarded restore) for each executable.
 const pendingMoves = new Map();
-let reservingLink = null;
 async function moveSession(app, i) {
   const c = profile().channels[i],
     device = endpoint(c.slot);
@@ -422,17 +344,10 @@ async function moveSession(app, i) {
     profile().channels[i] === c;
   const run = async () => {
     if (!current()) return;
-    const link = endpoint(LINK);
-    const old = data.link?.key === key ? data.link : null;
-    const browser = /^chrome\.exe$/i.test(app.name);
-    const canLink =
-      running &&
-      browser &&
-      link &&
-      graph.attached[LINK] === link &&
-      devices.formats?.[LINK] &&
-      !reservingLink &&
-      (!data.link || old);
+    if (data.link?.key === key) {
+      delete data.link;
+      save();
+    }
     const trace = {
       systemDefault: portNumber(devices.system_default),
       origin: portNumber(app.endpoint),
@@ -440,67 +355,15 @@ async function moveSession(app, i) {
       attempts: [],
     };
     lastMoveTrace = trace;
-    let initial = sessionSnapshot;
-    if (canLink) {
-      reservingLink = job;
-      initial = await refreshApps();
-      if (!current()) return;
-      if (!initial) return routeFeedback(app, c.slot, "routeUnknown");
-    }
-    let useLink = canLink && linkIsolated(initial, key);
-    trace.link = !browser
-      ? "unused"
-      : !link || !devices.formats?.[LINK]
-        ? "missing"
-        : !canLink
-          ? "unavailable"
-          : !useLink
-            ? "shared"
-            : "ready";
-    const source =
-      selectSessions(initial, [app]).find((a) => appKey(a) === key) || app;
-    const target = useLink ? link : device;
-    const live = routeState(initial, key, target);
-    // Once Chrome is on Link, switching strips never reopens its audio device.
-    const local =
-      useLink &&
-      !live.elsewhere &&
-      (live.active || (old && live.idle && !live.previous));
-    if (local) {
-      trace.attempts.push({ port: LINK, stage: "internal" });
-      await setLink(c.slot);
-      rememberLink({ key, slot: c.slot });
-      pins().set(key, { slot: c.slot });
-      if (!current()) return;
-      const undo = old && old.slot !== c.slot ? { local: old } : null;
-      routeFeedback(
-        app,
-        c.slot,
-        !sendEnabled(i, 0) ? "routePersonalOff" : null,
-        { undo },
-      );
-      logAudio("pinSaved", app.name + " → Link → " + channelBadge(c));
-      return;
-    }
-    const request = { app, key, source, current, trace };
-    let result;
-    if (useLink) {
-      result = await handoff({ ...request, slot: LINK, viaLink: true });
-      if (!current() || !result) return;
-      // Do not strand Chrome on the old channel if Windows cannot open Link.
-      // Restore first, then try the actual strip once in this same gesture.
-      if (
-        result.failed &&
-        (result.restored || result.unchanged) &&
-        source.active &&
-        source.endpoint !== link
-      ) {
-        useLink = false;
-        result = null;
-      }
-    }
-    if (!result)
-      result = await handoff({ ...request, slot: c.slot, viaLink: false });
+    const source = apps.find((a) => appKey(a) === key) || app;
+    const result = await handoff({
+      app,
+      key,
+      source,
+      current,
+      trace,
+      slot: c.slot,
+    });
     if (!current() || !result) return;
     const { receipt, state, usb, idle, failed, restored } = result;
     if (failed) {
@@ -509,27 +372,10 @@ async function moveSession(app, i) {
         : routeIssue(source, i, state, usb) || "routeUnknown";
       return routeFeedback(app, c.slot, reason);
     }
-    if (useLink) {
-      if (!idle) await setLink(c.slot);
-      rememberLink({ key, slot: c.slot });
-      if (receipt?.undo != null)
-        receipt.undo = { windows: receipt.undo, previous: old };
-    } else if (old) {
-      await setLink(0);
-      rememberLink(null);
-      if (receipt?.undo != null)
-        receipt.undo = { windows: receipt.undo, previous: old };
-    }
-    if (!current()) return;
     pins().set(key, { slot: c.slot });
-    let reason = idle ? null : routeIssue(source, i, state, usb);
-    if (useLink && reason === "routeNoPackets") reason = "routeSilent";
+    const reason = idle ? null : routeIssue(source, i, state, usb);
     routeFeedback(app, c.slot, reason, receipt);
-    if (!reason)
-      logAudio(
-        "pinSaved",
-        app.name + (useLink ? " → Link" : "") + " → " + channelBadge(c),
-      );
+    if (!reason) logAudio("pinSaved", app.name + " → " + channelBadge(c));
   };
   job.write = (previous?.write || Promise.resolve()).catch(() => {}).then(run);
   try {
@@ -537,7 +383,6 @@ async function moveSession(app, i) {
   } catch (error) {
     if (current()) routeFeedback(app, c.slot, "routeFailed", null, error);
   } finally {
-    if (reservingLink === job) reservingLink = null;
     if (pendingMoves.get(key) === job) {
       pendingMoves.delete(key);
       requestedOutputs.delete(key);

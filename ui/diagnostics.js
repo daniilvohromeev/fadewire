@@ -63,12 +63,6 @@ function watchDiagnostics() {
   refresh();
 }
 document.addEventListener("visibilitychange", watchDiagnostics);
-function stripFlow(d, slot) {
-  const direct = d.usb?.[slot];
-  const linked = activeGraph?.linkSlot === slot && d.usb?.[LINK];
-  if (!linked || direct?.signal) return direct;
-  return linked.signal || !direct?.packets ? linked : direct;
-}
 function showDiagnostics(d) {
   const now = performance.now(),
     outlets = d.outputs || [];
@@ -103,14 +97,13 @@ function showDiagnostics(d) {
       max_us,
       queues,
     })),
-    ports: [...requiredSlots(), ...(devices.formats?.[LINK] ? [LINK] : [])].map(
-      (slot) => ({
-        slot,
-        online: readySlot(slot),
-        format: devices.formats?.[slot] || null,
-        flow: d.usb?.[slot] || null,
-      }),
-    ),
+    ports: requiredSlots().map((slot) => ({
+      slot,
+      online: readySlot(slot),
+      format: devices.formats?.[slot] || null,
+      windowsFormat: devices.windows_formats?.[slot] || null,
+      flow: d.usb?.[slot] || null,
+    })),
   };
   reportText = JSON.stringify(summary, null, 2);
   $("#copy-health").disabled = false;
@@ -129,9 +122,7 @@ function showDiagnostics(d) {
     .channels.map((c, i) => {
       const micInput = c.slot === 5,
         destinations = [];
-      const apps = byChannel[i].map((a) =>
-        a.endpoint === endpoint(LINK) ? a.name + " → Fadewire Link" : a.name,
-      );
+      const apps = byChannel[i].map((a) => a.name);
       const input = micInput
         ? [display(activeGraph?.microphone), rate(d.mic_rate)]
             .filter((x) => x && x !== "—")
@@ -141,8 +132,8 @@ function showDiagnostics(d) {
         channelBadge(c) +
         " · " +
         cableText(c.slot) +
-        (stripFlow(d, c.slot)
-          ? " · " + tr(flowDescription(stripFlow(d, c.slot), micInput))
+        (d.usb?.[c.slot]
+          ? " · " + tr(flowDescription(d.usb?.[c.slot], micInput))
           : "");
       const enabled = (side) => sendEnabled(i, side);
       if (d.running && !d.failed && enabled(0)) {
@@ -192,11 +183,7 @@ function showDiagnostics(d) {
         live
           .map((id) => {
             const c = profile().channels.find((c) => endpoint(c.slot) === id);
-            return id === endpoint(LINK)
-              ? "Fadewire Link"
-              : c
-                ? channelBadge(c)
-                : display(id);
+            return c ? channelBadge(c) : display(id);
           })
           .join(", ") || tr("waitingPlayback");
       return line(
@@ -210,7 +197,6 @@ function showDiagnostics(d) {
       const status = {
         waiting: "unknownFlow",
         request: "unknownFlow",
-        internal: "routeInternal",
         noSession: "noLiveSession",
         previousOutput: "routeOld",
         noInput: "noCableSignal",
@@ -218,15 +204,24 @@ function showDiagnostics(d) {
         idle: "waitingPlayback",
         connected: step.usbSignal ? "audioDetected" : "routeOpen",
       }[step.stage];
-      return (
-        (step.port === LINK ? "Link" : slotLabel(step.port)) +
-        " · " +
-        tr(status)
-      );
+      return slotLabel(step.port) + " · " + tr(status);
     })
     .join(" → ");
+  const conflicts = summary.ports
+    .filter(({ slot }) => formatConflict(slot))
+    .map(({ slot }) =>
+      line(
+        "Fadewire " + slotLabel(slot),
+        cableText(slot) + " / Windows " + windowsFormatLabel(slot),
+      ),
+    )
+    .join("");
   const alert =
-    missingPorts().length || connectionError || d.failed || awaitingDevice;
+    conflicts ||
+    missingPorts().length ||
+    connectionError ||
+    d.failed ||
+    awaitingDevice;
   const headline = alert
     ? tr("needsAttention")
     : d.running
@@ -237,6 +232,7 @@ function showDiagnostics(d) {
     <p class="hint">${esc(hint)}</p>
     ${line(tr("activeOutput"), d.running ? physical(activeGraph?.monitor) || "—" : "—")}
     ${line(tr("mainOutput"), display(routes().monitor) || "—")}
+    ${conflicts ? `<h3>${tr("windowsFormatMismatch")}</h3>${conflicts}` : ""}
     ${lastMove ? line(tr("lastTransfer"), lastMove) : ""}
     ${assignments ? `<h3>${tr("applicationRoutes")}</h3>${assignments}` : ""}
     <h3>${tr("signalPath")}</h3>${path}
@@ -280,7 +276,7 @@ function flowDescription(flow, capture = false) {
 }
 function paintStreamProbe(d) {
   if (!$("#stream-probe")) return;
-  const game = stripFlow(d, 1),
+  const game = d.usb?.[1],
     stream = d.usb?.[6];
   const gameReady = readySlot(1) && devices.formats?.[1];
   const streamReady = readySlot(6) && devices.formats?.[6];

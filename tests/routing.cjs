@@ -20,8 +20,6 @@ const path = require("node:path"),
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       await require("./bridge.cjs")(page);
-      // Exercise Windows fallback first when no spare USB/IP port is available.
-      await page.addInitScript(() => (window.noLink = true));
       if (!ru)
         await page.addInitScript(() =>
           localStorage.setItem("fadewire.theme", "light"),
@@ -349,10 +347,9 @@ const path = require("node:path"),
         "Speakers",
       );
       // Real user sequence. Game is the default, Chrome is audible on Chat.
-      // Windows only needs to open the spare Link once. Chat retains Discord.
+      // Each gesture assigns only the selected real strip.
       await page.evaluate(async () => {
         await stop();
-        window.noLink = false;
         window.routeCalls = 0;
         devicesFixture.system_default = "game";
         window.sessions[0].endpoint = "chat";
@@ -363,8 +360,7 @@ const path = require("node:path"),
           app_id: "exe-discord",
         });
         window.flows = {
-          1: { packets: false, signal: false },
-          256: { packets: true, signal: true },
+          1: { packets: true, signal: true },
         };
         await power();
         await refreshApps();
@@ -449,58 +445,36 @@ const path = require("node:path"),
       assert.deepEqual(
         await page.evaluate(() => [
           window.preference,
-          window.linkSlot,
           window.sessions[1].endpoint,
-          devices.system_default,
-          stripFlow({ usb: window.flows }, 1).signal,
-        ]),
-        ["link", 1, "chat", "game", true],
-      );
-      await page.keyboard.press("Control+z");
-      await page.waitForFunction(() => !data.link && !window.linkSlot);
-      await inSlot(2);
-      await drag(1);
-      await drag(2);
-      await drag(1);
-      await page.keyboard.press("Control+z");
-      await page.waitForFunction(() => window.linkSlot === 2);
-      await inSlot(2);
-      await drag(3);
-      await drag(4);
-      await drag(1);
-      assert.deepEqual(
-        await page.evaluate(() => [
           window.routeCalls,
-          window.starts,
-          window.linkSlot,
         ]),
-        [2, starts, 1],
+        ["game", "chat", 1],
       );
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(() => window.sessions[0].endpoint === "chat");
+      await inSlot(2);
+      for (const slot of [1, 2, 3, 4, 1]) {
+        await drag(slot);
+        assert.equal(
+          await page.evaluate(() => window.preference),
+          await page.evaluate((n) => endpoint(n), slot),
+        );
+      }
+      assert.equal(await page.evaluate(() => window.starts), starts);
       await page.evaluate(async () => {
-        await stop();
-        await power();
-        window.sessions[0].pid++;
-        await refreshApps();
-      });
-      await inSlot(1);
-      assert.deepEqual(
-        await page.evaluate(() => [window.routeCalls, window.linkSlot]),
-        [2, 1],
-      );
-      await page.evaluate(async () => {
-        window.sessions[1].endpoint = "link";
-        await refreshApps();
-      });
-      assert.equal(await page.evaluate(() => window.linkSlot), 0);
-      await page.evaluate(async () => {
-        window.sessions[1].endpoint = "chat";
         window.sessions[0].endpoint = "chat";
-        await refreshApps();
         window.ignoreRoute = true;
         window.routeCalls = 0;
+        await refreshApps();
       });
       await drop();
       await inSlot(2);
+      assert.deepEqual(
+        await page.evaluate(() =>
+          lastMoveTrace.attempts.map((x) => [x.port, x.stage, x.restored]),
+        ),
+        [[1, "noSession", true]],
+      );
       await page.evaluate(async () => {
         for (let i = 0; i < 5; i++) {
           window.sessions[0].pid++;
@@ -510,78 +484,21 @@ const path = require("node:path"),
         window.sessions[0].active = true;
         await refreshApps();
       });
-      await inSlot(2);
-      // Only the two routes inside this one gesture may be attempted.
-      assert.equal(await page.evaluate(() => window.routeCalls), 2);
-      assert.deepEqual(
-        await page.evaluate(() =>
-          lastMoveTrace.attempts.map((x) => [x.port, x.stage, x.restored]),
-        ),
-        [
-          [256, "noSession", true],
-          [1, "noSession", true],
-        ],
-      );
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
       await page.evaluate(() => {
         window.ignoreRoute = false;
-        window.flows[256] = { packets: false, signal: false };
-      });
-      await drop();
-      await inSlot(2);
-      assert.equal(await page.evaluate(() => window.linkSlot), 0);
-      // The endpoint opens before USB starts. Confirm that the graph takes
-      // the feed without waiting for the first non-silent packet.
-      await page.evaluate(() => {
-        window.routeCalls = 0;
-        window.flows[256] = { packets: false, signal: false };
+        window.flows[1] = { packets: false, signal: false };
       });
       await tile.dragTo(target);
       await page.waitForFunction(
-        () => window.linkSlot === 1 && pendingMoves.size,
+        () => pendingMoves.size && window.sessions[0].endpoint === "game",
       );
       await page.waitForTimeout(1050);
       await page.evaluate(
-        () => (window.flows[256] = { packets: true, signal: true }),
+        () => (window.flows[1] = { packets: true, signal: true }),
       );
       await page.waitForFunction(() => !pendingMoves.size);
       await inSlot(1);
-      assert.equal(await page.evaluate(() => window.routeCalls), 1);
-      await drag(2);
-      await drag(1);
-      assert.equal(await page.evaluate(() => window.routeCalls), 1);
-      // Windows cannot open Link but can open the real Game cable.
-      await page.evaluate(async () => {
-        window.sessions[0].endpoint = "chat";
-        window.flows[256] = { packets: false, signal: false };
-        window.flows[1] = { packets: true, signal: true };
-        await refreshApps();
-      });
-      await drag(1);
-      assert.deepEqual(
-        await page.evaluate(() =>
-          lastMoveTrace.attempts.map((x) => [x.port, x.stage]),
-        ),
-        [
-          [256, "noInput"],
-          [1, "connected"],
-        ],
-      );
-      assert.equal(await page.evaluate(() => window.preference), "game");
-      assert.equal(await page.evaluate(() => window.linkSlot), 0);
-      assert.doesNotMatch(
-        await page.evaluate(() => JSON.stringify(lastMoveTrace)),
-        /chrome|discord|speakers|exe-|pid/i,
-      );
-      await page.evaluate(async () => {
-        window.sessions[0].endpoint = "chat";
-        window.rejectLink = true;
-        await refreshApps();
-      });
-      await drag(1);
-      assert.equal(
-        await page.evaluate(() => lastMoveTrace.attempts[0].rejected),
-        true,
-      );
       await click("#preferences-btn");
       await click("#tab-health");
       await page.waitForFunction(() =>
@@ -593,7 +510,7 @@ const path = require("node:path"),
       assert.equal(report.systemDefault, 1);
       assert.deepEqual(
         report.attempts.map((step) => step.port),
-        [256, 1],
+        [1],
       );
       assert.doesNotMatch(
         JSON.stringify(report),
@@ -603,7 +520,7 @@ const path = require("node:path"),
       assert.deepEqual(errors, []);
       console.log(
         locale,
-        "Chrome helper, delayed activation, rollback, Game → Stream all 12 Windows default pairs, Link, undo, conflict and no background writes passed",
+        "Chrome helper, delayed activation, rollback, Game → Stream all 12 Windows default pairs, direct transfers, undo, Discord and no background writes passed",
       );
       await page.close();
     }

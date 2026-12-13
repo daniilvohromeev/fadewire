@@ -33,7 +33,7 @@ Click a strip name to open the inspector on the right. Only the effects list scr
 
 ## Virtual channel formats
 
-Click the format below a channel’s device or open **… → Настройки канала**. Set bit depth and sample rate separately for each virtual device. For the audience output, use **Settings → Stream → Fadewire Stream format** while streaming is enabled. A change briefly interrupts playback and reattaches the selected virtual device. All profiles share that device setting.
+Click the format below a channel’s device or open **… → Настройки канала**. Set bit depth and sample rate separately for each virtual device. For the audience output, use **Settings → Stream → Fadewire Stream format** while streaming is enabled. Changing an attached port briefly interrupts that channel. The other channels keep their streams. All profiles share that device setting.
 
 The default remains 16-bit stereo at 48 kHz. Try **24-bit PCM at 48 kHz** for a higher-resolution cable without rate conversion. The USB implementation offers PCM8/16 up to 192 kHz and PCM24/32 or float32 up to 96 kHz. DSP runs at 48 kHz in float32. Actual Windows acceptance of each format still needs hardware testing. See [supported combinations and recovery](docs/START-RU.md#формат-виртуальных-каналов).
 
@@ -77,7 +77,7 @@ New stream configurations start with sends off. Add only the channels the audien
 
 ### Check Game → Stream
 
-Drag Chrome to **Game**. With the mixer running, Windows can show **Fadewire Link** for Chrome while the Game faders control playback and streaming. Keep Link dedicated to Chrome. Subsequent moves change the internal feed without reopening the browser output. If Link is unavailable, the mixer uses normal per-app Windows assignments.
+Drag Chrome to **Game**. Fadewire requests the selected virtual playback endpoint directly. Check **Health** for the selected channel, actual Windows sessions and the result of the last move.
 
 OBS records **Fadewire Stream** using Audio Input Capture. Open the stream indicator to check each stage, including the personal and audience faders. The capture input appears under Windows recording devices. A browser can keep its old live stream after Windows saves a new preference. The mixer checks audio sessions and offers Undo for recent changes.
 
@@ -143,7 +143,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.12.6-alpha.28-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.12.7-alpha.29-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

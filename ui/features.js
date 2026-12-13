@@ -370,14 +370,7 @@ function connectControls() {
     .catch(notify);
   setInterval(() => {
     if (!backgrounded() || sessionsBusy || busy || pendingMoves.size) return;
-    if (!running || !data.link) return autoCheck();
-    sessionsBusy = true;
-    refreshApps()
-      .then((s) => s && autoCheck(s))
-      .catch(() => {})
-      .finally(() => {
-        sessionsBusy = false;
-      });
+    autoCheck();
   }, 3500);
 }
 function midiSettings() {

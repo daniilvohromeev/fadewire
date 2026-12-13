@@ -87,7 +87,9 @@ function syncDrawer() {
   $(".drawer-slot").inert = !open;
   $(".drawer-slot").setAttribute("aria-hidden", !open);
   $(".drawer-shade").hidden = !(open && compact);
-  if ($(".bank")) $(".bank").inert = skeleton || busy || (open && compact);
+  if ($(".bank"))
+    $(".bank").inert =
+      skeleton || (busy && !formatJob?.live) || (open && compact);
   $$(".channel").forEach((el, i) => {
     const selected = channelOpen && !padsOpen && i === channel;
     el.classList.toggle("selected", selected);
@@ -208,7 +210,7 @@ function bank() {
      <button class="configure" aria-label="${tr("settings")} ${n}" title="${tr("nameAppearanceAndAudioFormat")}">${icon("dots", 18)}</button>
    </div>
    <div class="channel-info"><button class="source" aria-label="${i === mic() ? tr("input") : tr("outputName")} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
-   <button class="cable-label" title="${tr("changeFormat")} ${channelBadge(c)}" aria-label="${tr("format")} ${n}">${esc(cableText(c.slot))}</button></div>
+   <button class="cable-label" aria-busy="${formatJob?.slot === c.slot}" title="${tr("changeFormat")} ${channelBadge(c)}" aria-label="${tr("format")} ${n}">${esc(cableText(c.slot))}</button></div>
    ${lanes(i)}
    <div class="assignment">
      <div class="bus-title"><i class="${readySlot(c.slot) ? "present" : ""}"></i>${channelBadge(c)}</div>
@@ -219,7 +221,7 @@ function bank() {
   watchChannelOverflow();
   $(".bank").scrollLeft = x;
   $(".programs").scrollTop = y;
-  $(".bank").inert = busy;
+  $(".bank").inert = busy && !formatJob?.live;
   bindTools();
   $$(".channel").forEach((el, i) => {
     const q = (s) => el.querySelector(s);
@@ -431,9 +433,7 @@ function selectSessions(snapshot, previous) {
   for (const app of snapshot) {
     if (!app.pid || !app.endpoint || !app.name) continue;
     const key = appKey(app);
-    const assigned =
-      requestedOutputs.get(key) ||
-      (linkedSlot(key) ? endpoint(LINK) : pinnedDevice(key));
+    const assigned = requestedOutputs.get(key) || pinnedDevice(key);
     // Discord can keep a voice call open on Chat while its notification
     // renderer plays through Media. Never invent a session on Chat. A live
     // connection wins over idle history, including a previous call.
@@ -588,7 +588,7 @@ function bindTile(target, app, i) {
   };
   tileKeys.set(target, appKey(app));
   target.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button !== 0 || dragging) return;
+    if (busy || !e.isPrimary || e.button !== 0 || dragging) return;
     target.setPointerCapture(e.pointerId);
     dragging = {
       target,

@@ -1,6 +1,6 @@
-# Verification · 0.12.6-alpha.28
+# Verification · 0.12.7-alpha.29
 
-Versions 0.9 to 0.12 are cumulative. The signed 0.12.6 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The alpha 29 build is a local preview for direct routing and isolated format changes. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -42,8 +42,6 @@ The native tests and browser fixture cover different layers. See the [physical v
 
 Run `node tests/routing.cjs` with the same Playwright configuration. This checks two active Chrome audio processes, a stale idle endpoint, a replacement PID, delayed activation, a refused change, silent USB input, mute, isolated reconnect and both languages. The fixture also rotates the system default through Game, Chat, Media and Aux and exercises all 12 return paths without dialogs. Rust tests verify explicit endpoint requests including the Windows default, separate console and multimedia defaults, guarded undo, rejected resets and partial failure rollback. A Windows runner compiles the private policy interface. Final verification of live Chrome to OBS routing needs Windows audio hardware, a running browser and an OBS capture client.
 
-The Link fixture keeps Game as the Windows default, plays Chrome and Discord on Chat, and moves Chrome alone. It verifies the first assignment, internal moves, both undo paths, restart, conflict handling and a failed handoff with no USB packets. PID changes and pauses must not cause background preference writes. The native tests separately verify 24-bit USB/IP samples and route live PCM through simultaneous simulated outputs, checking that the independent Chat feed continues and disabled sends remain silent.
+The direct routing fixture keeps Game as the Windows default and moves Chrome from Chat to Game while Discord has voice and notification sessions. It checks a delayed signal, undo, no background rewrites and report privacy. The format fixture checks the busy state and restoration without restarting the mixer. Native unit tests retain a second live callback through rate and precision changes and rollback, check retired device migration and validate Windows format descriptors.
 
-On a Windows audio PC, keep Fadewire Game as default. Play continuous audio in Chrome on Chat and a separate source on Chat. Enable streaming with Game excluded first. Drag Chrome to Game once. Check that Windows shows Link, that only Chrome follows the Game fader and that OBS stays silent for Game until enabled. Move Chrome between Chat and Game while playing, undo, then restart Fadewire. Confirm the Chrome output remains Link, including after a pause. This physical check is outstanding.
-
-The alpha 28 browser fixtures add simultaneous Discord voice and notification sessions, a cold Link startup delayed beyond one second, a refused Link assignment, direct fallback, bounded failures and an anonymous last-move report. A Rust fixture checks that three Chrome processes sharing one policy produce one change per role. Mock sessions cannot verify the behavior of an installed browser or a real driver. Confirm the shared-mode probe and application audio separately on Windows.
+On Windows, keep a continuous source playing in Chat, change Game from PCM16 at 48 kHz to PCM24 at 44.1 kHz and back, then drag Chrome directly to Game. Check for interruption on Chat, ensure the selected device is the only one being replaced and compare Windows and USB formats in Health. Reopen OBS after changing Stream if required. The physical checks are outstanding.

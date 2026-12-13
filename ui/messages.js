@@ -77,14 +77,9 @@ const messages = {
   ],
 
   lastTransfer: ["Последний перенос", "Last move"],
+  routeOpen: ["Сеанс открыт", "Session open"],
   noLiveSession: ["Сеанс не открылся", "Session did not open"],
   noCableSignal: ["Нет звука на входе", "No input signal"],
-  routeInternal: ["Переключено в микшере", "Switched in mixer"],
-  routeOpen: ["Сеанс открыт", "Session open"],
-  linkShared: [
-    "Link занят другим приложением или выбран основным выходом Windows.",
-    "Link is shared with another app or set as the Windows default.",
-  ],
   routeRestored: [
     "Переход не подтверждён. Возвращено прежнее назначение Windows.",
     "Switch unconfirmed. Restored the previous Windows preference.",
@@ -419,8 +414,34 @@ const messages = {
     "applies to all profiles. Processing runs at 48 kHz.",
   ],
   audioWillPauseBrieflyWhenThe: [
-    "При смене формата звук ненадолго прервётся.",
-    "Audio will pause briefly when the format changes.",
+    "При смене формата канал ненадолго отключится.",
+    "This channel will briefly disconnect during the format change.",
+  ],
+  switchingFormat: [
+    "Переключаем формат в Windows…",
+    "Switching format in Windows…",
+  ],
+  waitingFormat: [
+    "Ждём подтверждения от Windows…",
+    "Waiting for Windows to confirm…",
+  ],
+  connectingChannel: ["Подключаем канал…", "Connecting channel…"],
+  restoringFormat: [
+    "Восстанавливаем прежний формат…",
+    "Restoring previous format…",
+  ],
+  formatSeconds: ["с", "s"],
+  windowsFormatMismatch: [
+    "Форматы Windows и кабеля различаются",
+    "Windows and cable formats differ",
+  ],
+  err_deviceFormat: [
+    "Windows не подтвердила формат канала",
+    "Windows did not confirm the channel format",
+  ],
+  err_formatRecovery: [
+    "Не удалось подключить канал даже с прежним форматом. Откройте «Проверка».",
+    "Could not reconnect the channel with its previous format. Open Health.",
   ],
   unitHz: ["Гц", "Hz"],
   waitForTheChannelsToConnect: [

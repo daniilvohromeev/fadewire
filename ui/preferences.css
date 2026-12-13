@@ -568,3 +568,83 @@ span.empty-tile {
   user-select: none;
   pointer-events: none;
 }
+
+#format-progress:not([hidden]) {
+  position: fixed;
+  z-index: 9;
+  bottom: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  max-width: calc(100vw - 28px);
+  width: max-content;
+  pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 12px 16px;
+  border-radius: 12px;
+  box-shadow: 0 8px 26px var(--notice-shadow);
+}
+#format-progress > div {
+  min-width: 0;
+}
+#format-progress strong,
+#format-progress span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#format-progress strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+#format-progress span,
+#format-progress time {
+  font-size: 12px;
+  color: var(--quiet);
+}
+#format-progress span {
+  margin-top: 3px;
+}
+#format-progress time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#format-progress time:empty {
+  display: none;
+}
+#format-progress i,
+.cable-label[aria-busy="true"]::before {
+  content: "";
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  border-radius: 50%;
+  animation: format-spin 0.85s linear infinite;
+}
+.channel-info .cable-label[aria-busy="true"] {
+  color: var(--accent);
+  gap: 4px;
+  margin-left: 0;
+}
+.cable-label[aria-busy="true"]::before {
+  width: 11px;
+  height: 11px;
+}
+@keyframes format-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #format-progress i,
+  .cable-label[aria-busy="true"]::before {
+    animation: none;
+  }
+}

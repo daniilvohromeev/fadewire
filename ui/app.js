@@ -555,12 +555,11 @@ async function refreshApps() {
     if (
       app.active &&
       !pendingMoves.has(key) &&
-      app.endpoint !== endpoint(LINK) &&
       pinnedDevice(key) !== app.endpoint
     )
       pins().delete(key);
   }
-  await reconcileLink(sessionSnapshot);
+  if (data.link) await migrateRetiredOutput();
   if (!backgrounded()) renderTiles();
   return sessionSnapshot;
 }
@@ -853,6 +852,11 @@ async function boot() {
     })
     .catch(notify);
   native.event.listen("endpoints-changed", scheduleDevices).catch(notify);
+  native.event
+    .listen("format-rollback", ({ payload }) => {
+      if (formatJob?.slot === payload) formatJob.restore();
+    })
+    .catch(notify);
   window.addEventListener("focus", scheduleDevices);
   render();
   const waiting = setTimeout(() => {

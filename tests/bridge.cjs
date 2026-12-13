@@ -128,10 +128,6 @@ module.exports = async (page) => {
             devices.formats = Object.fromEntries(
               args.slots.map((slot, i) => [slot, args.formats[i]]),
             );
-            if (!window.noLink) {
-              devices.sockets[256] = "link";
-              devices.formats[256] = { encoding: "pcm24", rate: 48000 };
-            }
             for (const id of args.slots) devices.sockets[id] ??= "mix" + id;
             if (!window.booted) {
               window.booted = true;
@@ -141,21 +137,16 @@ module.exports = async (page) => {
           }
           if (key === "stop") window.stops = (window.stops || 0) + 1;
           if (key === "pad") window.padBytes = args.byteLength;
-          if (key === "switch_link") {
-            if (
-              args.slot &&
-              !window.started.routes.channels.some(
-                (c) => c.slot === args.slot && c.slot !== 5,
-              )
-            )
-              throw Error("invalid slot");
-            window.linkSlot = args.slot;
-            return;
+          if (key === "retune_channel") {
+            window.retunes = (window.retunes || 0) + 1;
+            if (window.delayFormat)
+              await new Promise((resolve) => (window.finishFormat = resolve));
+            const restored = args.format.encoding === window.rejectFormat;
+            if (!restored) devices.formats[args.slot] = args.format;
+            return { devices: structuredClone(devices), restored };
           }
           if (key === "route_app") {
             if (window.failRoute) throw Error("route refused");
-            if (window.rejectLink && args.device === "link")
-              throw "fw.err_routeRejected";
             const targets = window.sessions.filter(
               (s) => s.app_id === args.appId && s.name === args.name,
             );
@@ -187,7 +178,6 @@ module.exports = async (page) => {
               window.failNextStart = false;
               throw Error("Unavailable device");
             }
-            window.linkSlot = 0;
             window.starts = (window.starts || 0) + 1;
             window.started = structuredClone(args);
             window.applied = structuredClone(args.mix);

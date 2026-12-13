@@ -5,7 +5,9 @@ pub use activity::Flow;
 mod device;
 mod format;
 mod resample;
+mod retune;
 pub use format::Format;
+pub use retune::Retuned;
 mod protocol;
 mod timing;
 use std::{
@@ -23,8 +25,6 @@ use std::{
 pub const MIC: u32 = 5;
 pub const STREAM: u32 = 6;
 pub const MAX_SLOT: u32 = 255;
-// Transport only. It must never be selectable as a user-created strip.
-pub const LINK: u32 = MAX_SLOT + 1;
 const VID: u16 = 0xffff; // reserved experimental range, local emulation only
 pub(crate) const PID_BASE: u16 = 0xd000;
 pub fn capture(slot: u32) -> bool {
@@ -36,7 +36,6 @@ pub fn label(slot: u32) -> String {
         2 => "Fadewire Chat".into(),
         3 => "Fadewire Media".into(),
         4 => "Fadewire Aux".into(),
-        LINK => "Fadewire Link".into(),
         MIC => "Fadewire Mic".into(),
         STREAM => "Fadewire Stream".into(),
         n => format!("Fadewire Mix {n}"),
@@ -81,20 +80,53 @@ impl Port {
         }
     }
 }
-pub struct Link(Arc<Port>);
-impl Link {
-    pub fn connected(&self) -> bool {
-        self.0.online.load(Acquire)
+// A graph binding outlives one USB connection. Only its rate adapter is
+// replaced when the user explicitly changes this terminal's format.
+struct Binding {
+    port: Mutex<Arc<Port>>,
+    callback: Arc<Mutex<Handler>>,
+}
+impl Binding {
+    fn install(&self, port: &Arc<Port>) -> Result<(), String> {
+        let callback = self.callback.clone();
+        let mut target = port.callback.lock().map_err(|e| e.to_string())?;
+        if target.is_some() {
+            return Err("fw.err_busyChannel".into());
+        }
+        *target = Some(resample::adapt(
+            port.format.rate,
+            capture(port.slot),
+            move |frames| {
+                if let Ok(mut f) = callback.try_lock() {
+                    f(frames);
+                }
+            },
+        ));
+        Ok(())
     }
 }
-impl Drop for Link {
+pub struct Link(Arc<Binding>);
+impl Link {
+    pub fn connected(&self) -> bool {
+        match self.0.port.try_lock() {
+            Ok(port) => port.online.load(Acquire),
+            // Retuning holds the control lock until commit or rollback.
+            Err(std::sync::TryLockError::WouldBlock) => true,
+            Err(_) => false,
+        }
+    }
+}
+impl Drop for Binding {
     fn drop(&mut self) {
-        if let Ok(mut cb) = self.0.callback.lock() {
+        if let Ok(port) = self.port.get_mut()
+            && let Ok(mut cb) = port.callback.lock()
+        {
             *cb = None;
         }
     }
 }
 struct Attached {
+    binding: std::sync::Weak<Binding>,
     port: Arc<Port>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
@@ -138,6 +170,7 @@ impl Attached {
             thread_port.close();
         });
         let result = Self {
+            binding: Default::default(),
             port,
             worker: Some(worker),
         };
@@ -210,19 +243,7 @@ impl Hub {
             }
         }
         // Close only this instance's TCP connections. Never detach other USB devices.
-        current.retain(|id, _| *id == LINK || ids.contains(id));
-        // Attach last so a missing spare USB/IP port cannot block the mixer.
-        if let std::collections::btree_map::Entry::Vacant(entry) = current.entry(LINK)
-            && let Ok(port) = Attached::start(
-                LINK,
-                Format {
-                    encoding: format::Encoding::Pcm24,
-                    rate: 48000,
-                },
-            )
-        {
-            entry.insert(port);
-        }
+        current.retain(|id, _| ids.contains(id));
         Ok(())
     }
     #[cfg(windows)]
@@ -255,19 +276,21 @@ impl Hub {
         id: u32,
         callback: impl FnMut(&mut [f32]) + Send + 'static,
     ) -> Result<Link, String> {
-        let map = self.0.lock().map_err(|e| e.to_string())?;
-        let port = map
-            .get(&id)
-            .map(|a| a.port.clone())
-            .filter(|p| p.online.load(Acquire))
+        let mut map = self.0.lock().map_err(|e| e.to_string())?;
+        let attached = map
+            .get_mut(&id)
+            .filter(|a| a.port.online.load(Acquire))
             .ok_or_else(|| format!("fw.err_connection|{}", label(id)))?;
-        let mut target = port.callback.lock().map_err(|e| e.to_string())?;
-        if target.is_some() {
+        if attached.binding.upgrade().is_some() {
             return Err("fw.err_busyChannel".into());
         }
-        *target = Some(resample::adapt(port.format.rate, capture(id), callback));
-        drop(target);
-        Ok(Link(port))
+        let binding = Arc::new(Binding {
+            port: Mutex::new(attached.port.clone()),
+            callback: Arc::new(Mutex::new(Box::new(callback))),
+        });
+        binding.install(&attached.port)?;
+        attached.binding = Arc::downgrade(&binding);
+        Ok(Link(binding))
     }
 }
 #[cfg(not(windows))]

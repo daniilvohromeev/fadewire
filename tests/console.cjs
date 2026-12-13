@@ -765,7 +765,44 @@ const { chromium } = require("playwright"),
       await click("#apply-channel");
       await page.waitForFunction(() => !busy && running);
     };
-    await chooseCable(1, "pcm24", "48000");
+    const graphBeforeFormat = await page.evaluate(() => {
+      window.delayFormat = true;
+      return [window.starts, window.stops];
+    });
+    await click(game + " .cable-label");
+    await page.selectOption("#channel-sheet [data-encoding]", "pcm24");
+    await snap("channel-format");
+    await click("#apply-channel");
+    await page.waitForFunction(() => window.finishFormat && busy && running);
+    await page.waitForSelector("#format-progress:not([hidden])");
+    assert.match(
+      await page.textContent("#format-progress"),
+      /24 бита · 48 кГц/,
+    );
+    assert.equal(
+      await page.locator(game + ' .cable-label[aria-busy="true"]').count(),
+      1,
+    );
+    assert.equal(
+      await page.evaluate(() => document.querySelector(".bank").inert),
+      false,
+    );
+    await page.waitForTimeout(1100);
+    await snap("format-progress");
+    await page.evaluate(() =>
+      window.handlers["format-rollback"]({ payload: 1 }),
+    );
+    assert.match(
+      await page.textContent("#format-progress"),
+      /Восстанавливаем прежний формат/,
+    );
+    await page.evaluate(() => {
+      window.delayFormat = false;
+      window.finishFormat();
+    });
+    await page.waitForFunction(() => !busy && running);
+    assert.ok(await page.isHidden("#format-progress"));
+
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),
@@ -786,6 +823,11 @@ const { chromium } = require("playwright"),
     assert.equal(
       await page.textContent(game + " .cable-label"),
       "24 бита · 48 кГц",
+    );
+    assert.ok(await page.isHidden("#format-progress"));
+    assert.deepEqual(
+      await page.evaluate(() => [window.starts, window.stops]),
+      graphBeforeFormat,
     );
     await page.evaluate(() => (window.rejectFormat = ""));
     await click("#preferences-btn");

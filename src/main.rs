@@ -50,10 +50,6 @@ async fn stop(engine: State<'_, Engine>) -> Result<(), String> {
     engine.stop()
 }
 #[tauri::command]
-fn switch_link(engine: State<'_, Engine>, slot: u32) -> Result<(), String> {
-    engine.switch_link(slot)
-}
-#[tauri::command]
 fn validate(mix: Mix) -> Result<(), String> {
     mix.validate()
 }
@@ -94,17 +90,20 @@ async fn route_app(
     app_id: String,
     name: String,
     device: String,
+    legacy: Option<Vec<String>>,
 ) -> Result<routing::Receipt, String> {
     #[cfg(windows)]
     {
         let hub = engine.hub.clone();
-        tauri::async_runtime::spawn_blocking(move || policy::route(app_id, name, device, hub))
-            .await
-            .map_err(|e| e.to_string())?
+        tauri::async_runtime::spawn_blocking(move || {
+            policy::route(app_id, name, device, hub, legacy)
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (app_id, name, device, engine);
+        let _ = (app_id, name, device, engine, legacy);
         Err("fw.err_windows11".into())
     }
 }
@@ -235,6 +234,22 @@ fn clip(engine: State<'_, Engine>, start: bool) -> Result<tauri::ipc::Response, 
     engine.clip(start).map(tauri::ipc::Response::new)
 }
 #[tauri::command]
+async fn retune_channel(
+    app: tauri::AppHandle,
+    engine: State<'_, Engine>,
+    slot: u32,
+    format: usb::Format,
+) -> Result<usb::Retuned, String> {
+    let hub = engine.hub.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        hub.retune(slot, format, || {
+            let _ = app.emit("format-rollback", slot);
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
 async fn connect_channels(
     engine: State<'_, Engine>,
     slots: Vec<u32>,
@@ -248,12 +263,9 @@ async fn connect_channels(
         loop {
             let mut list = audio::devices()?;
             list.formats = hub.formats()?;
-            let link_ready =
-                !list.formats.contains_key(&usb::LINK) || list.sockets.contains_key(&usb::LINK);
-            if link_ready
-                && slots
-                    .iter()
-                    .all(|i| list.sockets.contains_key(i) && list.formats.contains_key(i))
+            if slots
+                .iter()
+                .all(|i| list.sockets.contains_key(i) && list.formats.contains_key(i))
                 || std::time::Instant::now() >= until
             {
                 return Ok(list);
@@ -322,6 +334,7 @@ fn main() {
             devices,
             frame::system_menu,
             connect_channels,
+            retune_channel,
             clip,
             pad,
             obs_url,
@@ -347,7 +360,6 @@ fn main() {
             apps,
             sound_settings,
             volume_settings,
-            switch_link,
             route_app,
             undo_route,
             shortcuts

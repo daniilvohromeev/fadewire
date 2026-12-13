@@ -179,6 +179,7 @@ pub fn route(
     name: String,
     device: String,
     hub: std::sync::Arc<crate::usb::Hub>,
+    legacy: Option<Vec<String>>,
 ) -> Result<Receipt, String> {
     let (raw, slot) = crate::endpoints::playback_target(&device)?;
     let target = render_path(&raw);
@@ -188,14 +189,20 @@ pub fn route(
         let pids = routing::processes(&sessions, &app_id, &name)?;
         let defaults = current_defaults()?;
         let system_default = defaults.follows(0, &target);
-        if slot == crate::usb::LINK
-            && (system_default
-                || defaults.follows(1, &target)
-                || sessions
-                    .iter()
-                    .any(|s| s.active && s.endpoint == device && s.app_id != app_id))
-        {
-            return Err("fw.err_busyChannel".into());
+        if let Some(ids) = legacy {
+            // An upgrade may replace only a stale saved Chrome output. Leave
+            // hardware, system defaults and newer manual choices untouched.
+            let previous: Vec<_> = ids
+                .into_iter()
+                .filter_map(|s| s.parse::<cpal::DeviceId>().ok())
+                .filter(|id| id.0 == cpal::platform::HostId::Wasapi)
+                .map(|id| render_path(&id.1))
+                .collect();
+            if !name.eq_ignore_ascii_case("chrome.exe")
+                || !routing::legacy_selected(factory, &pids, &previous)?
+            {
+                return Err("fw.err_routeChanged".into());
+            }
         }
         let packets = || hub.recent_packets(slot);
         let browser = name.eq_ignore_ascii_case("chrome.exe");

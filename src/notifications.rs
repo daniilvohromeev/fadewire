@@ -38,7 +38,10 @@ impl IMMNotificationClient_Impl for Changes_Impl {
         use windows::Win32::Devices::FunctionDiscovery::{
             PKEY_Device_FriendlyName, PKEY_DeviceInterface_FriendlyName,
         };
-        if *key == PKEY_Device_FriendlyName || *key == PKEY_DeviceInterface_FriendlyName {
+        if *key == PKEY_Device_FriendlyName
+            || *key == PKEY_DeviceInterface_FriendlyName
+            || *key == PKEY_AudioEngine_DeviceFormat
+        {
             self.signal()?;
         }
         Ok(())

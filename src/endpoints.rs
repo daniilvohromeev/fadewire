@@ -1,4 +1,5 @@
 //! Distinguish Fadewire USB audio functions from physical playback hardware.
+mod wave;
 use crate::usb;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ pub struct Devices {
     pub inputs: Vec<String>,
     pub labels: BTreeMap<String, String>,
     pub formats: BTreeMap<u32, usb::Format>,
+    pub windows_formats: BTreeMap<u32, wave::DeviceFormat>,
     pub sockets: BTreeMap<u32, String>,
     pub default_output: String,
     pub default_input: String,
@@ -31,10 +33,11 @@ fn slot_from_path(path: &str) -> Option<u32> {
     let n = u16::from_str_radix(product, 16)
         .ok()?
         .checked_sub(usb::PID_BASE)? as u32;
-    (1..=usb::LINK).contains(&n).then_some(n)
+    (1..=usb::MAX_SLOT).contains(&n).then_some(n)
 }
 #[derive(Default)]
 struct Identity {
+    format: Option<wave::DeviceFormat>,
     adapter: String,
     topology: String,
 }
@@ -135,8 +138,12 @@ impl Devices {
                     .is_some_and(|existing| *existing != key)
             {
                 self.sockets.remove(&id);
+                self.windows_formats.remove(&id);
                 self.conflicts.insert(id);
                 return;
+            }
+            if let Some(format) = identity.format {
+                self.windows_formats.insert(id, format);
             }
             self.sockets.insert(id, key);
         } else if identity.hardware(name, interface) {
@@ -296,7 +303,15 @@ fn windows_paths(
                         .and_then(|d| property(&d, &PKEY_Device_InstanceId))
                         .unwrap_or_default()
                 };
-                paths.insert(id, Identity { topology, adapter });
+                let mut identity = Identity {
+                    topology,
+                    adapter,
+                    format: None,
+                };
+                if identity.slot().is_some() {
+                    identity.format = wave::read(&dev);
+                }
+                paths.insert(id, identity);
             }
             Ok(paths)
         })();
@@ -313,6 +328,7 @@ mod tests {
     fn node(path: &str) -> Identity {
         Identity {
             adapter: path.into(),
+            format: None,
             topology: String::new(),
         }
     }
@@ -354,15 +370,8 @@ mod tests {
             &node(r"ROOT\SomeDevice\0003"),
             Unknown,
         );
-        d.insert(
-            false,
-            "link".into(),
-            "Renamed",
-            &node(r"USB\VID_FFFF&PID_D100\FWIRE0256"),
-            Usb,
-        );
-        assert_eq!(d.sockets[&usb::LINK], "link");
-        assert_eq!(usb::label(usb::LINK), "Fadewire Link");
+        // A stale device from a previous installation cannot become a monitor.
+        assert!(!node(r"USB\VID_FFFF&PID_D100\FWIRE0256").hardware("Old device", Usb));
         assert_eq!(d.sockets[&1], "game");
         assert_eq!(d.sockets[&5], "In · mic");
         assert_eq!(d.inputs, ["In · voice"]);

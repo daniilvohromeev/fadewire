@@ -76,6 +76,26 @@ impl Defaults {
     }
 }
 
+#[cfg(any(windows, test))]
+pub fn legacy_selected(
+    policy: &impl Preferences,
+    pids: &[u32],
+    legacy: &[String],
+) -> Result<bool, String> {
+    if pids.is_empty() || legacy.is_empty() {
+        return Ok(false);
+    }
+    for &pid in pids {
+        for role in [0, 1] {
+            let current = policy.get(pid, role)?;
+            if current.is_empty() || !legacy.iter().any(|id| same(id, &current)) {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
 // Snapshot both roles for *all* PIDs before writing. Multiple Chrome
 // processes may share one Windows application preference.
 #[cfg(any(windows, test))]
@@ -208,6 +228,17 @@ mod tests {
             console: name.to_owned(),
             multimedia: name.to_owned(),
         }
+    }
+    #[test]
+    fn migration_requires_both_roles_and_every_process_to_still_use_the_retired_port() {
+        let m = Mock::default();
+        let retired = ["Retired".to_string()];
+        assert!(!legacy_selected(&m, &[1], &retired).unwrap());
+        assign(&m, &[1], "retired", &defaults("Game")).unwrap();
+        assert!(legacy_selected(&m, &[1], &retired).unwrap());
+        assert!(!legacy_selected(&m, &[1, 2], &retired).unwrap());
+        m.set(1, 1, "Media").unwrap();
+        assert!(!legacy_selected(&m, &[1], &retired).unwrap());
     }
     #[test]
     fn shared_chrome_preference_does_not_repeat_notifications_for_each_pid() {
