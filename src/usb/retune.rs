@@ -35,7 +35,15 @@ fn confirmation(port: &Port, devices: &Devices, restoring: bool) -> Option<Confi
     if restoring {
         return Some(Confirmation::Restored);
     }
-    if !capture(port.slot) && port.playback_verified.load(Acquire) {
+    // PCM32, Float32 and 24 valid bits in a 32-bit container can all
+    // produce identical packet sizes. Resolve a conflicting sample type
+    // through Windows instead of accepting it on byte count alone.
+    let ambiguous = win.is_some_and(|f| {
+        f.container == 32
+            && port.format.encoding.bytes() == 4
+            && (f.bits == 32 || port.format.encoding.precision() == 32)
+    });
+    if !ambiguous && !capture(port.slot) && port.playback_verified.load(Acquire) {
         return Some(Confirmation::Playback);
     }
     // The host selected our single-format USB configuration and enumerated
@@ -153,9 +161,7 @@ fn replace(
             && next.port.online.load(Acquire)
             && let Some(id) = current.sockets.get(&slot)
             && let Some(previous) = current.windows_formats.get(&slot).copied()
-            && (format.encoding.precision() == 24
-                || (format.encoding.precision() == 16 && previous.bits == 24))
-            && !previous.matches(format)
+            && crate::endpoints::shared::can_reconcile(slot, format, previous)
         {
             let selected = crate::endpoints::shared::reconcile(id, slot, format, previous)?;
             current.windows_formats.insert(slot, selected);
@@ -442,6 +448,47 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn pcm32_switch_checks_precision_even_when_old_packets_have_the_same_size() {
+        let requested = Format {
+            encoding: format::Encoding::Pcm32,
+            rate: 48000,
+        };
+        for slot in [1, 2, 3] {
+            let port = attached(slot, requested);
+            let mut list = inventory_with(slot);
+            let exact = crate::endpoints::wave::DeviceFormat {
+                rate: 48000,
+                channels: 2,
+                bits: 32,
+                container: 32,
+                float: false,
+            };
+            for old in [
+                crate::endpoints::wave::DeviceFormat { bits: 24, ..exact },
+                crate::endpoints::wave::DeviceFormat {
+                    float: true,
+                    ..exact
+                },
+            ] {
+                list.windows_formats.insert(slot, old);
+                for packets in [false, true] {
+                    port.port.playback_verified.store(packets, Release);
+                    assert_eq!(confirmation(&port.port, &list, false), None);
+                    assert!(crate::endpoints::shared::can_reconcile(
+                        slot, requested, old
+                    ));
+                }
+            }
+            port.port.playback_verified.store(false, Release);
+            list.windows_formats.insert(slot, exact);
+            assert_eq!(
+                confirmation(&port.port, &list, false),
+                Some(Confirmation::Windows)
+            );
+        }
+    }
+
     #[test]
     fn retry_changes_only_pcm24_container_and_never_changes_capture_or_sample_rate() {
         let f = Format {

@@ -120,8 +120,13 @@ A format save queued during drag and drop waits for all pending assignments to s
 
 ### Shared-mode format reconciliation
 
-After a manual switch to 24-bit PCM or a return from 24 to 16, a conflicting Windows format and no matching traffic trigger a fresh identity check on just that Fadewire render terminal. [IsFormatSupported](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-isformatsupported) queries the endpoint with a stereo extensible format. No exclusive stream is opened. The code checks both three- and four-byte containers for 24-bit precision. A positive capability result alone does not confirm the requested shared format.
+After a manual switch to 24-bit or 32-bit integer PCM or a return from either to PCM16, the mixer rechecks the selected virtual playback terminal if the Windows format conflicts and traffic cannot confirm the change. [IsFormatSupported](https://learn.microsoft.com/en-us/windows/win32/api/audioclient/nf-audioclient-iaudioclient-isformatsupported) queries the endpoint with a stereo extensible format. No exclusive stream is opened. The code checks both three- and four-byte containers for 24-bit precision. A positive capability result alone does not confirm the requested shared format.
 
 The optional setter uses the [private IPolicyConfig ABI](https://github.com/fxsound2/fxsound-app/blob/main/audiopassthru/include/PolicyConfig.h) and verifies the selected format by reading the device property again. It runs only if the endpoint still belongs to the requested virtual slot and its previous format remains unchanged. Startup, rollback, physical devices, device defaults and capture endpoints are excluded. This interface is Windows-version dependent. The lastFormat report distinguishes an unsupported format from a policy failure and includes a numeric HRESULT when available.
 
 The Windows format operation runs on a dedicated MTA thread. A runtime worker may already be initialized as STA by the audio backend. [CoInitializeEx](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-coinitializeex) rejects switching models on such a thread with RPC_E_CHANGED_MODE (0x80010106). The format worker owns every COM interface it creates and releases them before leaving its apartment. Its caller joins it before committing a USB change or rolling back. Initialization failures and endpoint policy failures have separate error codes in the report.
+
+
+### Integer PCM32
+
+At 48 kHz, stereo PCM32 uses 384 bytes per millisecond. Its Windows descriptor requests the PCM subtype, 32 valid bits and a four-byte container. The sample size overlaps with float32 and padded PCM24. A conflicting Windows report with the same four-byte layout cannot be resolved by packet size alone. Fadewire uses the guarded shared-mode change and rechecks the endpoint. The mixer continues processing in float32, so a 32-bit integer cable does not provide a bit-exact round trip.

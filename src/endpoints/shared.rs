@@ -1,19 +1,26 @@
-//! Reconcile an explicit 16/24-bit playback change with the *same* Fadewire
+//! Reconcile an explicit integer PCM playback change with the *same* Fadewire
 //! terminal in Windows. Never choose a Windows default, write the registry,
 //! open an exclusive stream, or modify hardware and recording endpoints.
 use super::wave::DeviceFormat;
 use crate::usb::Format;
 
+// The Windows container and the USB subframe need not have the same size.
+// Only integer PCM can be passed to the PCM subtype builder. Float32 has
+// the same size as PCM32 but a different subtype and sample representation.
+fn pcm_containers(request: Format) -> &'static [u16] {
+    let enc = request.encoding;
+    match (enc.tag(), enc.precision(), enc.bytes()) {
+        (1, 16, 2) => &[2],
+        (1, 24, 3) => &[3, 4],
+        (1, 24, 4) => &[4, 3],
+        (1, 32, 4) => &[4],
+        _ => &[],
+    }
+}
+
 fn formats(request: Format) -> Vec<[u8; 40]> {
     // WAVEFORMATEXTENSIBLE, stereo front left/right, KSDATAFORMAT_SUBTYPE_PCM.
-    // The Windows container and the USB subframe need not have the same size.
-    let native = request.encoding.bytes() as u16;
-    let containers: &[u16] = match (request.encoding.precision(), native) {
-        (24, 3) => &[3, 4],
-        (24, 4) => &[4, 3],
-        (16, 2) => &[2],
-        _ => &[],
-    };
+    let containers = pcm_containers(request);
     containers
         .iter()
         .copied()
@@ -34,14 +41,17 @@ fn formats(request: Format) -> Vec<[u8; 40]> {
         .collect()
 }
 
-fn needs_change(slot: u32, request: Format, previous: DeviceFormat, now: DeviceFormat) -> bool {
+pub(crate) fn can_reconcile(slot: u32, request: Format, previous: DeviceFormat) -> bool {
     (1..=crate::usb::MAX_SLOT).contains(&slot)
-        && request.valid()
         && !crate::usb::capture(slot)
-        && (request.encoding.precision() == 24
-            || (previous.bits == 24 && request.encoding.precision() == 16))
-        && previous == now
-        && !now.matches(request)
+        && request.valid()
+        && !pcm_containers(request).is_empty()
+        && (request.encoding.precision() != 16 || matches!(previous.bits, 24 | 32))
+        && !previous.matches(request)
+}
+
+fn needs_change(slot: u32, request: Format, previous: DeviceFormat, now: DeviceFormat) -> bool {
+    previous == now && can_reconcile(slot, request, previous)
 }
 
 #[cfg(windows)]
@@ -110,7 +120,7 @@ mod windows_format {
         previous: DeviceFormat,
     ) -> Result<DeviceFormat, String> {
         let (raw, actual) = crate::endpoints::playback_target(id)?;
-        if actual != slot || !needs_change(slot, request, previous, previous) {
+        if actual != slot || !can_reconcile(slot, request, previous) {
             return Err("fw.err_selectCable".into());
         }
         with_format_mta(move || {
@@ -236,6 +246,60 @@ mod tests {
             f = f.alternate_playback(1).unwrap();
         }
     }
+    #[test]
+    fn pcm32_48khz_has_32_valid_bits_and_an_integer_subtype() {
+        let request: Format = serde_json::from_str(r#"{"encoding":"pcm32","rate":48000}"#).unwrap();
+        let float: Format = serde_json::from_str(r#"{"encoding":"float32","rate":48000}"#).unwrap();
+        assert_eq!(request.packet(), 384);
+        assert!(formats(float).is_empty());
+        let choices = formats(request);
+        assert_eq!(choices.len(), 1);
+        let b = &choices[0];
+        let selected = DeviceFormat::parse(b).unwrap();
+        assert_eq!(
+            (selected.bits, selected.container, selected.float),
+            (32, 32, false)
+        );
+        assert_eq!(&b[8..12], &384000u32.to_le_bytes());
+        assert_eq!(&b[12..14], &8u16.to_le_bytes());
+        assert_eq!(&b[24..28], &1u32.to_le_bytes());
+        assert!(selected.matches(request));
+        assert!(!selected.matches(float));
+        let padded = DeviceFormat {
+            bits: 24,
+            ..selected
+        };
+        let sixteen = DeviceFormat {
+            bits: 16,
+            container: 16,
+            ..selected
+        };
+        let float_device = DeviceFormat {
+            float: true,
+            ..selected
+        };
+        for id in [1, 2, 3, 4, 7] {
+            for previous in [sixteen, padded, float_device] {
+                assert!(needs_change(id, request, previous, previous));
+                assert!(!needs_change(id, request, previous, selected));
+                assert!(!can_reconcile(id, float, previous));
+            }
+            assert!(can_reconcile(id, Format::default(), selected));
+            assert!(!can_reconcile(id, request, selected));
+        }
+        for id in [0, 5, 6, 256] {
+            assert!(!can_reconcile(id, request, padded));
+        }
+        assert!(!can_reconcile(
+            1,
+            Format {
+                rate: 192000,
+                ..request
+            },
+            padded
+        ));
+    }
+
     #[test]
     fn only_a_still_conflicting_virtual_playback_device_can_change() {
         let f: Format = serde_json::from_str(r#"{"encoding":"pcm24","rate":48000}"#).unwrap();

@@ -520,6 +520,30 @@ mod tests {
         worker.join().unwrap().unwrap();
     }
     #[test]
+    fn game_pcm32_at_48khz_decodes_signed_integer_samples() {
+        let f = Format {
+            encoding: crate::usb::format::Encoding::Pcm32,
+            rate: 48000,
+        };
+        let played = Arc::new(Mutex::new(Vec::new()));
+        let output = played.clone();
+        let (mut client, worker) =
+            formatted_client(1, f, move |x| output.lock().unwrap().extend_from_slice(x));
+        let samples = [
+            0x40000000_i32.to_le_bytes(),
+            (-0x20000000_i32).to_le_bytes(),
+        ]
+        .concat()
+        .repeat(480);
+        client.write_all(&transfer(1, 5, &samples, 384)).unwrap();
+        let mut reply = [0; 208];
+        client.read_exact(&mut reply).unwrap();
+        assert_eq!(word(&reply, 24), 3840);
+        assert_eq!(*played.lock().unwrap(), [0.5, -0.25].repeat(480));
+        drop(client);
+        worker.join().unwrap().unwrap();
+    }
+    #[test]
     fn game_24bit_roundtrips_low_bits_in_both_containers_on_fresh_connections() {
         use crate::usb::format::Encoding::{Pcm24, Pcm24In32};
         for encoding in [Pcm24, Pcm24In32, Pcm24] {

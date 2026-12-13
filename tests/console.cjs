@@ -883,6 +883,69 @@ const { chromium } = require("playwright"),
       window.flows = {};
       devicesFixture.windows_formats = {};
     });
+    // Game starts on 24-bit PCM, Chat on 16. A 32-bit integer device
+    // must keep its actual format across a save, and rejection must roll back.
+    for (const [slot, prior, bits] of [
+      [1, "pcm24", 24],
+      [2, "pcm16", 16],
+    ]) {
+      await page.evaluate((id) => {
+        devicesFixture.windows_formats[id] = {
+          rate: 48000,
+          channels: 2,
+          bits: 32,
+          container: 32,
+          float: false,
+        };
+        window.confirmation = "windows";
+      }, slot);
+      await chooseCable(slot, "pcm32", "48000");
+      assert.deepEqual(
+        await page.evaluate(
+          (id) => [
+            savedCable(id),
+            formatConflict(id),
+            lastFormatCheck.windowsFormat.float,
+          ],
+          slot,
+        ),
+        [{ encoding: "pcm32", rate: 48000 }, false, false],
+      );
+      assert.match(
+        await page.textContent('[data-slot="' + slot + '"] .cable-label'),
+        /32 бита · 48 кГц/,
+      );
+      await page.evaluate(
+        ([id, bits]) => {
+          devicesFixture.windows_formats[id] = {
+            rate: 48000,
+            channels: 2,
+            bits,
+            container: bits === 24 ? 32 : 16,
+            float: false,
+          };
+        },
+        [slot, bits],
+      );
+      await chooseCable(slot, prior, "48000");
+      assert.equal(
+        await page.evaluate((id) => savedCable(id).encoding, slot),
+        prior,
+      );
+    }
+    await page.evaluate(() => {
+      window.rejectFormat = "pcm32";
+      window.formatError = "fw.err_formatUnsupported";
+    });
+    await chooseCable(1, "pcm32", "48000");
+    assert.equal(await page.evaluate(() => savedCable(1).encoding), "pcm24");
+    assert.match(await page.textContent("#notice"), /Драйвер отклонил/);
+    await click("#notice");
+    await page.evaluate(() => {
+      window.rejectFormat = "";
+      window.formatError = null;
+      devicesFixture.windows_formats = {};
+    });
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),
