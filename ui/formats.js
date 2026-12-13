@@ -137,10 +137,7 @@ function beginFormatChange(slot, format, adding) {
 // container is remembered locally per terminal and sampling rate.
 const playbackChecks = new Map();
 function wireFormat(slot, format) {
-  return slot !== 5 &&
-    slot !== 6 &&
-    format.encoding === "pcm24" &&
-    data.wide24?.[slot] === format.rate
+  return format.encoding === "pcm24" && data.wide24?.[slot] === format.rate
     ? { encoding: "pcm24in32", rate: format.rate }
     : format;
 }
@@ -172,6 +169,9 @@ function readPlaybackChecks(next) {
     }
   }
 }
+function captureConflict(slot) {
+  return (slot === 5 || slot === 6) && formatConflict(slot);
+}
 function retryFormat(slot) {
   return playbackChecks.get(slot)?.verified === false;
 }
@@ -185,7 +185,7 @@ function formatFields(slot) {
   return `<div class="cable-format" data-cable="${slot}">
     <label>${tr("bitDepth")}<select class="picker" data-encoding></select></label>
     <label>${tr("sampleRate")}<select class="picker" data-rate></select></label>
-    <p class="hint">${tr("theFormatOfFadewire")} ${slotLabel(slot)} ${tr("appliesToAllProfilesProcessingRuns")}</p>
+    <p class="hint">${slot === 5 ? tr("micCableHint") : slot === 6 ? tr("streamCableHint") : tr("theFormatOfFadewire") + " " + slotLabel(slot) + " " + tr("appliesToAllProfilesProcessingRuns")}</p>
     ${formatConflict(slot) ? `<p class="hint">${tr("windowsFormatMismatch")} · Windows ${windowsFormatLabel(slot)}</p>` : ""}
     <div class="cable-limits"><span class="hint" data-maximum></span><button type="button" class="plain" data-reset-formats hidden></button></div>
     <p class="hint" data-reconnect hidden>${tr("audioWillPauseBrieflyWhenThe")}</p>
@@ -201,7 +201,10 @@ function bindFormat(parent, apply) {
     submit = apply || parent.querySelector("#apply-channel");
   const read = () => ({ encoding: encoding.value, rate: Number(rate.value) });
   const changed = () => {
-    const unchanged = sameCable(read(), previous) && !retryFormat(slot);
+    const unchanged =
+      sameCable(read(), previous) &&
+      !retryFormat(slot) &&
+      !captureConflict(slot);
     const invalid = !rate.value || !encoding.value;
     box.querySelector("[data-reconnect]").hidden = unchanged || invalid;
     submit.disabled = busy || invalid || (!!apply && unchanged);
@@ -271,7 +274,8 @@ async function changeCable(slot, format, newChannel = null) {
     !newChannel &&
     sameCable(savedCable(slot), format) &&
     sameCable(devices.formats?.[slot], format) &&
-    !retryFormat(slot)
+    !retryFormat(slot) &&
+    !captureConflict(slot)
   )
     return;
   if (newChannel && !native)
@@ -332,6 +336,17 @@ async function changeCable(slot, format, newChannel = null) {
         !sameCable(format, next.formats?.[slot])
       )
         rememberRejection(slot, format);
+      if (
+        !restored &&
+        (slot === 5 || slot === 6) &&
+        format.encoding === "pcm24"
+      ) {
+        if (next.formats?.[slot]?.encoding === "pcm24in32") {
+          data.wide24 ??= {};
+          data.wide24[slot] = format.rate;
+        } else if (data.wide24?.[slot] === format.rate)
+          delete data.wide24[slot];
+      }
       inventory(next);
       if (live) {
         activeGraph.attached[slot] = endpoint(slot);

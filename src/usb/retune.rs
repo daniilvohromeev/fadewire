@@ -151,12 +151,11 @@ fn replace(
             }
         }
         // An explicitly requested change can leave Windows pointing at a
-        // previous device format. Update only that validated virtual output,
+        // previous device format. Update only that validated virtual terminal,
         // never as a side effect of boot, probing, or rollback.
         #[cfg(windows)]
         if explicit
             && !restoring
-            && !capture(slot)
             && confirmation(&next.port, &current, false).is_none()
             && next.port.online.load(Acquire)
             && let Some(id) = current.sockets.get(&slot)
@@ -173,7 +172,6 @@ fn replace(
     }
 }
 fn try_layouts<T>(
-    slot: u32,
     format: Format,
     mut open: impl FnMut(Format) -> Result<T, String>,
 ) -> Result<T, String> {
@@ -184,7 +182,7 @@ fn try_layouts<T>(
                 "fw.err_deviceFormat" | "fw.err_formatUnsupported"
             ) || e.starts_with("fw.err_offline|") =>
         {
-            if let Some(alternate) = format.alternate_playback(slot) {
+            if let Some(alternate) = format.alternate_pcm24() {
                 // Only report a permanent rejection if both layouts got
                 // that verdict. A timeout on either layout stays retryable.
                 match open(alternate) {
@@ -281,7 +279,7 @@ impl Hub {
                 return replace(id, requested, true, deadline, false);
             }
             restoring = true;
-            try_layouts(id, requested, |f| replace(id, f, false, deadline, true))
+            try_layouts(requested, |f| replace(id, f, false, deadline, true))
         })
     }
     fn replace_one(
@@ -517,7 +515,7 @@ mod tests {
                 "fw.err_formatUnsupported",
             ),
         ] {
-            let error = try_layouts::<()>(1, request, |f| {
+            let error = try_layouts::<()>(request, |f| {
                 Err(if f == request { first } else { last }.to_owned())
             })
             .unwrap_err();
@@ -533,7 +531,7 @@ mod tests {
         };
         for id in [1, 2, 3, 4, 7] {
             let mut tried = vec![];
-            let layout = try_layouts(id, f, |x| {
+            let layout = try_layouts(f, |x| {
                 tried.push(x);
                 if x == f {
                     Err("fw.err_deviceFormat".into())
@@ -552,13 +550,36 @@ mod tests {
         }
         let mut calls = 0;
         assert!(
-            try_layouts::<()>(1, f, |_| {
+            try_layouts::<()>(f, |_| {
                 calls += 1;
                 Err("fw.err_releaseTimeout".into())
             })
             .is_err()
         );
         assert_eq!(calls, 1);
+    }
+    #[test]
+    fn both_capture_layouts_must_fail_before_rejecting_pcm24() {
+        let requested = Format {
+            encoding: format::Encoding::Pcm24,
+            rate: 48000,
+        };
+        for id in [MIC, STREAM] {
+            let mut tried = vec![];
+            let actual = try_layouts(requested, |f| {
+                assert!(capture(id));
+                tried.push(f);
+                if f == requested {
+                    Err("fw.err_formatUnsupported".to_owned())
+                } else {
+                    Ok(f)
+                }
+            })
+            .unwrap();
+            assert_eq!(actual.encoding, format::Encoding::Pcm24In32);
+            assert_eq!(tried.len(), 2);
+            assert!(requested.alternate_playback(id).is_none());
+        }
     }
     #[test]
     fn pcm16_16khz_accepts_a_missing_property_but_requires_evidence_for_a_conflict() {
@@ -704,6 +725,70 @@ mod tests {
         drop(game);
         assert!(hub.bind(1, |_| {}).is_ok());
     }
+    #[test]
+    fn live_mic_and_stream_retune_independently_at_the_48khz_mix_clock() {
+        use format::Encoding::*;
+        for (slot, other) in [(MIC, STREAM), (STREAM, MIC)] {
+            let hub = Hub::default();
+            for id in [slot, other] {
+                hub.0
+                    .lock()
+                    .unwrap()
+                    .insert(id, attached(id, Format::default()));
+            }
+            let independent = hub.bind(other, |x| x.fill(-0.25)).unwrap();
+            let original = independent.0.port.lock().unwrap().clone();
+            let count = Arc::new(AtomicUsize::new(0));
+            let seen = count.clone();
+            let link = hub
+                .bind(slot, move |x| {
+                    seen.fetch_add(x.len() / 2, Release);
+                    x.fill(0.5);
+                })
+                .unwrap();
+            for (encoding, rate) in [
+                (Pcm24, 48000),
+                (Pcm32, 48000),
+                (Pcm24In32, 48000),
+                (Pcm16, 48000),
+                (Pcm16, 44100),
+                (Pcm16, 16000),
+                (Pcm24, 96000),
+            ] {
+                let target = Format { encoding, rate };
+                let report = hub
+                    .replace_one(slot, target, |id, f| {
+                        let mut still_playing = [0.; 960];
+                        original.process(&mut still_playing);
+                        assert!(still_playing.iter().all(|&s| s == -0.25));
+                        let fresh = attached(id, f);
+                        let mut devices = inventory_with(id);
+                        devices.windows_formats.insert(
+                            id,
+                            crate::endpoints::wave::DeviceFormat {
+                                rate,
+                                channels: 2,
+                                bits: u16::from(encoding.precision()),
+                                container: (encoding.bytes() * 8) as u16,
+                                float: false,
+                            },
+                        );
+                        let proof = confirmation(&fresh.port, &devices, false).unwrap();
+                        Ok((fresh, devices, proof))
+                    })
+                    .unwrap();
+                assert!(!report.restored);
+                assert_eq!(report.devices.formats[&slot], target);
+                assert_eq!(report.devices.formats[&other], Format::default());
+                assert!(Arc::ptr_eq(&original, &independent.0.port.lock().unwrap()));
+                let mut out = vec![0.; rate as usize / 50];
+                link.0.port.lock().unwrap().process(&mut out);
+                assert_eq!(count.swap(0, Release), 480);
+                assert!((out.last().unwrap() - 0.5).abs() < 0.0001);
+            }
+        }
+    }
+
     #[test]
     fn failed_restore_is_visible_to_the_engine() {
         let hub = Hub::default();

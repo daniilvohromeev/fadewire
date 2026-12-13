@@ -183,6 +183,7 @@ struct Tap {
     b: Frame,
     ready: bool,
     target: usize,
+    extra: usize,
     gain: f32,
     fill_error: f64,
     waiting: usize,
@@ -197,6 +198,7 @@ impl Tap {
             rx,
             ratio,
             target,
+            extra: 0,
             phase: 0.,
             a: [0.; 2],
             b: [0.; 2],
@@ -235,7 +237,7 @@ impl Tap {
         }
         let needed = (frames as f64 * self.ratio).ceil() as usize;
         let fill = self.rx.slots();
-        self.stats.fill.store(fill as u32, Relaxed);
+        self.stats.mark_read(fill);
         if !self.ready {
             // Let short sounds finish even if no further USB requests arrive.
             self.waiting = if fill == self.last_fill && fill > 0 {
@@ -244,8 +246,8 @@ impl Tap {
                 0
             };
             self.last_fill = fill;
-            let prefill =
-                (needed.max(self.target) + self.target + 2).min(self.rx.buffer().capacity());
+            let prefill = (needed.max(self.target) + self.target + self.extra + 2)
+                .min(self.rx.buffer().capacity());
             if fill < 2 || (fill < prefill && self.waiting < 2 * self.target) {
                 return None;
             }
@@ -253,7 +255,7 @@ impl Tap {
         }
         // Ignore packet-sized fluctuations. Correct only a sustained clock
         // mismatch, and leave an exactly matched 48 kHz stream untouched.
-        let error = fill as f64 - (needed + 2 * self.target) as f64;
+        let error = fill as f64 - (needed + 2 * self.target + self.extra) as f64;
         let alpha = (needed as f64 / 24000.).min(1.);
         self.fill_error += alpha * (error - self.fill_error);
         let excess = (self.fill_error.abs() - self.target as f64 / 2.).max(0.);
@@ -306,9 +308,11 @@ fn mixer(
                 || previous.is_none() && taps.iter().any(|t| t.rx.slots() > STALE_FRAMES)
             {
                 for t in &mut taps {
-                    for _ in 0..t.rx.slots() {
-                        let _ = t.rx.pop();
+                    if let Ok(stale) = t.rx.read_chunk(t.rx.slots()) {
+                        stale.commit_all();
                     }
+                    t.extra = 0;
+                    t.stats.extra_frames.store(0, Relaxed);
                     t.reset();
                     t.primed = false;
                 }
@@ -356,6 +360,13 @@ fn mixer(
                 t.stats.shortages.fetch_add(1, Relaxed);
             }
             if available <= frames {
+                // A late capture burst can otherwise cause repeated drains.
+                // Grow only this call's virtual microphone queue. Never add
+                // latency to the personal mix, other strips or OBS.
+                if bus == 2 && n == shared.mic {
+                    t.extra = (t.extra + RESERVE).min(2 * RESERVE);
+                    t.stats.extra_frames.store(t.extra as u32, Relaxed);
+                }
                 t.reset();
             }
         }
@@ -380,14 +391,24 @@ fn mixer(
 }
 struct Sink {
     queue: Producer<Frame>,
-    // A USB recording endpoint is idle until a voice or streaming app opens it.
+    stats: Arc<health::Queue>,
+    missed: u32,
     on_demand: bool,
     broadcast: bool,
 }
 impl Sink {
-    fn send(&mut self, frame: Frame, drops: &AtomicU32) {
-        if self.queue.push(frame).is_err() && !self.on_demand {
-            drops.fetch_add(1, Relaxed);
+    fn send(&mut self, frame: Frame) {
+        if self.queue.push(frame).is_err() {
+            self.missed += 1;
+        }
+    }
+    fn finish(&mut self, drops: &AtomicU32) {
+        // Count per block, not per sample. A stopped capture endpoint
+        // does not pull data and must not inflate active overflow counters.
+        let missed = std::mem::take(&mut self.missed);
+        if missed > 0 && (!self.on_demand || self.stats.reading()) {
+            self.stats.drops.fetch_add(missed, Relaxed);
+            drops.fetch_add(missed, Relaxed);
         }
     }
 }
@@ -485,11 +506,14 @@ impl ChannelInput {
                     } else {
                         y
                     };
-                    sink.send(frame, &self.shared.drops);
+                    sink.send(frame);
                 }
             }
             self.last[..channels_used].copy_from_slice(&frame[..channels_used]);
             self.phase -= 1.;
+        }
+        for sink in &mut self.tx {
+            sink.finish(&self.shared.drops);
         }
         // Mic metering is independent of sidetone and of the stream destination.
         if is_mic {
@@ -501,9 +525,22 @@ impl ChannelInput {
     fn connect(mut self, dev: Device, config: StreamConfig) -> Response<Stream> {
         let channels = config.channels as usize;
         let error = self.shared.clone();
+        let rate = config.sample_rate as u64;
+        let mut previous = None::<(std::time::Instant, u64)>;
         dev.build_input_stream(
             &config,
-            move |data: &[f32], _| self.feed(data, channels),
+            move |data: &[f32], _| {
+                let start = std::time::Instant::now();
+                let period = (data.len() / channels) as u64 * 1_000_000 / rate;
+                let gap = previous.replace((start, period)).map(|(last, expected)| {
+                    (start.duration_since(last).as_micros() as u64, expected)
+                });
+                self.feed(data, channels);
+                self.shared
+                    .health
+                    .mic
+                    .record(start.elapsed().as_micros() as u64, period, gap);
+            },
             move |_| error.failed.store(true, Relaxed),
             None,
         )
@@ -632,12 +669,15 @@ impl Engine {
             for (j, (i, _, _, _)) in sources.iter().enumerate() {
                 if indices.contains(i) {
                     let (tx, rx) = RingBuffer::new(QUEUE_FRAMES);
+                    let tap = Tap::new(*i, rx, 48000. / rate as f64, RESERVE);
                     sinks[j].push(Sink {
                         queue: tx,
+                        stats: tap.stats.clone(),
+                        missed: 0,
                         on_demand: bus != 0 && name != bridge::ENDPOINT,
                         broadcast: bus == 1,
                     });
-                    taps.push(Tap::new(*i, rx, 48000. / rate as f64, RESERVE));
+                    taps.push(tap);
                 }
             }
             let reference = if bus == 0 && name == r.monitor && !r.microphone.is_empty() {
@@ -890,11 +930,15 @@ mod tests {
             i: 0,
             tx: vec![
                 Sink {
+                    stats: Default::default(),
+                    missed: 0,
                     queue: personal,
                     on_demand: false,
                     broadcast: false,
                 },
                 Sink {
+                    stats: Default::default(),
+                    missed: 0,
                     queue: stream,
                     on_demand: true,
                     broadcast: true,
@@ -928,6 +972,8 @@ mod tests {
             let mut input = ChannelInput {
                 i: 4,
                 tx: vec![Sink {
+                    stats: Default::default(),
+                    missed: 0,
                     queue: tx,
                     on_demand: false,
                     broadcast: false,
@@ -955,6 +1001,8 @@ mod tests {
             tx: vec![tx, tx2]
                 .into_iter()
                 .map(|queue| Sink {
+                    stats: Default::default(),
+                    missed: 0,
                     queue,
                     on_demand: false,
                     broadcast: false,
@@ -996,6 +1044,8 @@ mod tests {
             tx: vec![mic, obs]
                 .into_iter()
                 .map(|queue| Sink {
+                    stats: Default::default(),
+                    missed: 0,
                     queue,
                     on_demand: true,
                     broadcast: false,
@@ -1044,12 +1094,15 @@ mod tests {
         let shared = state();
         let (queue, rx) = RingBuffer::new(8192);
         let mut sink = Sink {
+            stats: Default::default(),
+            missed: 0,
             queue,
             on_demand: true,
             broadcast: false,
         };
         for _ in 0..9600 {
-            sink.send([0.75; 2], &shared.drops);
+            sink.send([0.75; 2]);
+            sink.finish(&shared.drops);
         }
         assert_eq!(shared.drops.load(Relaxed), 0);
         let mut read = mixer(2, 2, vec![Tap::new(4, rx, 1., 480)], shared, None);
@@ -1164,6 +1217,77 @@ mod tests {
         assert_eq!(errors, 0);
     }
     #[test]
+    fn discord_mic_recovers_from_repeated_two_period_capture_delays() {
+        let (mut tx, rx) = RingBuffer::new(QUEUE_FRAMES);
+        let tap = Tap::new(4, rx, 1., RESERVE);
+        let stats = tap.stats.clone();
+        let mut render = mixer(2, 2, vec![tap], state(), None);
+        let mut out = [0.; 960];
+        let mut gaps = 0;
+        for k in 0..1200 {
+            let blocks = match k % 40 {
+                10 | 11 => 0,
+                12 => 3,
+                _ => 1,
+            };
+            for _ in 0..blocks * 480 {
+                tx.push([0.25; 2]).unwrap();
+            }
+            render(&mut out);
+            if k >= 40 && out.iter().any(|x| *x < 0.24) {
+                gaps += 1;
+            }
+        }
+        let shortages = stats.shortages.load(Relaxed);
+        let restarts = stats.restarts.load(Relaxed);
+        eprintln!(
+            "mic jitter: {gaps} affected blocks after warmup, {shortages} short, {restarts} restarts"
+        );
+        assert_eq!(gaps, 0);
+        assert!(shortages <= 1 && restarts <= 1);
+        assert_eq!(stats.extra_frames.load(Relaxed), 480);
+    }
+    #[test]
+    fn only_a_reading_capture_queue_counts_overflow_and_the_mic_reserve_is_bounded() {
+        let shared = state();
+        let (tx, rx) = RingBuffer::new(2048);
+        let tap = Tap::new(4, rx, 1., RESERVE);
+        let stats = tap.stats.clone();
+        let mut sink = Sink {
+            queue: tx,
+            stats: stats.clone(),
+            missed: 0,
+            on_demand: true,
+            broadcast: false,
+        };
+        for _ in 0..2200 {
+            sink.send([0.; 2]);
+        }
+        sink.finish(&shared.drops);
+        assert_eq!(shared.drops.load(Relaxed), 0);
+        let mut render = mixer(2, 2, vec![tap], shared.clone(), None);
+        let mut output = [0.; 960];
+        render(&mut output);
+        let free = sink.queue.slots();
+        for _ in 0..free + 7 {
+            sink.send([0.25; 2]);
+        }
+        sink.finish(&shared.drops);
+        assert_eq!(shared.drops.load(Relaxed), 7);
+        assert_eq!(stats.drops.load(Relaxed), 7);
+        for _ in 0..4 {
+            while sink.queue.slots() > 0 {
+                sink.send([0.25; 2]);
+            }
+            for _ in 0..6 {
+                render(&mut output);
+            }
+        }
+        assert_eq!(stats.extra_frames.load(Relaxed), 960);
+        assert_eq!(stats.peak_frames.load(Relaxed), 2048);
+    }
+
+    #[test]
     fn separate_clocks_preserve_tone_and_silence() {
         for (src_rate, dst_rate) in [
             (44100, 48000),
@@ -1176,6 +1300,8 @@ mod tests {
             let mut input = ChannelInput {
                 i: 0,
                 tx: vec![Sink {
+                    stats: Default::default(),
+                    missed: 0,
                     queue,
                     on_demand: false,
                     broadcast: false,
@@ -1312,6 +1438,8 @@ mod tests {
             phase: 0.,
             last: [0.; 8],
             tx: vec![Sink {
+                stats: Default::default(),
+                missed: 0,
                 queue,
                 on_demand: false,
                 broadcast: false,

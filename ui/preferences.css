@@ -648,3 +648,28 @@ span.empty-tile {
     animation: none;
   }
 }
+
+#queue-report table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#queue-report th,
+#queue-report td {
+  padding: 8px 3px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#queue-report th {
+  font-weight: 500;
+  color: var(--quiet);
+}
+#queue-report th:first-child {
+  text-align: left;
+  width: 45%;
+}
+#queue-report tbody th {
+  color: var(--text);
+}

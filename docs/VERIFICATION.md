@@ -1,6 +1,6 @@
-# Verification · 0.12.12-alpha.34
+# Verification · 0.12.13-alpha.35
 
-Versions 0.9 to 0.12 are cumulative. Alpha 34 extends shared-mode format reconciliation to 32-bit integer PCM playback. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 35 adds microphone buffering, queue diagnostics and recording format reconciliation. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -58,3 +58,9 @@ The Windows-only regression test `format_worker_from_sta_avoids_rpc_e_changed_mo
 The alpha 34 tests verify a 48 kHz stereo PCM32 descriptor, a signed USB/IP sample transfer, and rejection of the wrong precision or subtype when packet sizes coincide. Browser fixtures switch Game and Chat to PCM32 and back to the original 24/16-bit settings. A simulated driver rejection preserves the previous choice. On a Windows audio PC check a live 24 → 32 → 24 bit switch at 48 kHz, the Windows endpoint format, and playback after a restart. This device test is outstanding.
 
 Filter tests isolate a PCM32 / 48 kHz rejection on Game from other rates, Chat and float32. They verify persistence, removal of an encoding only when every rate was rejected, retry after a transient failure, and a per-channel reset without a USB operation. A mixed unsupported/temporary result for two PCM24 layouts stays retryable.
+
+### Alpha 35
+
+Run `cargo test --locked discord_mic_recovers -- --nocapture`. This synthetic 12-second test delays two 10 ms microphone deliveries every 400 ms and catches up on the next callback. Before adaptation it produced 30 short blocks and 30 re-primes. With adaptation it produced one of each and no attenuated blocks after the first 400 ms. These are deterministic mixer observations, not measurements from a live Discord session.
+
+Loopback USB/IP tests check signed stereo capture through both recording slots. Fixtures switch each terminal across 16, 24 and 32 bits and back to 16, test fractional rates and verify the other terminal keeps playing. Browser tests cover the two controls and per-slot rejection lists. Physical checks still needed include live Discord and OBS, Windows device format readback and call latency with effects on and off.

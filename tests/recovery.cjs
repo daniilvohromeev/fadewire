@@ -39,6 +39,25 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
     await page.waitForTimeout(1150);
     await page.screenshot({ path: path.join(dir, "health-en.png") });
     const report = JSON.parse(await page.evaluate(() => reportText));
+    assert.equal(report.elapsedMs, 75000);
+    assert.equal(report.micTiming.late, 1);
+    const micQueue = report.outputs.find((o) => o.destination === "mic")
+      .queues[0];
+    assert.deepEqual(
+      [micQueue.slot, micQueue.drops, micQueue.extra_frames],
+      [5, 1, 480],
+    );
+    await click("#health-queues summary");
+    const queueTable = page.locator("#queue-report table");
+    assert.match(await queueTable.textContent(), /Fadewire Mic/);
+    await queueTable.scrollIntoViewIfNeeded();
+    assert.equal(
+      await queueTable.evaluate(
+        (el) => el.scrollWidth <= el.parentElement.clientWidth + 1,
+      ),
+      true,
+    );
+    await page.screenshot({ path: path.join(dir, "health-queues.png") });
     assert.equal(report.shortages, 2);
     assert.equal(report.restarts, 1);
     assert.equal(report.drops, 4);

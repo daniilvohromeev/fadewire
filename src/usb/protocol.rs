@@ -520,6 +520,35 @@ mod tests {
         worker.join().unwrap().unwrap();
     }
     #[test]
+    fn capture_mic_and_stream_keep_signed_stereo_samples_across_formats() {
+        use crate::usb::format::Encoding::*;
+        for slot in [crate::usb::MIC, crate::usb::STREAM] {
+            for encoding in [Pcm16, Pcm24, Pcm32, Pcm24In32, Pcm16] {
+                let f = Format {
+                    encoding,
+                    rate: 48000,
+                };
+                let (mut client, worker) = formatted_client(slot, f, |x| {
+                    for pair in x.chunks_exact_mut(2) {
+                        pair.copy_from_slice(&[0.5, -0.25]);
+                    }
+                });
+                client
+                    .write_all(&transfer(slot, 5, &[], f.packet() as u32))
+                    .unwrap();
+                let mut reply = vec![0; 48 + 10 * f.packet() + 160];
+                client.read_exact(&mut reply).unwrap();
+                assert_eq!(word(&reply, 24) as usize, 10 * f.packet());
+                for pair in reply[48..48 + 10 * f.packet()].chunks_exact(f.frame()) {
+                    assert_eq!(encoding.decode(pair), 0.5);
+                    assert_eq!(encoding.decode(&pair[encoding.bytes()..]), -0.25);
+                }
+                drop(client);
+                worker.join().unwrap().unwrap();
+            }
+        }
+    }
+    #[test]
     fn game_pcm32_at_48khz_decodes_signed_integer_samples() {
         let f = Format {
             encoding: crate::usb::format::Encoding::Pcm32,

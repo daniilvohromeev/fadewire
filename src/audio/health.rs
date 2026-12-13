@@ -7,7 +7,7 @@ use std::sync::{
     atomic::{AtomicU32, AtomicU64, Ordering::Relaxed},
 };
 
-struct Signal {
+pub(super) struct Signal {
     start: std::time::Instant,
     last: AtomicU64,
 }
@@ -24,18 +24,33 @@ impl Signal {
         1 + self.start.elapsed().as_millis() as u64
     }
     fn active(&self) -> bool {
+        self.recent(1500)
+    }
+    fn recent(&self, ms: u64) -> bool {
         let last = self.last.load(Relaxed);
-        last != 0 && self.now().saturating_sub(last) < 1500
+        last != 0 && self.now().saturating_sub(last) < ms
     }
 }
 #[derive(Default)]
 pub(super) struct Queue {
     signal: Signal,
+    read: Signal,
+    pub drops: AtomicU32,
+    pub peak_frames: AtomicU32,
+    pub extra_frames: AtomicU32,
     pub fill: AtomicU32,
     pub shortages: AtomicU32,
     pub restarts: AtomicU32,
 }
 impl Queue {
+    pub fn mark_read(&self, frames: usize) {
+        self.read.last.store(self.read.now(), Relaxed);
+        self.fill.store(frames as u32, Relaxed);
+        self.peak_frames.fetch_max(frames as u32, Relaxed);
+    }
+    pub fn reading(&self) -> bool {
+        self.read.recent(100)
+    }
     pub fn mark_signal(&self) {
         self.signal.last.store(self.signal.now(), Relaxed);
     }
@@ -69,7 +84,11 @@ impl Destination {
                 .map(|(index, q)| QueueInfo {
                     index: *index,
                     signal: q.signal.active(),
-                    frames: q.fill.load(Relaxed),
+                    frames: if q.reading() { q.fill.load(Relaxed) } else { 0 },
+                    drops: q.drops.load(Relaxed),
+                    peak_frames: q.peak_frames.load(Relaxed),
+                    extra_frames: q.extra_frames.load(Relaxed),
+                    reading: q.reading(),
                     shortages: q.shortages.load(Relaxed),
                     restarts: q.restarts.load(Relaxed),
                 })
@@ -78,7 +97,53 @@ impl Destination {
     }
 }
 #[derive(Default)]
+pub(super) struct MicTiming {
+    peak_us: AtomicU32,
+    peak_gap_us: AtomicU32,
+    late: AtomicU32,
+    over_budget: AtomicU32,
+    blocks: AtomicU32,
+}
+impl MicTiming {
+    pub fn record(&self, elapsed_us: u64, period_us: u64, gap: Option<(u64, u64)>) {
+        self.blocks.fetch_add(1, Relaxed);
+        self.peak_us
+            .fetch_max(elapsed_us.min(u32::MAX as u64) as u32, Relaxed);
+        if period_us > 0 && elapsed_us > period_us {
+            self.over_budget.fetch_add(1, Relaxed);
+        }
+        if let Some((actual, expected)) = gap {
+            self.peak_gap_us
+                .fetch_max(actual.min(u32::MAX as u64) as u32, Relaxed);
+            // Wall clock callback gaps are scheduling evidence. They are
+            // not a count of lost samples or a WASAPI discontinuity flag.
+            if expected > 0 && actual > expected + expected.max(5000) {
+                self.late.fetch_add(1, Relaxed);
+            }
+        }
+    }
+    fn snapshot(&self) -> MicInfo {
+        MicInfo {
+            blocks: self.blocks.load(Relaxed),
+            peak_us: self.peak_us.load(Relaxed),
+            peak_gap_us: self.peak_gap_us.load(Relaxed),
+            late: self.late.load(Relaxed),
+            over_budget: self.over_budget.load(Relaxed),
+        }
+    }
+}
+#[derive(Serialize)]
+struct MicInfo {
+    blocks: u32,
+    peak_us: u32,
+    peak_gap_us: u32,
+    late: u32,
+    over_budget: u32,
+}
+#[derive(Default)]
 pub(super) struct Health {
+    pub(super) clock: Signal,
+    pub mic: MicTiming,
     pub outputs: Mutex<Vec<Arc<Destination>>>,
     pub mic_rate: Option<u32>,
 }
@@ -87,6 +152,10 @@ struct QueueInfo {
     signal: bool,
     index: usize,
     frames: u32,
+    peak_frames: u32,
+    extra_frames: u32,
+    drops: u32,
+    reading: bool,
     shortages: u32,
     restarts: u32,
 }
@@ -107,6 +176,8 @@ pub struct Diagnostics {
     failed: bool,
     drops: u32,
     mic_rate: Option<u32>,
+    mic_timing: Option<MicInfo>,
+    elapsed_ms: u64,
     outputs: Vec<OutputInfo>,
     cpu_ms: Option<u64>,
     memory_bytes: Option<usize>,
@@ -126,6 +197,8 @@ impl Engine {
             report.failed = s.failed.load(Relaxed);
             report.drops = s.drops.load(Relaxed);
             report.mic_rate = s.health.mic_rate;
+            report.elapsed_ms = s.health.clock.now() - 1;
+            report.mic_timing = report.mic_rate.map(|_| s.health.mic.snapshot());
             report.outputs = s
                 .health
                 .outputs
@@ -176,6 +249,19 @@ fn resources() -> (Option<u64>, Option<usize>) {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn slow_mic_processing_and_input_delivery_are_separate_counters() {
+        let timing = super::MicTiming::default();
+        timing.record(200, 10000, None);
+        timing.record(12500, 10000, Some((10500, 10000)));
+        timing.record(220, 10000, Some((30000, 10000)));
+        let snapshot = timing.snapshot();
+        assert_eq!(
+            (snapshot.blocks, snapshot.late, snapshot.over_budget),
+            (3, 1, 1)
+        );
+        assert_eq!((snapshot.peak_us, snapshot.peak_gap_us), (12500, 30000));
+    }
     #[test]
     fn idle_snapshot_does_not_invent_outputs() {
         let d = super::Engine::default().diagnostics().unwrap();

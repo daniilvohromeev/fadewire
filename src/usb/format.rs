@@ -37,6 +37,9 @@ impl Format {
         if super::capture(slot) {
             return None;
         }
+        self.alternate_pcm24()
+    }
+    pub fn alternate_pcm24(self) -> Option<Self> {
         let encoding = match self.encoding {
             Encoding::Pcm24 => Encoding::Pcm24In32,
             Encoding::Pcm24In32 => Encoding::Pcm24,

@@ -1,15 +1,16 @@
-//! Reconcile an explicit integer PCM playback change with the *same* Fadewire
+//! Reconcile an explicit format change with the same virtual Fadewire
 //! terminal in Windows. Never choose a Windows default, write the registry,
-//! open an exclusive stream, or modify hardware and recording endpoints.
+//! open an exclusive stream, or modify physical hardware.
 use super::wave::DeviceFormat;
 use crate::usb::Format;
 
 // The Windows container and the USB subframe need not have the same size.
-// Only integer PCM can be passed to the PCM subtype builder. Float32 has
-// the same size as PCM32 but a different subtype and sample representation.
-fn pcm_containers(request: Format) -> &'static [u16] {
+// Use the IEEE float subtype for float32 and PCM for unsigned USB PCM8.
+fn containers_for(request: Format) -> &'static [u16] {
     let enc = request.encoding;
     match (enc.tag(), enc.precision(), enc.bytes()) {
+        (2, 8, 1) => &[1],
+        (3, 32, 4) => &[4],
         (1, 16, 2) => &[2],
         (1, 24, 3) => &[3, 4],
         (1, 24, 4) => &[4, 3],
@@ -19,9 +20,9 @@ fn pcm_containers(request: Format) -> &'static [u16] {
 }
 
 fn formats(request: Format) -> Vec<[u8; 40]> {
-    // WAVEFORMATEXTENSIBLE, stereo front left/right, KSDATAFORMAT_SUBTYPE_PCM.
-    let containers = pcm_containers(request);
-    containers
+    // WAVEFORMATEXTENSIBLE, stereo front left/right.
+    let containers = containers_for(request);
+    let mut candidates: Vec<_> = containers
         .iter()
         .copied()
         .map(|bytes| {
@@ -35,18 +36,33 @@ fn formats(request: Format) -> Vec<[u8; 40]> {
             b[16..18].copy_from_slice(&22u16.to_le_bytes());
             b[18..20].copy_from_slice(&u16::from(request.encoding.precision()).to_le_bytes());
             b[20..24].copy_from_slice(&3u32.to_le_bytes());
-            b[24..].copy_from_slice(&[1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]);
+            let subtype = if request.encoding.tag() == 3 { 3 } else { 1 };
+            b[24..].copy_from_slice(&[
+                subtype, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113,
+            ]);
             b
         })
-        .collect()
+        .collect();
+    // Also check the original WAVEFORMATEX representation for stereo PCM.
+    // The sample precision, rate and frame size stay identical.
+    if matches!(request.encoding.precision(), 8 | 16)
+        && let Some(&first) = candidates.first()
+    {
+        let mut pcm = first;
+        pcm[..2].copy_from_slice(&1u16.to_le_bytes());
+        pcm[16..].fill(0);
+        candidates.push(pcm);
+    }
+    candidates
 }
 
 pub(crate) fn can_reconcile(slot: u32, request: Format, previous: DeviceFormat) -> bool {
     (1..=crate::usb::MAX_SLOT).contains(&slot)
-        && !crate::usb::capture(slot)
         && request.valid()
-        && !pcm_containers(request).is_empty()
-        && (request.encoding.precision() != 16 || matches!(previous.bits, 24 | 32))
+        && !containers_for(request).is_empty()
+        && (crate::usb::capture(slot)
+            || (request.encoding.tag() == 1
+                && (request.encoding.precision() != 16 || matches!(previous.bits, 24 | 32))))
         && !previous.matches(request)
 }
 
@@ -119,7 +135,7 @@ mod windows_format {
         request: Format,
         previous: DeviceFormat,
     ) -> Result<DeviceFormat, String> {
-        let (raw, actual) = crate::endpoints::playback_target(id)?;
+        let (raw, actual) = crate::endpoints::virtual_target(id, crate::usb::capture(slot))?;
         if actual != slot || !can_reconcile(slot, request, previous) {
             return Err("fw.err_selectCable".into());
         }
@@ -251,7 +267,11 @@ mod tests {
         let request: Format = serde_json::from_str(r#"{"encoding":"pcm32","rate":48000}"#).unwrap();
         let float: Format = serde_json::from_str(r#"{"encoding":"float32","rate":48000}"#).unwrap();
         assert_eq!(request.packet(), 384);
-        assert!(formats(float).is_empty());
+        assert!(
+            DeviceFormat::parse(&formats(float)[0])
+                .unwrap()
+                .matches(float)
+        );
         let choices = formats(request);
         assert_eq!(choices.len(), 1);
         let b = &choices[0];
@@ -287,7 +307,7 @@ mod tests {
             assert!(can_reconcile(id, Format::default(), selected));
             assert!(!can_reconcile(id, request, selected));
         }
-        for id in [0, 5, 6, 256] {
+        for id in [0, 256] {
             assert!(!can_reconcile(id, request, padded));
         }
         assert!(!can_reconcile(
@@ -300,6 +320,37 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn virtual_mic_and_stream_apply_both_bit_depth_directions_and_rate_only_changes() {
+        let mut current = DeviceFormat {
+            channels: 2,
+            rate: 48000,
+            bits: 16,
+            container: 16,
+            float: false,
+        };
+        for (enc, rate) in [
+            ("pcm24", 48000),
+            ("pcm32", 48000),
+            ("pcm24", 48000),
+            ("pcm16", 48000),
+            ("pcm16", 44100),
+            ("pcm16", 16000),
+            ("float32", 48000),
+            ("pcm8", 22050),
+        ] {
+            let f: Format =
+                serde_json::from_value(serde_json::json!({"encoding":enc,"rate":rate})).unwrap();
+            assert!(needs_change(crate::usb::MIC, f, current, current));
+            assert!(needs_change(crate::usb::STREAM, f, current, current));
+            for raw in formats(f) {
+                let observed = DeviceFormat::parse(&raw).unwrap();
+                assert!(observed.matches(f));
+                assert!(!needs_change(crate::usb::MIC, f, current, observed));
+                current = observed;
+            }
+        }
+    }
     #[test]
     fn only_a_still_conflicting_virtual_playback_device_can_change() {
         let f: Format = serde_json::from_str(r#"{"encoding":"pcm24","rate":48000}"#).unwrap();
@@ -318,7 +369,7 @@ mod tests {
         for id in [1, 2, 3, 4, 7] {
             assert!(needs_change(id, f, old, old));
         }
-        for id in [0, 5, 6, 256] {
+        for id in [0, 256] {
             assert!(!needs_change(id, f, old, old));
         }
         assert!(!needs_change(1, f, now, now));
@@ -331,11 +382,15 @@ mod tests {
         assert!(!needs_change(1, Format::default(), old, old));
         assert!(needs_change(1, Format::default(), now, now));
         let sixteen = formats(Format::default());
-        assert_eq!(sixteen.len(), 1);
-        assert!(
-            DeviceFormat::parse(&sixteen[0])
-                .unwrap()
-                .matches(Format::default())
-        );
+        assert_eq!(sixteen.len(), 2);
+        assert_eq!(sixteen[1][..2], 1u16.to_le_bytes());
+        assert_eq!(sixteen[1][16..18], [0, 0]);
+        for candidate in sixteen {
+            assert!(
+                DeviceFormat::parse(&candidate)
+                    .unwrap()
+                    .matches(Format::default())
+            );
+        }
     }
 }

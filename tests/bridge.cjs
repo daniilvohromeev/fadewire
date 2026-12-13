@@ -147,6 +147,17 @@ module.exports = async (page) => {
               await new Promise((resolve) => (window.finishFormat = resolve));
             const restored = args.format.encoding === window.rejectFormat;
             if (!restored) devices.formats[args.slot] = args.format;
+            if (
+              !restored &&
+              [5, 6].includes(args.slot) &&
+              window.wideCapture &&
+              args.format.encoding === "pcm24"
+            ) {
+              devices.formats[args.slot] = {
+                ...args.format,
+                encoding: "pcm24in32",
+              };
+            }
             if (window.replaceEndpoint) {
               const old = devices.sockets[args.slot];
               devices.sockets[args.slot] = window.replaceEndpoint;
@@ -264,6 +275,14 @@ module.exports = async (page) => {
               cpu_ms: Math.round(performance.now() / 17),
               memory_bytes: 42 * 1048576,
               mic_rate: 48000,
+              elapsed_ms: 75000,
+              mic_timing: {
+                blocks: 7500,
+                peak_us: 510,
+                peak_gap_us: 29000,
+                late: 1,
+                over_budget: 0,
+              },
               outputs: running
                 ? [
                     {
@@ -278,8 +297,33 @@ module.exports = async (page) => {
                           index: 0,
                           signal: window.gameMonitor !== false,
                           frames: 960,
+                          drops: 3,
+                          peak_frames: 1620,
+                          extra_frames: 0,
+                          reading: true,
                           shortages: 2,
                           restarts: 1,
+                        },
+                      ],
+                    },
+                    {
+                      name: "",
+                      bus: 2,
+                      rate: 48000,
+                      channels: 2,
+                      max_us: 87,
+                      blocks: 123,
+                      queues: [
+                        {
+                          index: window.started.routes.channels.length - 1,
+                          signal: true,
+                          frames: 1440,
+                          shortages: 0,
+                          restarts: 0,
+                          drops: 1,
+                          peak_frames: 1960,
+                          extra_frames: 480,
+                          reading: true,
                         },
                       ],
                     },

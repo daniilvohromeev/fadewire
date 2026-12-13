@@ -225,25 +225,38 @@ pub fn take_id(ptr: windows::core::PWSTR) -> windows::core::Result<String> {
 
 #[cfg(windows)]
 pub fn playback_target(device: &str) -> Result<(String, u32), String> {
+    virtual_target(device, false)
+}
+
+// Resolve the live endpoint by its USB identity and its direction. A name
+// or the UI's "In" prefix alone must never authorize a format change.
+#[cfg(any(windows, test))]
+fn target_slot(identity: &Identity, capture: bool) -> Option<u32> {
+    identity.slot().filter(|&id| usb::capture(id) == capture)
+}
+#[cfg(windows)]
+pub(super) fn virtual_target(device: &str, capture: bool) -> Result<(String, u32), String> {
+    let device = if capture {
+        device.strip_prefix("In · ").ok_or("fw.err_selectCable")?
+    } else {
+        device
+    };
     let id = device
         .parse::<cpal::DeviceId>()
         .map_err(|e| e.to_string())?;
     if id.0 != cpal::platform::HostId::Wasapi {
         return Err("fw.err_window".into());
     }
-    // Avoid re-opening every input and output via CPAL on each tile move.
-    // The target must still be a live Fadewire playback device.
-    let paths = windows_paths(Some(id.1.clone())).map_err(|e| e.to_string())?;
+    let paths = windows_paths(Some((id.1.clone(), capture))).map_err(|e| e.to_string())?;
     let slot = paths
         .get(&id.1)
-        .and_then(Identity::slot)
-        .filter(|&id| !usb::capture(id))
+        .and_then(|i| target_slot(i, capture))
         .ok_or("fw.err_selectCable")?;
     Ok((id.1, slot))
 }
 #[cfg(windows)]
 fn windows_paths(
-    render_target: Option<String>,
+    target: Option<(String, bool)>,
 ) -> windows::core::Result<BTreeMap<String, Identity>> {
     use windows::{
         Win32::{
@@ -274,10 +287,10 @@ fn windows_paths(
         let result = (|| {
             let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let devices = en.EnumAudioEndpoints(
-                if render_target.is_some() {
-                    eRender
-                } else {
-                    eAll
+                match &target {
+                    Some((_, true)) => eCapture,
+                    Some((_, false)) => eRender,
+                    None => eAll,
                 },
                 DEVICE_STATE_ACTIVE,
             )?;
@@ -290,7 +303,7 @@ fn windows_paths(
                     continue;
                 };
 
-                if render_target.as_ref().is_some_and(|target| target != &id) {
+                if target.as_ref().is_some_and(|(key, _)| key != &id) {
                     continue;
                 }
                 let topology = dev
@@ -333,6 +346,22 @@ mod tests {
             adapter: path.into(),
             format: None,
             topology: String::new(),
+        }
+    }
+    #[test]
+    fn only_virtual_mic_and_stream_are_capture_format_targets() {
+        let mic = node(r"USB\VID_FFFF&PID_D005\FWIRE0005");
+        assert_eq!(target_slot(&mic, true), Some(usb::MIC));
+        assert_eq!(target_slot(&mic, false), None);
+        let stream = node(r"USB\VID_FFFF&PID_D006\FWIRE0006");
+        assert_eq!(target_slot(&stream, true), Some(usb::STREAM));
+        assert_eq!(target_slot(&stream, false), None);
+        for id in [
+            r"USB\VID_FFFF&PID_D001\FWIRE0001",
+            r"USB\VID_0123&PID_0001",
+            r"HDAUDIO\DEV_1234",
+        ] {
+            assert_eq!(target_slot(&node(id), true), None);
         }
     }
     #[test]

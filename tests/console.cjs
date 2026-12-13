@@ -1011,6 +1011,46 @@ const { chromium } = require("playwright"),
       1,
     );
     await page.keyboard.press("Escape");
+    const beforeMic = await page.evaluate(() => {
+      window.wideCapture = true;
+      return [activeGraph.microphone, devices.formats[6], mix().mic_off];
+    });
+    for (const encoding of ["pcm24", "pcm32", "pcm24", "pcm16"]) {
+      await chooseCable(5, encoding, "48000");
+      assert.deepEqual(
+        await page.evaluate(() => [
+          savedCable(5),
+          devices.formats[5],
+          activeGraph.microphone,
+          devices.formats[6],
+          mix().mic_off,
+        ]),
+        [{ encoding, rate: 48000 }, { encoding, rate: 48000 }, ...beforeMic],
+      );
+    }
+    assert.equal(
+      await page.evaluate(
+        () => wireFormat(5, { encoding: "pcm24", rate: 48000 }).encoding,
+      ),
+      "pcm24in32",
+    );
+    await page.evaluate(() => {
+      window.rejectFormat = "pcm32";
+      window.formatError = "fw.err_formatUnsupported";
+    });
+    await chooseCable(5, "pcm32", "48000");
+    assert.ok(
+      await page.evaluate(
+        () =>
+          !selectableRates(5, "pcm32").includes(48000) &&
+          selectableRates(6, "pcm32").includes(48000),
+      ),
+    );
+    await click("#notice");
+    await page.evaluate(() => {
+      window.rejectFormat = "";
+      window.formatError = null;
+    });
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),
@@ -1054,6 +1094,67 @@ const { chromium } = require("playwright"),
     await click("#preferences-btn");
     await click("#tab-stream");
     await click("#stream-format summary");
+    const chooseStream = async (encoding, rate) => {
+      if (
+        !(await page.evaluate(
+          () => document.querySelector("#stream-format").open,
+        ))
+      )
+        await click("#stream-format summary");
+      await page.selectOption("#stream-format [data-encoding]", encoding);
+      await page.selectOption("#stream-format [data-rate]", String(rate));
+      await click("#apply-stream-format");
+      await page.waitForFunction(
+        () => !busy && running && !document.querySelector("#preferences").inert,
+      );
+    };
+    for (const [enc, rate] of [
+      ["pcm24", 48000],
+      ["pcm32", 48000],
+      ["pcm24", 48000],
+      ["pcm16", 48000],
+      ["pcm16", 44100],
+    ]) {
+      await chooseStream(enc, rate);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          savedCable(6),
+          devices.formats[6],
+          devices.formats[5],
+          window.starts,
+          window.stops,
+        ]),
+        [
+          { encoding: enc, rate },
+          { encoding: enc, rate },
+          { encoding: "pcm16", rate: 44100 },
+          ...graphBeforeFormat,
+        ],
+      );
+    }
+    await page.evaluate(() => {
+      window.rejectFormat = "pcm32";
+      window.formatError = "fw.err_formatUnsupported";
+    });
+    await chooseStream("pcm32", 48000);
+    assert.ok(
+      await page.evaluate(
+        () =>
+          !selectableRates(6, "pcm32").includes(48000) &&
+          selectableRates(6, "pcm32").includes(96000),
+      ),
+    );
+    assert.equal(await page.evaluate(() => savedCable(6).rate), 44100);
+    await page.evaluate(() => {
+      window.rejectFormat = "";
+      window.formatError = null;
+    });
+    if (
+      !(await page.evaluate(
+        () => document.querySelector("#stream-format").open,
+      ))
+    )
+      await click("#stream-format summary");
     await page.selectOption("#stream-format [data-encoding]", "pcm32");
     await page.selectOption("#stream-format [data-rate]", "96000");
     await click("#apply-stream-format");

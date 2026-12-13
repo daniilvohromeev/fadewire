@@ -13,6 +13,7 @@ function diagnosticsMarkup() {
   </div>
   <p class="hint">${tr("repairHint")}</p>
   <div id="health-live"></div>
+  <details id="health-queues"><summary>${tr("queueStats")}</summary><div id="queue-report"></div></details>
   <details id="health-history"><summary>${tr("sessionLog")}</summary><div id="health-log"></div></details>`;
 }
 function bindDiagnostics() {
@@ -90,14 +91,29 @@ function showDiagnostics(d) {
     restarts: total("restarts"),
     peakRenderUs: max(outlets, "max_us"),
     micRate: d.mic_rate,
-    outputs: outlets.map(({ bus, rate, channels, blocks, max_us, queues }) => ({
-      bus,
-      rate,
-      channels,
-      blocks,
-      max_us,
-      queues,
-    })),
+    elapsedMs: d.elapsed_ms ?? 0,
+    micTiming: d.mic_timing ?? null,
+    outputs: outlets.map(
+      ({ bus, name, rate, channels, blocks, max_us, queues }) => ({
+        destination:
+          bus === 2
+            ? "mic"
+            : bus === 0
+              ? "monitor"
+              : name === OBS
+                ? "wav"
+                : "stream",
+        bus,
+        rate,
+        channels,
+        blocks,
+        max_us,
+        queues: queues.map((q) => ({
+          ...q,
+          slot: profile().channels[q.index]?.slot,
+        })),
+      }),
+    ),
     ports: requiredSlots().map((slot) => ({
       slot,
       online: readySlot(slot),
@@ -218,6 +234,50 @@ function showDiagnostics(d) {
       ),
     )
     .join("");
+  const seconds = Math.floor(summary.elapsedMs / 1000);
+  const uptime = [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    seconds % 60,
+  ]
+    .map((v) => String(v).padStart(2, "0"))
+    .join(":");
+  const micTap = outlets
+    .find((o) => o.bus === 2)
+    ?.queues.find((q) => q.index === mic());
+  const timing = summary.micTiming;
+  const ms = (us) => localNumber(us / 1000, 3) + " " + tr("ms");
+  const micLines = timing?.blocks
+    ? [
+        line(tr("micPeak"), ms(timing.peak_us)),
+        line(tr("micGap"), ms(timing.peak_gap_us)),
+        line(tr("micLate"), timing.late),
+        line(tr("micSlow"), timing.over_budget),
+        line(
+          tr("micReserve"),
+          micTap?.reading
+            ? localNumber(micTap.extra_frames / 48, 1) + " " + tr("ms")
+            : "—",
+        ),
+      ].join("")
+    : "";
+  const rows = outlets.flatMap((o) =>
+    o.queues.map((q) => {
+      const dest =
+        o.bus === 2
+          ? "Fadewire Mic"
+          : o.bus === 0
+            ? display(o.name)
+            : o.name === OBS
+              ? "OBS WAV"
+              : "Fadewire Stream";
+      const source = profile().channels[q.index]?.name || "—";
+      return `<tr><th scope="row">${esc(source)} → ${esc(dest)}</th><td>${q.drops ?? 0}</td><td>${q.shortages}</td><td>${q.restarts}</td></tr>`;
+    }),
+  );
+  $("#health-queues").hidden = !rows.length;
+  $("#queue-report").innerHTML =
+    `<table><thead><tr>${["queueRoute", "queueDrops", "queueShort", "queueRefill"].map((key) => `<th scope="col">${tr(key)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table><p class="hint">${tr("queueLegend")}</p>`;
   const alert =
     conflicts ||
     missingPorts().length ||
@@ -240,11 +300,13 @@ function showDiagnostics(d) {
     <h3>${tr("signalPath")}</h3>${path}
     ${outside.length ? line(tr("outsideMix"), outside.map((a) => a.name).join(", ")) : ""}
     <h3>${tr("performance")}</h3>
+    ${d.running ? line(tr("audioUptime"), uptime) : ""}
     ${line(tr("cpuLabel"), cpu === null ? "—" : localNumber(cpu, 1) + "%")}
     ${line(tr("memoryLabel"), memory === null ? "—" : memory + " MiB")}
     ${line(tr("maxRender"), d.running ? localNumber(summary.peakRenderUs / 1000, 3) + " " + tr("ms") : "—")}
     ${line(tr("queueDepth"), d.running ? localNumber(max(queues, "frames") / 48, 1) + " " + tr("ms") : "—")}
     ${line(tr("overflow"), d.drops)}${line(tr("shortages"), summary.shortages)}${line(tr("refills"), summary.restarts)}
+    ${micLines}
     <p class="hint">${tr("metricsHint")}</p>`;
   $("#health-log").innerHTML =
     audioLog

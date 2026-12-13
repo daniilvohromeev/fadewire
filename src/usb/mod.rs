@@ -223,7 +223,7 @@ impl Hub {
                 current
                     .get(id)
                     .filter(|a| {
-                        (a.port.format != *f && a.port.format.alternate_playback(*id) != Some(*f))
+                        (a.port.format != *f && a.port.format.alternate_pcm24() != Some(*f))
                             || repair.contains(id)
                     })
                     .map(|_| *id)

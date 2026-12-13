@@ -47,3 +47,9 @@ An idle 24-bit channel can be confirmed by its Windows device format. If the pro
 PCM32 requests 32 valid integer bits. A 24-bit signal in a 32-bit container and a floating-point stream are separate formats. If the driver rejects PCM32, the mixer attempts to restore the previous format.
 
 Only combinations explicitly rejected by the driver are hidden, per channel, encoding and sample rate. Timeouts and COM errors leave the choices available. If every rate is rejected, the encoding disappears. Use Show hidden in the channel settings to reset the local list after a driver change. This does not disconnect the channel.
+
+### Mic and Stream
+
+The microphone channel changes the virtual Fadewire Mic recording endpoint used by Discord. Settings → Stream controls the Fadewire Stream recording endpoint for OBS. Physical input settings and the optional 16-bit / 48 kHz WAV link are independent. If a client holds the old device after a change, select the recording device again.
+
+In Health → Channels and outputs, compare the Microphone → Fadewire Mic row before and after a gap. Drops are frames, while short blocks and restarts are events. Late input callbacks and slow processing are separate counters. The virtual mic adds up to 20 ms of buffering in 10 ms increments after a drain and resets after a reader gap longer than 100 ms.
