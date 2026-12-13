@@ -435,7 +435,8 @@ function selectSessions(snapshot, previous) {
     // after Windows reports a session on the requested device.
     const rank =
       (app.active ? (app.has_signal && !app.silenced ? 2 : 1) : 0) * 8 +
-      ((requestedOutputs.get(key) || pinnedDevice(key)) === app.endpoint
+      ((requestedOutputs.get(key) ||
+        (linkedSlot(key) ? endpoint(LINK) : pinnedDevice(key))) === app.endpoint
         ? 4
         : 0) +
       (prior.get(key) === app.endpoint ? 2 : 0) +
@@ -477,9 +478,7 @@ function sessionTiles() {
     if (job && outputs.has(job.device)) continue;
     // An idle Chrome helper may keep its old hardware session around.
     // Once there is a live stream, always show the real observed endpoint.
-    const dest = app.active
-      ? app.endpoint
-      : pinnedDevice(appKey(app)) || app.endpoint;
+    const dest = observedOutput(app);
     const index = outputs.get(dest);
     (index === undefined ? outside : byChannel[index]).push(app);
   }

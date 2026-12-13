@@ -23,6 +23,8 @@ use std::{
 pub const MIC: u32 = 5;
 pub const STREAM: u32 = 6;
 pub const MAX_SLOT: u32 = 255;
+// Transport only. It must never be selectable as a user-created strip.
+pub const LINK: u32 = MAX_SLOT + 1;
 const VID: u16 = 0xffff; // reserved experimental range, local emulation only
 pub(crate) const PID_BASE: u16 = 0xd000;
 pub fn capture(slot: u32) -> bool {
@@ -34,6 +36,7 @@ pub fn label(slot: u32) -> String {
         2 => "Fadewire Chat".into(),
         3 => "Fadewire Media".into(),
         4 => "Fadewire Aux".into(),
+        LINK => "Fadewire Link".into(),
         MIC => "Fadewire Mic".into(),
         STREAM => "Fadewire Stream".into(),
         n => format!("Fadewire Mix {n}"),
@@ -207,7 +210,19 @@ impl Hub {
             }
         }
         // Close only this instance's TCP connections. Never detach other USB devices.
-        current.retain(|id, _| ids.contains(id));
+        current.retain(|id, _| *id == LINK || ids.contains(id));
+        // Attach last so a missing spare USB/IP port cannot block the mixer.
+        if let std::collections::btree_map::Entry::Vacant(entry) = current.entry(LINK)
+            && let Ok(port) = Attached::start(
+                LINK,
+                Format {
+                    encoding: format::Encoding::Pcm24,
+                    rate: 48000,
+                },
+            )
+        {
+            entry.insert(port);
+        }
         Ok(())
     }
     pub fn flows(&self) -> BTreeMap<u32, Flow> {

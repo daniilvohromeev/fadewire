@@ -50,6 +50,10 @@ async fn stop(engine: State<'_, Engine>) -> Result<(), String> {
     engine.stop()
 }
 #[tauri::command]
+fn switch_link(engine: State<'_, Engine>, slot: u32) -> Result<(), String> {
+    engine.switch_link(slot)
+}
+#[tauri::command]
 fn validate(mix: Mix) -> Result<(), String> {
     mix.validate()
 }
@@ -233,9 +237,12 @@ async fn connect_channels(
         loop {
             let mut list = audio::devices()?;
             list.formats = hub.formats()?;
-            if slots
-                .iter()
-                .all(|i| list.sockets.contains_key(i) && list.formats.contains_key(i))
+            let link_ready =
+                !list.formats.contains_key(&usb::LINK) || list.sockets.contains_key(&usb::LINK);
+            if link_ready
+                && slots
+                    .iter()
+                    .all(|i| list.sockets.contains_key(i) && list.formats.contains_key(i))
                 || std::time::Instant::now() >= until
             {
                 return Ok(list);
@@ -329,6 +336,7 @@ fn main() {
             apps,
             sound_settings,
             volume_settings,
+            switch_link,
             route_app,
             undo_route,
             shortcuts

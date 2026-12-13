@@ -548,7 +548,19 @@ async function refreshApps() {
     // Keep the last confirmed assignment through a transient enumeration failure.
     return;
   }
-  reconcilePlayback(sessionSnapshot);
+  // A confirmed live bypass supersedes the old idle placement. Subsequent
+  // silent polls must not bounce the tile back to a rejected channel.
+  for (const app of apps) {
+    const key = appKey(app);
+    if (
+      app.active &&
+      !pendingMoves.has(key) &&
+      app.endpoint !== endpoint(LINK) &&
+      pinnedDevice(key) !== app.endpoint
+    )
+      pins().delete(key);
+  }
+  await reconcileLink(sessionSnapshot);
   if (!backgrounded()) renderTiles();
   return sessionSnapshot;
 }

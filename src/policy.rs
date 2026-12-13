@@ -97,7 +97,6 @@ struct Undo {
     ticket: u32,
     app_id: String,
     name: String,
-    target: String,
     changes: Vec<Entry>,
     time: Instant,
 }
@@ -124,22 +123,30 @@ fn with_policy<T: Send + 'static>(
     .map_err(|_| "fw.err_routing".to_string())?
 }
 pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, String> {
-    let target = render_path(&crate::endpoints::playback_target(&device)?);
+    let (raw, slot) = crate::endpoints::playback_target(&device)?;
+    let target = render_path(&raw);
     with_policy(move |factory| {
         let mut history = HISTORY.lock().map_err(|e| e.to_string())?;
-        let pids = routing::processes(&crate::sessions::sessions()?, &app_id, &name)?;
+        let sessions = crate::sessions::sessions()?;
+        let pids = routing::processes(&sessions, &app_id, &name)?;
         let defaults = current_defaults()?;
         let system_default = defaults.follows(0, &target);
+        if slot == crate::usb::LINK
+            && (system_default
+                || defaults.follows(1, &target)
+                || sessions
+                    .iter()
+                    .any(|s| s.active && s.endpoint == device && s.app_id != app_id))
+        {
+            return Err("fw.err_busyChannel".into());
+        }
         let changes = routing::assign(factory, &pids, &target, &defaults)?;
         history.retain(|entry| entry.time.elapsed() < Duration::from_secs(90));
         if changes.is_empty() {
-            let undo = history
-                .iter()
-                .find(|e| e.app_id == app_id && e.target == target)
-                .map(|e| e.ticket);
+            // A failed new gesture must never undo a different, earlier one.
             return Ok(Receipt {
                 pids,
-                undo,
+                undo: None,
                 system_default,
             });
         }
@@ -152,7 +159,6 @@ pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, St
             ticket,
             app_id,
             name,
-            target,
             changes,
             time: Instant::now(),
         });

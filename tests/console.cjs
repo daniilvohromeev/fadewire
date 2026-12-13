@@ -540,7 +540,7 @@ const { chromium } = require("playwright"),
     await onlyOn(chat);
     assert.ok(
       (await page.locator("#route-feedback").textContent()).includes(
-        "прежний выход",
+        "прежнее назначение",
       ),
     );
     assert.ok(await page.isHidden("#notice"));

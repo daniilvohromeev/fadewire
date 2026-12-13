@@ -1,4 +1,5 @@
 pub mod health;
+mod link;
 use crate::{bridge, dsp::*, spatial::Renderer};
 use arc_swap::ArcSwap;
 use cpal::{
@@ -24,6 +25,7 @@ pub struct Engine {
     active: Mutex<Option<Arc<Shared>>>,
 }
 struct Shared {
+    link: std::sync::Weak<link::Router>,
     health: health::Health,
     mix: ArcSwap<Compiled>,
     clip: bridge::TestClip,
@@ -271,7 +273,8 @@ impl Tap {
         x
     }
 }
-fn mixer(
+fn mixer_at(
+    destination: usize,
     channels: usize,
     bus: usize,
     mut taps: Vec<Tap>,
@@ -284,15 +287,27 @@ fn mixer(
     move |data: &mut [f32]| {
         let control = shared.mix.load();
         let levels = &control.gain[if bus == 2 { 0 } else { bus }];
+        // The extra tap has one consumer per destination. A switch replaces
+        // all queues together, so no frames can migrate between strips.
+        let router = shared.link.upgrade();
+        let route = router.as_ref().map(|r| r.load());
+        let mut extra = route
+            .as_deref()
+            .and_then(|r| r.as_ref())
+            .and_then(|r| r.taps.get(destination)?.as_ref()?.try_lock().ok());
         // USB capture only pulls when a client is listening. Discard history
         // after a gap so a new call cannot hear buffered speech from a previous one.
         if bus == 2 || bus == 1 {
             let now = std::time::Instant::now();
             if previous
                 .is_some_and(|p| now.duration_since(p) > std::time::Duration::from_millis(100))
-                || previous.is_none() && taps.iter().any(|t| t.rx.slots() > STALE_FRAMES)
+                || previous.is_none()
+                    && taps
+                        .iter()
+                        .chain(extra.as_deref())
+                        .any(|t| t.rx.slots() > STALE_FRAMES)
             {
-                for t in &mut taps {
+                for t in taps.iter_mut().chain(extra.as_deref_mut()) {
                     for _ in 0..t.rx.slots() {
                         let _ = t.rx.pop();
                     }
@@ -305,7 +320,7 @@ fn mixer(
         peaks.fill(0.);
         data.fill(0.);
         let frames = data.len() / channels;
-        for t in &mut taps {
+        for t in taps.iter_mut().chain(extra.as_deref_mut()) {
             let n = t.index;
             let target = levels[n];
             let Some((ratio, available)) = t.prepare(frames) else {
@@ -573,7 +588,9 @@ impl Engine {
                 sources.push((i, None, 48000, 2));
             }
         }
+        let router = Arc::new(link::Router::default());
         let shared = Arc::new(Shared {
+            link: Arc::downgrade(&router),
             health: health::Health {
                 mic_rate: sources
                     .iter()
@@ -605,7 +622,7 @@ impl Engine {
         let mut sinks: Vec<Vec<Sink>> = (0..sources.len()).map(|_| vec![]).collect();
         let mut streams = Streams::default();
         let mut echo = None;
-        for (bus, name, indices) in groups {
+        for (destination, (bus, name, indices)) in groups.into_iter().enumerate() {
             let dev = if bus == 0 {
                 Some(find(&name, false)?)
             } else {
@@ -657,7 +674,8 @@ impl Engine {
                 .lock()
                 .map_err(err)?
                 .push(output.clone());
-            let mut mix_output = mixer(channels, bus, taps, shared.clone(), reference);
+            let mut mix_output =
+                mixer_at(destination, channels, bus, taps, shared.clone(), reference);
             let mut render = move |block: &mut [f32]| {
                 let start = std::time::Instant::now();
                 mix_output(block);
@@ -711,6 +729,11 @@ impl Engine {
                     .links
                     .push(hub.bind(r.channels[i].slot, move |pcm| input.feed(pcm, 2))?);
             }
+        }
+        if inventory.sockets.contains_key(&usb::LINK) && hub.formats()?.contains_key(&usb::LINK) {
+            streams
+                .links
+                .push(hub.bind(usb::LINK, move |pcm| link::feed(&router, pcm))?);
         }
         for s in &streams.audio {
             s.play().map_err(err)?;
@@ -826,8 +849,18 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn mixer(
+        channels: usize,
+        bus: usize,
+        taps: Vec<Tap>,
+        shared: Arc<Shared>,
+        reference: Option<Producer<Frame>>,
+    ) -> impl FnMut(&mut [f32]) {
+        mixer_at(0, channels, bus, taps, shared, reference)
+    }
     fn state() -> Arc<Shared> {
         Arc::new(Shared {
+            link: Default::default(),
             health: Default::default(),
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
@@ -842,6 +875,77 @@ mod tests {
             failed: false.into(),
             drops: 0.into(),
         })
+    }
+    #[test]
+    fn link_moves_live_pcm_without_redirecting_chat_or_leaking_queued_audio() {
+        let engine = Engine::default();
+        let router = Arc::new(link::Router::default());
+        let mut shared = state();
+        Arc::get_mut(&mut shared).unwrap().link = Arc::downgrade(&router);
+        let mut mix = crate::dsp::tests::mix();
+        mix.buses[0].levels[0] = 0.5;
+        mix.buses[1].muted[1] = true;
+        shared.mix.store(Arc::new(Compiled {
+            processing: Arc::new(fx(false, 0., 30)),
+            ..Compiled::new(&mix)
+        }));
+        for (bus, indices) in [(0, vec![0, 1]), (1, vec![0, 1]), (0, vec![1]), (2, vec![4])] {
+            shared
+                .health
+                .outputs
+                .lock()
+                .unwrap()
+                .push(Arc::new(health::Destination {
+                    bus,
+                    name: String::new(),
+                    rate: 48000,
+                    channels: 2,
+                    taps: indices
+                        .into_iter()
+                        .map(|n| (n, Default::default()))
+                        .collect(),
+                    max_us: 0.into(),
+                    blocks: 0.into(),
+                }));
+        }
+        *engine.active.lock().unwrap() = Some(shared.clone());
+        let (mut chat, rx) = RingBuffer::new(8192);
+        let mut phones = mixer_at(
+            0,
+            2,
+            0,
+            vec![Tap::new(1, rx, 1., RESERVE)],
+            shared.clone(),
+            None,
+        );
+        let mut stream = mixer_at(1, 2, 1, vec![], shared.clone(), None);
+        let mut chat_only = mixer_at(2, 2, 0, vec![], shared.clone(), None);
+        let mut audio = [0.; 3200];
+        engine.switch_link(2).unwrap();
+        link::feed(&router, &[0.2; 6000]);
+        phones(&mut audio);
+        assert!((audio[3100] - 0.2).abs() < 0.001);
+        stream(&mut audio);
+        assert!(audio.iter().all(|x| *x == 0.));
+        engine.switch_link(1).unwrap();
+        assert!(engine.switch_link(usb::MIC).is_err());
+        assert!(engine.switch_link(usb::STREAM).is_err());
+        assert!(engine.switch_link(usb::LINK).is_err());
+        for _ in 0..3000 {
+            chat.push([0.1; 2]).unwrap();
+        }
+        link::feed(&router, &[0.3; 6000]);
+        phones(&mut audio);
+        assert!((audio[3100] - 0.25).abs() < 0.001);
+        stream(&mut audio);
+        assert!((audio[3100] - 0.3).abs() < 0.001);
+        chat_only(&mut audio);
+        assert!(audio.iter().all(|x| *x == 0.));
+        engine.switch_link(2).unwrap();
+        stream(&mut audio);
+        assert!(audio.iter().all(|x| *x == 0.));
+        engine.switch_link(0).unwrap();
+        assert!(router.load().is_none());
     }
     #[test]
     fn independent_strips_sum_once_and_mic_respects_global_mute() {

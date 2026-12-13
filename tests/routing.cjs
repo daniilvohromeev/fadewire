@@ -20,6 +20,8 @@ const path = require("node:path"),
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
       await require("./bridge.cjs")(page);
+      // Exercise Windows fallback first when no spare USB/IP port is available.
+      await page.addInitScript(() => (window.noLink = true));
       if (!ru)
         await page.addInitScript(() =>
           localStorage.setItem("fadewire.theme", "light"),
@@ -140,11 +142,14 @@ const path = require("node:path"),
       await reset();
       await page.evaluate(() => (window.ignoreRoute = true));
       await drop();
-      await page.waitForSelector("[data-route-action=undoOutput]");
+      assert.equal(
+        await page.locator("[data-route-action=undoOutput]").count(),
+        0,
+      );
       assert.equal(await page.locator(".master .tile.unmanaged").count(), 1);
       assert.ok(
         (await page.textContent("#route-feedback")).includes(
-          ru ? "прежний выход" : "old output",
+          ru ? "прежнее назначение" : "previous Windows preference",
         ),
       );
       await click("[data-route-action=windowsMixer]");
@@ -168,13 +173,13 @@ const path = require("node:path"),
       await page.waitForFunction(() => pendingMoves.size === 0);
       assert.equal(await page.evaluate(() => window.routeCalls), 2);
       assert.equal(await page.locator('[data-slot="1"] .tile').count(), 1);
-      // A late activation beyond alpha 23's 1.7 seconds must be recognized.
+      // A delayed live session inside the verification window is recognized.
       await reset();
       await page.evaluate(() => {
         window.ignoreRoute = true;
         setTimeout(() => {
           window.sessions[0].endpoint = "game";
-        }, 2150);
+        }, 350);
       });
       await drop();
       assert.equal(await page.locator('[data-slot="1"] .tile').count(), 1);
@@ -295,16 +300,10 @@ const path = require("node:path"),
         ];
         await refreshApps();
       });
-      await page.waitForFunction(
-        () => window.routeCalls === 1 && !pendingMoves.size,
-      );
-      assert.equal(
-        await page.evaluate(() => window.sessions[0].endpoint),
-        "game",
-      );
-      assert.equal(await page.locator('[data-slot="1"] .tile').count(), 1);
-      assert.equal(await page.locator(".master .tile").count(), 0);
-      assert.equal(await page.evaluate(() => window.preference), "game");
+      assert.equal(await page.evaluate(() => window.routeCalls), 0);
+      assert.equal(await page.locator(".master .tile").count(), 1);
+      await move(1);
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
       await click("#preferences-btn");
       await click("#tab-health");
       await page.waitForFunction(() =>
@@ -324,13 +323,8 @@ const path = require("node:path"),
         window.sessions[0].endpoint = "Speakers";
         await refreshApps();
       });
-      await page.waitForFunction(
-        () => window.routeCalls === 2 && !pendingMoves.size,
-      );
-      assert.equal(
-        await page.evaluate(() => window.sessions[0].endpoint),
-        "game",
-      );
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
+      assert.equal(await page.locator(".master .tile").count(), 1);
       await move(4);
       await tile.press("Alt+ArrowLeft");
       await page.waitForFunction(
@@ -354,10 +348,124 @@ const path = require("node:path"),
         await page.evaluate(() => devicesFixture.system_default),
         "Speakers",
       );
+      // Real user sequence. Game is the default, Chrome is audible on Chat.
+      // Windows only needs to open the spare Link once. Chat retains Discord.
+      await page.evaluate(async () => {
+        await stop();
+        window.noLink = false;
+        window.routeCalls = 0;
+        devicesFixture.system_default = "game";
+        window.sessions[0].endpoint = "chat";
+        window.sessions.push({
+          ...window.sessions[0],
+          name: "Discord.exe",
+          pid: 181,
+          app_id: "exe-discord",
+        });
+        window.flows = {
+          1: { packets: false, signal: false },
+          256: { packets: true, signal: true },
+        };
+        await power();
+        await refreshApps();
+      });
+      const inSlot = async (slot) => {
+        assert.equal(await tile.count(), 1);
+        assert.equal(
+          await page
+            .locator('[data-slot="' + slot + '"] .tile')
+            .filter({ hasText: "chrome" })
+            .count(),
+          1,
+        );
+      };
+      const drag = async (slot) => {
+        await tile.dragTo(
+          page.locator('[data-slot="' + slot + '"] .assignment'),
+        );
+        await page.waitForFunction(() => !pendingMoves.size);
+        await inSlot(slot);
+      };
+      await inSlot(2);
+      const starts = await page.evaluate(() => window.starts);
+      await drag(1);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.preference,
+          window.linkSlot,
+          window.sessions[1].endpoint,
+          devices.system_default,
+          stripFlow({ usb: window.flows }, 1).signal,
+        ]),
+        ["link", 1, "chat", "game", true],
+      );
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(() => !data.link && !window.linkSlot);
+      await inSlot(2);
+      await drag(1);
+      await drag(2);
+      await drag(1);
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(() => window.linkSlot === 2);
+      await inSlot(2);
+      await drag(3);
+      await drag(4);
+      await drag(1);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.routeCalls,
+          window.starts,
+          window.linkSlot,
+        ]),
+        [2, starts, 1],
+      );
+      await page.evaluate(async () => {
+        await stop();
+        await power();
+        window.sessions[0].pid++;
+        await refreshApps();
+      });
+      await inSlot(1);
+      assert.deepEqual(
+        await page.evaluate(() => [window.routeCalls, window.linkSlot]),
+        [2, 1],
+      );
+      await page.evaluate(async () => {
+        window.sessions[1].endpoint = "link";
+        await refreshApps();
+      });
+      assert.equal(await page.evaluate(() => window.linkSlot), 0);
+      await page.evaluate(async () => {
+        window.sessions[1].endpoint = "chat";
+        window.sessions[0].endpoint = "chat";
+        await refreshApps();
+        window.ignoreRoute = true;
+        window.routeCalls = 0;
+      });
+      await drop();
+      await inSlot(2);
+      await page.evaluate(async () => {
+        for (let i = 0; i < 5; i++) {
+          window.sessions[0].pid++;
+          window.sessions[0].active = !!(i % 2);
+          await refreshApps();
+        }
+        window.sessions[0].active = true;
+        await refreshApps();
+      });
+      await inSlot(2);
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
+      await page.evaluate(() => {
+        window.ignoreRoute = false;
+        window.flows[256] = { packets: false, signal: false };
+      });
+      await drop();
+      await inSlot(2);
+      assert.equal(await page.evaluate(() => window.linkSlot), 0);
       assert.deepEqual(errors, []);
       console.log(
         locale,
-        "Chrome helper, delayed activation, rollback, Game → Stream and all 12 Windows default pairs passed",
+        "Chrome helper, delayed activation, rollback, Game → Stream all 12 Windows default pairs, Link, undo, conflict and no background writes passed",
       );
       await page.close();
     }

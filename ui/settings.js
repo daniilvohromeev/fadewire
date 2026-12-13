@@ -456,6 +456,7 @@ async function startGraph(r) {
   backupActive = r.monitor !== routes().monitor ? r.monitor : "";
   cancelRecovery();
   running = true;
+  if (data.link) await refreshApps();
   obsUrl = "";
   if (r.stream === OBS) {
     try {

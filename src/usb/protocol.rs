@@ -21,6 +21,15 @@ fn word(buf: &[u8], i: usize) -> u32 {
 fn put(buf: &mut [u8], i: usize, x: u32) {
     buf[i..i + 4].copy_from_slice(&x.to_be_bytes())
 }
+// The logical Link slot exceeds a USB device address. Give its transport
+// a separate bus while retaining the stable product ID and serial number.
+fn address(slot: u32) -> (u32, u32) {
+    if slot == super::LINK {
+        (2, 1)
+    } else {
+        (1, slot)
+    }
+}
 fn request(s: &mut TcpStream, token: &str, slot: u32) -> io::Result<()> {
     let mut header = [0; 40];
     s.read_exact(&mut header)?;
@@ -35,8 +44,9 @@ fn request(s: &mut TcpStream, token: &str, slot: u32) -> io::Result<()> {
     let path = format!("/sys/devices/fadewire/{slot}");
     reply[8..8 + path.len()].copy_from_slice(path.as_bytes());
     reply[264..264 + token.len()].copy_from_slice(token.as_bytes());
-    put(&mut reply, 296, 1);
-    put(&mut reply, 300, slot);
+    let (bus, device) = address(slot);
+    put(&mut reply, 296, bus);
+    put(&mut reply, 300, device);
     put(&mut reply, 304, 2);
     reply[308..310].copy_from_slice(&VID.to_be_bytes());
     reply[310..312].copy_from_slice(&(PID_BASE + slot as u16).to_be_bytes());
@@ -326,7 +336,7 @@ mod tests {
         let mut reply = [0; 320];
         c.read_exact(&mut reply).unwrap();
         assert_eq!(word(&reply, 0), 0x01110003);
-        assert_eq!(word(&reply, 300), slot);
+        assert_eq!((word(&reply, 296), word(&reply, 300)), address(slot));
         assert_eq!(reply[319], 2);
         for (i, (kind, req, value, idx, len)) in [
             (0x80, 6, 0x0100, 0, 18),
@@ -378,7 +388,8 @@ mod tests {
         let mut h = vec![0u8; 48];
         put(&mut h, 0, 1);
         put(&mut h, 4, seq);
-        put(&mut h, 8, 65536 + slot);
+        let (bus, device) = address(slot);
+        put(&mut h, 8, (bus << 16) | device);
         put(&mut h, 12, capture(slot) as u32);
         put(&mut h, 16, 1);
         put(&mut h, 24, packet * 10);
@@ -391,6 +402,29 @@ mod tests {
             h.extend([0; 8]);
         }
         h
+    }
+    #[test]
+    fn link_accepts_24_bit_stereo_playback_on_its_own_bus() {
+        use crate::usb::{LINK, format::Encoding};
+        assert_eq!(address(LINK), (2, 1));
+        let played = Arc::new(Mutex::new(Vec::new()));
+        let seen = played.clone();
+        let (mut link, worker) = formatted_client(
+            LINK,
+            Format {
+                encoding: Encoding::Pcm24,
+                rate: 48000,
+            },
+            move |x| seen.lock().unwrap().extend_from_slice(x),
+        );
+        let data = [0, 0, 64, 0, 0, 192].repeat(480);
+        link.write_all(&transfer(LINK, 5, &data, 288)).unwrap();
+        let mut reply = [0; 208];
+        link.read_exact(&mut reply).unwrap();
+        assert_eq!(word(&reply, 24), 2880);
+        assert_eq!(*played.lock().unwrap(), [0.5, -0.5].repeat(480));
+        drop(link);
+        worker.join().unwrap().unwrap();
     }
     #[test]
     fn local_usb_playback_and_microphone_are_separate() {

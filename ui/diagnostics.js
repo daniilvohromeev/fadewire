@@ -63,6 +63,12 @@ function watchDiagnostics() {
   refresh();
 }
 document.addEventListener("visibilitychange", watchDiagnostics);
+function stripFlow(d, slot) {
+  const direct = d.usb?.[slot];
+  const linked = activeGraph?.linkSlot === slot && d.usb?.[LINK];
+  if (!linked || direct?.signal) return direct;
+  return linked.signal || !direct?.packets ? linked : direct;
+}
 function showDiagnostics(d) {
   const now = performance.now(),
     outlets = d.outputs || [];
@@ -96,12 +102,14 @@ function showDiagnostics(d) {
       max_us,
       queues,
     })),
-    ports: requiredSlots().map((slot) => ({
-      slot,
-      online: readySlot(slot),
-      format: devices.formats?.[slot] || null,
-      flow: d.usb?.[slot] || null,
-    })),
+    ports: [...requiredSlots(), ...(devices.formats?.[LINK] ? [LINK] : [])].map(
+      (slot) => ({
+        slot,
+        online: readySlot(slot),
+        format: devices.formats?.[slot] || null,
+        flow: d.usb?.[slot] || null,
+      }),
+    ),
   };
   reportText = JSON.stringify(summary, null, 2);
   $("#copy-health").disabled = false;
@@ -120,7 +128,9 @@ function showDiagnostics(d) {
     .channels.map((c, i) => {
       const micInput = c.slot === 5,
         destinations = [];
-      const apps = byChannel[i].map((a) => a.name);
+      const apps = byChannel[i].map((a) =>
+        a.endpoint === endpoint(LINK) ? a.name + " → Fadewire Link" : a.name,
+      );
       const input = micInput
         ? [display(activeGraph?.microphone), rate(d.mic_rate)]
             .filter((x) => x && x !== "—")
@@ -130,8 +140,8 @@ function showDiagnostics(d) {
         channelBadge(c) +
         " · " +
         cableText(c.slot) +
-        (d.usb?.[c.slot]
-          ? " · " + tr(flowDescription(d.usb[c.slot], micInput))
+        (stripFlow(d, c.slot)
+          ? " · " + tr(flowDescription(stripFlow(d, c.slot), micInput))
           : "");
       const enabled = (side) => sendEnabled(i, side);
       if (d.running && !d.failed && enabled(0)) {
@@ -180,7 +190,11 @@ function showDiagnostics(d) {
         live
           .map((id) => {
             const c = profile().channels.find((c) => endpoint(c.slot) === id);
-            return c ? channelBadge(c) : display(id);
+            return id === endpoint(LINK)
+              ? "Fadewire Link"
+              : c
+                ? channelBadge(c)
+                : display(id);
           })
           .join(", ") || tr("waitingPlayback");
       return line(
@@ -243,7 +257,7 @@ function flowDescription(flow, capture = false) {
 }
 function paintStreamProbe(d) {
   if (!$("#stream-probe")) return;
-  const game = d.usb?.[1],
+  const game = stripFlow(d, 1),
     stream = d.usb?.[6];
   const gameReady = readySlot(1) && devices.formats?.[1];
   const streamReady = readySlot(6) && devices.formats?.[6];

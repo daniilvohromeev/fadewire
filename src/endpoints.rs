@@ -31,7 +31,7 @@ fn slot_from_path(path: &str) -> Option<u32> {
     let n = u16::from_str_radix(product, 16)
         .ok()?
         .checked_sub(usb::PID_BASE)? as u32;
-    (1..=usb::MAX_SLOT).contains(&n).then_some(n)
+    (1..=usb::LINK).contains(&n).then_some(n)
 }
 #[derive(Default)]
 struct Identity {
@@ -85,6 +85,7 @@ impl Identity {
             .replace('\\', "#");
         if path.contains("ROOT#")
             || path.contains("VID_FFFF&PID_D0")
+            || path.contains("VID_FFFF&PID_D100")
             || matches!(interface, Aggregate | Network)
         {
             return false;
@@ -213,7 +214,7 @@ pub fn take_id(ptr: windows::core::PWSTR) -> windows::core::Result<String> {
 }
 
 #[cfg(windows)]
-pub fn playback_target(device: &str) -> Result<String, String> {
+pub fn playback_target(device: &str) -> Result<(String, u32), String> {
     let id = device
         .parse::<cpal::DeviceId>()
         .map_err(|e| e.to_string())?;
@@ -223,14 +224,12 @@ pub fn playback_target(device: &str) -> Result<String, String> {
     // Avoid re-opening every input and output via CPAL on each tile move.
     // The target must still be a live Fadewire playback device.
     let paths = windows_paths(Some(id.1.clone())).map_err(|e| e.to_string())?;
-    if paths
+    let slot = paths
         .get(&id.1)
         .and_then(Identity::slot)
-        .is_none_or(usb::capture)
-    {
-        return Err("fw.err_selectCable".into());
-    }
-    Ok(id.1)
+        .filter(|&id| !usb::capture(id))
+        .ok_or("fw.err_selectCable")?;
+    Ok((id.1, slot))
 }
 #[cfg(windows)]
 fn windows_paths(
@@ -355,6 +354,15 @@ mod tests {
             &node(r"ROOT\SomeDevice\0003"),
             Unknown,
         );
+        d.insert(
+            false,
+            "link".into(),
+            "Renamed",
+            &node(r"USB\VID_FFFF&PID_D100\FWIRE0256"),
+            Usb,
+        );
+        assert_eq!(d.sockets[&usb::LINK], "link");
+        assert_eq!(usb::label(usb::LINK), "Fadewire Link");
         assert_eq!(d.sockets[&1], "game");
         assert_eq!(d.sockets[&5], "In · mic");
         assert_eq!(d.inputs, ["In · voice"]);

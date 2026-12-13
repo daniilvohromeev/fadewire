@@ -370,7 +370,7 @@ function connectControls() {
     .catch(notify);
   setInterval(() => {
     if (!backgrounded() || sessionsBusy || busy) return;
-    if (!running || !pins().size) return autoCheck();
+    if (!running || !data.link) return autoCheck();
     sessionsBusy = true;
     refreshApps()
       .then((s) => s && autoCheck(s))

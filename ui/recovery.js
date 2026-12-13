@@ -73,7 +73,12 @@ async function recoverAudio(manual = false, repairSlot = null) {
       !missing.includes(repairSlot)
     )
       missing.push(repairSlot);
-    if (manual || missing.length || connectionError)
+    if (
+      manual ||
+      missing.length ||
+      connectionError ||
+      (data.link && !devices.formats?.[LINK])
+    )
       await connectVirtual(undefined, missing);
     if (connectionError || missingPorts().length) throw Error(setupStatus());
     if (resume) await startGraph(chooseRoutes());

@@ -99,7 +99,7 @@ pub fn assign(
                 let observed = policy.get(change.pid, change.role)?;
                 // Do not turn an explicit drop into a reset. If Windows
                 // normalizes the persisted choice, the live session is still
-                // verified independently and rechecked when playback resumes.
+                // verified independently after the drop.
                 if same(&observed, target)
                     || (observed.is_empty() && defaults.follows(change.role, target))
                 {

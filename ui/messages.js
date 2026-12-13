@@ -76,10 +76,15 @@ const messages = {
     "Fadewire Stream is a Windows recording device for OBS. Send app audio to Fadewire Game or another channel.",
   ],
 
-  routeOld: [
-    "Windows сохранила назначение, но активен прежний выход. Выберите в приложении «По умолчанию» и перезапустите воспроизведение.",
-    "Windows saved the preference, but the old output is still active. Select Default in the app and restart playback.",
+  linkShared: [
+    "Link занят другим приложением или выбран основным выходом Windows.",
+    "Link is shared with another app or set as the Windows default.",
   ],
+  routeRestored: [
+    "Переход не подтверждён. Возвращено прежнее назначение Windows.",
+    "Switch unconfirmed. Restored the previous Windows preference.",
+  ],
+  routeOld: ["Пока активен прежний выход.", "The old output is still active."],
   routeWaiting: [
     "Выход сохранён. Возобновите воспроизведение, чтобы проверить звук.",
     "Output saved. Resume playback to check audio.",
