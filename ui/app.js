@@ -290,16 +290,11 @@ function footer() {
       return;
     }
     const missing = requiredSlots().some((id) => !readySlot(id));
-    hint.hidden = !connectionError && !missing && !!windowsMix();
+    hint.hidden = !connectionError && !missing;
     hint.innerHTML = hint.hidden
       ? ""
-      : `<span>${esc(setupStatus())}</span><button id="fix-output">${missing || connectionError ? tr("connect") : tr("windowsSound")}</button>`;
-    if (!hint.hidden)
-      $("#fix-output").onclick = async () => {
-        if (!missing && !connectionError)
-          return invoke("sound_settings").catch(notify);
-        await recoverAudio(true);
-      };
+      : `<span>${esc(setupStatus())}</span><button id="fix-output">${tr("connect")}</button>`;
+    if (!hint.hidden) $("#fix-output").onclick = () => recoverAudio(true);
   }
 }
 function presetName() {
@@ -553,7 +548,8 @@ async function refreshApps() {
     // Keep the last confirmed assignment through a transient enumeration failure.
     return;
   }
-  renderTiles();
+  reconcilePlayback(sessionSnapshot);
+  if (!backgrounded()) renderTiles();
   return sessionSnapshot;
 }
 function keyboard() {

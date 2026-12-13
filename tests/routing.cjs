@@ -257,18 +257,81 @@ const path = require("node:path"),
             String(slot),
           );
           await move(slot);
-          assert.equal(await page.evaluate(() => window.preference), null);
+          assert.equal(await page.evaluate(() => window.preference), dest);
           assert.equal(await page.evaluate(() => window.route.device), dest);
-          assert.equal(
-            await page.evaluate(() => audioLog[0]?.key),
-            "followingSystem",
-          );
+          assert.equal(await page.evaluate(() => audioLog[0]?.key), "pinSaved");
           assert.ok(await page.isHidden("#setup-hint"));
           assert.ok(await page.isHidden("#notice"));
           assert.equal(await page.locator("dialog[open]").count(), 0);
           assert.ok(await page.evaluate(() => running));
         }
       }
+      // Drop while paused. Chrome later opens a fresh audio process on
+      // physical speakers despite the persisted selection.
+      await page.evaluate(async () => {
+        devicesFixture.system_default = endpoint(1);
+        await refreshDevices();
+      });
+      await move(2);
+      await page.evaluate(async () => {
+        window.sessions.forEach((s) => {
+          s.active = false;
+          s.has_signal = false;
+        });
+        await refreshApps();
+      });
+      await move(1);
+      assert.equal(await page.evaluate(() => window.preference), "game");
+      await page.evaluate(async () => {
+        window.routeCalls = 0;
+        window.sessions = [
+          {
+            ...window.sessions[0],
+            pid: 333,
+            endpoint: "Speakers",
+            active: true,
+            has_signal: true,
+          },
+        ];
+        await refreshApps();
+      });
+      await page.waitForFunction(
+        () => window.routeCalls === 1 && !pendingMoves.size,
+      );
+      assert.equal(
+        await page.evaluate(() => window.sessions[0].endpoint),
+        "game",
+      );
+      assert.equal(await page.locator('[data-slot="1"] .tile').count(), 1);
+      assert.equal(await page.locator(".master .tile").count(), 0);
+      assert.equal(await page.evaluate(() => window.preference), "game");
+      await click("#preferences-btn");
+      await click("#tab-health");
+      await page.waitForFunction(() =>
+        document
+          .querySelector("#health-live")
+          .textContent.includes("chrome.exe → Fadewire Game"),
+      );
+      assert.ok(
+        !(await page.evaluate(() => reportText)).includes("chrome.exe"),
+      );
+      await page.keyboard.press("Escape");
+      // Same PID resumes on the wrong physical device after a silent gap.
+      await page.evaluate(async () => {
+        window.sessions[0].active = false;
+        await refreshApps();
+        window.sessions[0].active = true;
+        window.sessions[0].endpoint = "Speakers";
+        await refreshApps();
+      });
+      await page.waitForFunction(
+        () => window.routeCalls === 2 && !pendingMoves.size,
+      );
+      assert.equal(
+        await page.evaluate(() => window.sessions[0].endpoint),
+        "game",
+      );
+      await move(4);
       await tile.press("Alt+ArrowLeft");
       await page.waitForFunction(
         () => !pendingMoves.size && window.sessions[0].endpoint === endpoint(3),
@@ -278,6 +341,19 @@ const path = require("node:path"),
         () => !pendingMoves.size && window.sessions[0].endpoint === endpoint(4),
       );
       assert.ok(await page.isHidden("#notice"));
+      // Explicitly assigned apps do not follow a later Windows default change.
+      await page.evaluate(async () => {
+        devicesFixture.system_default = "Speakers";
+        await refreshDevices();
+      });
+      assert.equal(await page.locator('[data-slot="4"] .tile').count(), 1);
+      assert.ok(await page.isHidden("#setup-hint"));
+      await move(1);
+      assert.equal(await page.evaluate(() => window.preference), "game");
+      assert.equal(
+        await page.evaluate(() => devicesFixture.system_default),
+        "Speakers",
+      );
       assert.deepEqual(errors, []);
       console.log(
         locale,

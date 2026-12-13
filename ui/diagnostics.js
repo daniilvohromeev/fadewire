@@ -160,6 +160,35 @@ function showDiagnostics(d) {
       return `<div class="health-route"><b>${esc(c.name)}</b><span>${route.map(esc).join(" → ")}</span></div>`;
     })
     .join("");
+  // Session endpoints are factual. An intended route is separate, and
+  // neither device nor executable names go into the copied JSON.
+  const assignments = apps
+    .map((app) => {
+      const key = appKey(app),
+        dest = pinnedDevice(key);
+      if (!dest) return "";
+      const target = profile().channels.find((c) => endpoint(c.slot) === dest);
+      if (!target) return "";
+      const live = [
+        ...new Set(
+          sessionSnapshot
+            .filter((s) => appKey(s) === key && s.active)
+            .map((s) => s.endpoint),
+        ),
+      ];
+      const actual =
+        live
+          .map((id) => {
+            const c = profile().channels.find((c) => endpoint(c.slot) === id);
+            return c ? channelBadge(c) : display(id);
+          })
+          .join(", ") || tr("waitingPlayback");
+      return line(
+        app.name + " → " + channelBadge(target),
+        tr("activeNow") + " · " + actual,
+      );
+    })
+    .join("");
   const alert =
     missingPorts().length || connectionError || d.failed || awaitingDevice;
   const headline = alert
@@ -172,6 +201,7 @@ function showDiagnostics(d) {
     <p class="hint">${esc(hint)}</p>
     ${line(tr("activeOutput"), d.running ? physical(activeGraph?.monitor) || "—" : "—")}
     ${line(tr("mainOutput"), display(routes().monitor) || "—")}
+    ${assignments ? `<h3>${tr("applicationRoutes")}</h3>${assignments}` : ""}
     <h3>${tr("signalPath")}</h3>${path}
     ${outside.length ? line(tr("outsideMix"), outside.map((a) => a.name).join(", ")) : ""}
     <h3>${tr("performance")}</h3>

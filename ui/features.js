@@ -369,7 +369,15 @@ function connectControls() {
     })
     .catch(notify);
   setInterval(() => {
-    if (backgrounded()) autoCheck();
+    if (!backgrounded() || sessionsBusy || busy) return;
+    if (!running || !pins().size) return autoCheck();
+    sessionsBusy = true;
+    refreshApps()
+      .then((s) => s && autoCheck(s))
+      .catch(() => {})
+      .finally(() => {
+        sessionsBusy = false;
+      });
   }, 3500);
 }
 function midiSettings() {

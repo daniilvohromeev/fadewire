@@ -1,6 +1,6 @@
-# Verification · 0.12.3-alpha.25
+# Verification · 0.12.4-alpha.26
 
-Versions 0.9 to 0.12 are cumulative. The signed 0.12.3 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The signed 0.12.4 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -40,4 +40,6 @@ The native tests and browser fixture cover different layers. See the [physical v
 
 ## Browser routing and signal checks
 
-Run `node tests/routing.cjs` with the same Playwright configuration. This checks two active Chrome audio processes, a stale idle endpoint, a replacement PID, delayed activation, a refused change, silent USB input, mute, isolated reconnect and both languages. The fixture also rotates the system default through Game, Chat, Media and Aux and exercises all 12 return paths without dialogs. Rust tests verify implicit versus pinned output selection, separate console and multimedia defaults, guarded undo, rejected resets and partial failure rollback. A Windows runner compiles the private policy interface. Final verification of live Chrome to OBS routing needs Windows audio hardware, a running browser and an OBS capture client.
+Run `node tests/routing.cjs` with the same Playwright configuration. This checks two active Chrome audio processes, a stale idle endpoint, a replacement PID, delayed activation, a refused change, silent USB input, mute, isolated reconnect and both languages. The fixture also rotates the system default through Game, Chat, Media and Aux and exercises all 12 return paths without dialogs. Rust tests verify explicit endpoint requests including the Windows default, separate console and multimedia defaults, guarded undo, rejected resets and partial failure rollback. A Windows runner compiles the private policy interface. Final verification of live Chrome to OBS routing needs Windows audio hardware, a running browser and an OBS capture client.
+
+The alpha 26 regression covers Chat → pause → Game → resume on a physical endpoint using either a replacement audio process or the original PID. The fixture checks the resulting session, the absence of duplicate tiles under Master, and a manual assignment when the Windows default is physical. The Rust mock separately checks that the assignment call never clears the app preference, even when Windows normalizes its readback.

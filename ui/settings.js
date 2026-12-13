@@ -18,7 +18,7 @@ function setupStatus() {
   const selected = windowsMix();
   return selected
     ? tr("windowsDefaultOutput") + " · " + channelBadge(selected)
-    : tr("setFadewireGameAsTheWindows");
+    : tr("defaultOutside");
 }
 function prefTabs() {
   return {

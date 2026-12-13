@@ -1,16 +1,14 @@
 "use strict";
 // Stable keys, Russian and English. Do not use translated text as state.
 const messages = {
+  waitingPlayback: ["Пауза", "Paused"],
+  activeNow: ["Сейчас", "Now"],
+  applicationRoutes: [
+    "Выбранный канал и выход Windows",
+    "Assigned channel and live Windows output",
+  ],
   windowsDefaultOutput: ["Основной выход Windows", "Windows default output"],
-  followingSystem: ["Как в Windows", "Following Windows"],
-  routeDefaultPending: [
-    "Пока активен прежний выход. Возобновите воспроизведение.",
-    "Still using the old output. Resume playback.",
-  ],
-  routePendingIdle: [
-    "Выбрано «По умолчанию». Возобновите воспроизведение.",
-    "System default selected. Resume playback.",
-  ],
+  pinSaved: ["Назначен канал", "Channel assigned"],
   reconnectCable: ["Переподключить канал", "Reconnect channel"],
   routeFailed: [
     "Windows не приняла назначение",
@@ -502,7 +500,6 @@ const messages = {
     "Another channel is soloed",
   ],
   connectChannel: ["Подключить канал", "Connect channel"],
-  selectGameInWindows: ["Выбрать Game в Windows", "Select Game in Windows"],
   dropAnAppHere: ["Перетащите приложение", "Drop an app here"],
   outsideMixer: ["· Вне микшера", "· Outside mixer"],
   changingWindowsOutput: [
@@ -518,10 +515,6 @@ const messages = {
     "Drag to a channel or use Alt and arrow keys",
   ],
   move: ["Переместить", "Move"],
-  dropAnAppTileHere: [
-    "Перетащите сюда плитку приложения.",
-    "Drop an app tile here.",
-  ],
   restartTheMixerToConnectThis: [
     "Перезапустите микшер, чтобы подключить этот вход.",
     "Restart the mixer to connect this input.",
@@ -632,9 +625,9 @@ const messages = {
     "Ожидаем устройства Windows ·",
     "Waiting for Windows devices ·",
   ],
-  setFadewireGameAsTheWindows: [
-    "В Windows выберите Fadewire Game выходом по умолчанию. В игре оставьте системное устройство.",
-    "Set Fadewire Game as the Windows default output. Use the system default in your game.",
+  defaultOutside: [
+    "Программы без назначения играют напрямую. Чтобы направить их в «Игру», выберите Fadewire Game основным выходом Windows.",
+    "Unassigned apps play directly. To send them to Game, set Fadewire Game as the Windows default.",
   ],
   shortcuts: ["Клавиши", "Shortcuts"],
   appearance: ["Вид", "Appearance"],

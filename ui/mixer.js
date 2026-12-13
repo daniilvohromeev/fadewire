@@ -435,7 +435,9 @@ function selectSessions(snapshot, previous) {
     // after Windows reports a session on the requested device.
     const rank =
       (app.active ? (app.has_signal && !app.silenced ? 2 : 1) : 0) * 8 +
-      (requestedOutputs.get(key) === app.endpoint ? 4 : 0) +
+      ((requestedOutputs.get(key) || pinnedDevice(key)) === app.endpoint
+        ? 4
+        : 0) +
       (prior.get(key) === app.endpoint ? 2 : 0) +
       (devices.system_default === app.endpoint ? 1 : 0);
     const best = winners.get(key);
@@ -473,7 +475,12 @@ function sessionTiles() {
   for (const app of apps) {
     const job = pendingMoves.get(appKey(app));
     if (job && outputs.has(job.device)) continue;
-    const index = outputs.get(app.endpoint);
+    // An idle Chrome helper may keep its old hardware session around.
+    // Once there is a live stream, always show the real observed endpoint.
+    const dest = app.active
+      ? app.endpoint
+      : pinnedDevice(appKey(app)) || app.endpoint;
+    const index = outputs.get(dest);
     (index === undefined ? outside : byChannel[index]).push(app);
   }
   return { byChannel, outside };
@@ -520,9 +527,7 @@ function renderTiles() {
       ? ""
       : !readySlot(c.slot)
         ? tr("connectChannel")
-        : i === 0 && !windowsMix()
-          ? tr("selectGameInWindows")
-          : tr("dropAnAppHere");
+        : tr("dropAnAppHere");
     box.innerHTML =
       list
         .map((app, k) => {
@@ -536,15 +541,13 @@ function renderTiles() {
           return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="${tr("move")} ${name}${scope}" aria-description="${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
         })
         .join("") ||
-      (text ? `<button class="empty-tile">${text}</button>` : "");
-    const empty = box.querySelector(".empty-tile");
-    if (empty)
-      empty.onclick = () => {
-        if (!readySlot(c.slot)) {
-          openSettings();
-        } else if (i === 0) invoke("sound_settings").catch(notify);
-        else notify(tr("dropAnAppTileHere"));
-      };
+      (!text
+        ? ""
+        : readySlot(c.slot)
+          ? `<span class="empty-tile">${text}</span>`
+          : `<button class="empty-tile">${text}</button>`);
+    const empty = box.querySelector("button.empty-tile");
+    if (empty) empty.onclick = () => openSettings("health");
     box.querySelectorAll(".tile").forEach((target, k) => {
       bindTile(target, list[k], i);
     });

@@ -2,6 +2,86 @@
 
 // Windows can remember an assignment before the browser opens its new stream.
 // A saved preference, an idle session and an audible session are different.
+// A preference write can precede playback by minutes. Hold the last
+// explicit destination per executable in this profile, not a transient PID.
+// Windows is responsible for persisting the preference across app restarts.
+const profileRoutes = new WeakMap();
+function pins() {
+  const p = profile();
+  if (!profileRoutes.has(p)) profileRoutes.set(p, new Map());
+  return profileRoutes.get(p);
+}
+function pinnedDevice(key) {
+  const pin = pins().get(key);
+  if (!pin) return "";
+  const channel = profile().channels.find((c) => c.slot === pin.slot);
+  if (!channel) {
+    pins().delete(key);
+    return "";
+  }
+  return endpoint(channel.slot);
+}
+function playbackState(snapshot, key) {
+  const active = snapshot.filter((s) => appKey(s) === key && s.active);
+  return {
+    active: active.length > 0,
+    signal: active.some((s) => s.has_signal && !s.silenced),
+    pids: new Set(active.map((s) => s.pid)),
+  };
+}
+function reconcilePlayback(snapshot) {
+  if (
+    !running ||
+    busy ||
+    skeleton ||
+    dragging ||
+    pendingMoves.size ||
+    $("dialog[open]")
+  )
+    return;
+  for (const [key, pin] of pins()) {
+    const device = pinnedDevice(key);
+    if (!device || activeGraph.slots[pin.slot] !== device) continue;
+    const state = playbackState(snapshot, key);
+    const started =
+      (!pin.state.active && state.active) ||
+      (!pin.state.signal && state.signal);
+    const replaced = [...state.pids].some((pid) => !pin.state.pids.has(pid));
+    const reattached = device !== pin.device;
+    pin.state = state;
+    pin.device = device;
+    if (!state.active) {
+      pin.attempted = false;
+      pin.lastAttempt = 0;
+      continue;
+    }
+    const live = routeState(snapshot, key, device);
+    if (live.signal || (live.active && !live.elsewhere)) {
+      if (live.signal) {
+        pin.attempted = false;
+        pin.waiting = false;
+      }
+      continue;
+    }
+    // A silent helper on another device (for example a voice call) should
+    // not redirect an already verified, non-default media route. An idle drop
+    // or a Windows-default target still needs its first live verification.
+    if (!live.elsewhere && !pin.waiting && devices.system_default !== device)
+      continue;
+    if (!started && !replaced && !reattached) continue;
+    if (pin.attempted && !replaced && !reattached) continue;
+    // Do not loop on a player that insists on an explicit output of its own.
+    if (pin.lastAttempt && Date.now() - pin.lastAttempt < 4000) continue;
+    const app = snapshot.find(
+      (a) => appKey(a) === key && a.active && a.endpoint !== device,
+    );
+    if (!app) continue;
+    pin.attempted = true;
+    pin.lastAttempt = Date.now();
+    const i = profile().channels.findIndex((c) => c.slot === pin.slot);
+    if (i >= 0) void moveSession(app, i, pin);
+  }
+}
 function routeState(snapshot, key, device) {
   const sessions = snapshot.filter((a) => appKey(a) === key);
   const target = sessions.filter((a) => a.endpoint === device && a.active);
@@ -109,6 +189,7 @@ async function undoLastOutput() {
   clearFeedback();
   try {
     await invoke("undo_route", { ticket });
+    pins().delete(appKey(app));
     requestedOutputs.delete(appKey(app));
     await refreshApps();
     logAudio("outputRestored", app.name);
@@ -148,7 +229,7 @@ function routeIssue(app, i, state, usb) {
 // Serialize writes per executable. A superseded drag never overwrites a newer
 // drop or reports a stale error when the old Windows request finishes.
 const pendingMoves = new Map();
-async function moveSession(app, i) {
+async function moveSession(app, i, retryPin = null) {
   const c = profile().channels[i],
     device = endpoint(c.slot);
   if (busy || skeleton) return;
@@ -156,7 +237,7 @@ async function moveSession(app, i) {
     return routeFeedback(app, c.slot, "restartTheMixerToConnectThis");
   if (!device || i === mic())
     return routeFeedback(app, c.slot, "connectTheVirtualChannelFirst");
-  clearFeedback();
+  if (!retryPin) clearFeedback();
   const key = appKey(app),
     previous = pendingMoves.get(key);
   const job = { app, device };
@@ -178,6 +259,10 @@ async function moveSession(app, i) {
     let receipt = await job.write;
     if (!currentJob()) return;
     requestedOutputs.set(key, device);
+    const pin = retryPin || { slot: c.slot, device, attempted: false };
+    pin.state = playbackState(sessionSnapshot, key);
+    pin.waiting = !app.active;
+    pins().set(key, pin);
     let last = null,
       retried = false;
     for (const delay of [0, 80, 160, 320, 560, 800, 1050]) {
@@ -187,8 +272,10 @@ async function moveSession(app, i) {
       if (!currentJob()) return;
       if (!snapshot) continue;
       last = routeState(snapshot, key, device);
-      // The audio service can respawn during a move. Retry just once and only
-      // for a newly observed active PID of the exact same executable.
+      pin.state = playbackState(snapshot, key);
+      pin.waiting = !pin.state.active;
+      // Chrome may reopen directly on hardware while the drag is settling.
+      // Retry once for a replacement PID or a newly observed bypass.
       if (
         !retried &&
         !last.signal &&
@@ -198,7 +285,11 @@ async function moveSession(app, i) {
             appKey(s) === key &&
             s.active &&
             s.endpoint !== device &&
-            !receipt.pids.includes(s.pid),
+            (!receipt.pids.includes(s.pid) ||
+              (!retryPin &&
+                delay >= 160 &&
+                (!app.active || s.endpoint !== app.endpoint) &&
+                devices.outputs.includes(s.endpoint))),
         )
       ) {
         retried = true;
@@ -229,20 +320,9 @@ async function moveSession(app, i) {
     }
     if (!currentJob()) return;
     const reason = routeIssue(app, i, last, usb);
-    const follow =
-      receipt?.system_default && ["routeOld", "routeWaiting"].includes(reason);
-    routeFeedback(
-      app,
-      c.slot,
-      follow
-        ? reason === "routeWaiting"
-          ? "routePendingIdle"
-          : "routeDefaultPending"
-        : reason,
-      receipt,
-    );
-    if (!reason && receipt?.system_default)
-      logAudio("followingSystem", app.name + " → " + channelBadge(c));
+    if (!retryPin || reason || (feedback && appKey(feedback.app) === key))
+      routeFeedback(app, c.slot, reason, receipt);
+    if (!reason) logAudio("pinSaved", app.name + " → " + channelBadge(c));
   } catch (error) {
     if (currentJob()) routeFeedback(app, c.slot, "routeFailed", null, error);
   } finally {

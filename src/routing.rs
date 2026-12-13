@@ -50,8 +50,8 @@ fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
-// A drop on the current system output means "follow Windows". Console and
-// multimedia can have different defaults. Never change the communications role.
+// A drop always pins the validated render endpoint. Defaults are relevant
+// only to readback: Windows can report no override for an equivalent choice.
 #[cfg(any(windows, test))]
 pub struct Defaults {
     pub console: String,
@@ -88,11 +88,7 @@ pub fn assign(
                 pid,
                 role,
                 previous,
-                applied: if defaults.follows(role, target) {
-                    String::new()
-                } else {
-                    target.to_owned()
-                },
+                applied: target.to_owned(),
             });
         }
     }
@@ -101,10 +97,11 @@ pub fn assign(
             .set(change.pid, change.role, &change.applied)
             .and_then(|()| {
                 let observed = policy.get(change.pid, change.role)?;
-                // Accept either an unset override or the resolved device after
-                // clearing it. Remember exactly what was read for guarded Undo.
-                if same(&observed, &change.applied)
-                    || (change.applied.is_empty() && same(&observed, target))
+                // Do not turn an explicit drop into a reset. If Windows
+                // normalizes the persisted choice, the live session is still
+                // verified independently and rechecked when playback resumes.
+                if same(&observed, target)
+                    || (observed.is_empty() && defaults.follows(change.role, target))
                 {
                     change.applied = observed;
                     Ok(())
@@ -161,16 +158,20 @@ mod tests {
         endpoints: RefCell<HashMap<(u32, i32), String>>,
         reject: Option<(u32, i32)>,
         writes: std::cell::Cell<usize>,
-        resolved: Option<String>,
+        clears: std::cell::Cell<usize>,
+        normalize: Option<String>,
     }
     impl Preferences for Mock {
         fn set(&self, pid: u32, role: i32, endpoint: &str) -> Result<(), String> {
             self.writes.set(self.writes.get() + 1);
+            if endpoint.is_empty() {
+                self.clears.set(self.clears.get() + 1);
+            }
             if self.reject != Some((pid, role)) {
                 self.endpoints.borrow_mut().insert(
                     (pid, role),
-                    if endpoint.is_empty() {
-                        self.resolved.clone().unwrap_or_default()
+                    if self.normalize.as_deref() == Some(endpoint) {
+                        String::new()
                     } else {
                         endpoint.into()
                     },
@@ -194,7 +195,7 @@ mod tests {
         }
     }
     #[test]
-    fn chrome_returns_to_any_windows_default_via_null_and_can_undo() {
+    fn chrome_is_pinned_even_on_the_windows_default_and_can_undo() {
         for dest in ["Game", "Chat", "Media", "Aux"] {
             let m = Mock::default();
             let system = defaults(dest);
@@ -202,9 +203,10 @@ mod tests {
             assign(&m, &[11, 19], from, &system).unwrap();
             let changes = assign(&m, &[11, 19], dest, &system).unwrap();
             assert_eq!(changes.len(), 4);
+            assert_eq!(m.clears.get(), 0);
             for pid in [11, 19] {
                 for role in [0, 1] {
-                    assert_eq!(m.get(pid, role).unwrap(), "");
+                    assert_eq!(m.get(pid, role).unwrap(), dest);
                 }
             }
             restore(&m, &changes).unwrap();
@@ -226,7 +228,7 @@ mod tests {
             multimedia: "Music".into(),
         };
         let changes = assign(&m, &[1], "Game", &sys).unwrap();
-        assert_eq!(m.get(1, 0).unwrap(), "");
+        assert_eq!(m.get(1, 0).unwrap(), "Game");
         assert_eq!(m.get(1, 1).unwrap(), "Game");
         assert_eq!(m.get(1, 2).unwrap(), "Calls");
         assert_eq!(m.get(2, 0).unwrap(), "Aux");
@@ -235,20 +237,21 @@ mod tests {
         assert_eq!(m.get(1, 1).unwrap(), "");
     }
     #[test]
-    fn resolved_readback_is_valid_only_for_matching_system_output() {
+    fn normalized_readback_is_valid_only_for_matching_system_output() {
         let m = Mock {
-            resolved: Some("Game".into()),
+            normalize: Some("Game".into()),
             ..Default::default()
         };
         let sys = defaults("Game");
         assign(&m, &[1], "Aux", &sys).unwrap();
         let undo = assign(&m, &[1], "Game", &sys).unwrap();
+        assert_eq!(m.clears.get(), 0);
         restore(&m, &undo).unwrap();
         assert_eq!(m.get(1, 1).unwrap(), "Aux");
-        assert!(assign(&m, &[1], "Media", &defaults("Media")).is_err());
+        assert!(assign(&m, &[1], "Game", &defaults("Media")).is_err());
     }
     #[test]
-    fn rejected_reset_rolls_back_previous_role() {
+    fn rejected_default_pin_rolls_back_previous_role() {
         let m = Mock {
             reject: Some((3, 0)),
             ..Default::default()

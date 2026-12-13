@@ -154,7 +154,7 @@ module.exports = async (page) => {
             if (!window.ignoreRoute)
               for (const s of targets) s.endpoint = args.device;
             const system_default = devices.system_default === args.device;
-            window.preference = system_default ? null : args.device;
+            window.preference = args.device;
             return { pids, undo: 29, system_default };
           }
           if (key === "undo_route") {
