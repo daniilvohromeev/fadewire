@@ -816,7 +816,7 @@ function openChannel(i, focusFormat = false) {
         inline: "nearest",
       });
     } catch (e) {
-      notify(e);
+      notify(e instanceof Error ? e.message : e);
     }
   };
   if ($("#remove-mix"))

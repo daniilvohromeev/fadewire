@@ -219,9 +219,8 @@ pub fn route(
                 std::thread::sleep(Duration::from_millis(5));
             }
         }
-        if unverified && hub.waiting_for_playback(slot) {
-            return Err("fw.unverified24".into());
-        }
+        // Warm-up is advisory. Some drivers suppress digital silence.
+        // Confirm the live Chrome session and its signal after assignment.
         let probe = browser.then(|| routing::Probe {
             wasapi_rate: warm.as_ref().map(|(_, rate)| *rate),
             packets_before: before,

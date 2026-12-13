@@ -229,7 +229,7 @@ function settingsBody(keepDraft = false) {
     try {
       await action();
     } catch (e) {
-      message = String(e);
+      message = e instanceof Error ? e.message : String(e);
     } finally {
       box.inert = false;
       settingsBody();

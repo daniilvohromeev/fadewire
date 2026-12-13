@@ -1,0 +1,211 @@
+//! Reconcile an explicit 16/24-bit playback change with the *same* Fadewire
+//! terminal in Windows. Never choose a Windows default, write the registry,
+//! open an exclusive stream, or modify hardware and recording endpoints.
+use super::wave::DeviceFormat;
+use crate::usb::Format;
+
+fn formats(request: Format) -> Vec<[u8; 40]> {
+    // WAVEFORMATEXTENSIBLE, stereo front left/right, KSDATAFORMAT_SUBTYPE_PCM.
+    // The Windows container and the USB subframe need not have the same size.
+    let native = request.encoding.bytes() as u16;
+    let containers: &[u16] = match (request.encoding.precision(), native) {
+        (24, 3) => &[3, 4],
+        (24, 4) => &[4, 3],
+        (16, 2) => &[2],
+        _ => &[],
+    };
+    containers
+        .iter()
+        .copied()
+        .map(|bytes| {
+            let mut b = [0u8; 40];
+            b[0..2].copy_from_slice(&0xfffeu16.to_le_bytes());
+            b[2..4].copy_from_slice(&2u16.to_le_bytes());
+            b[4..8].copy_from_slice(&request.rate.to_le_bytes());
+            b[8..12].copy_from_slice(&(request.rate * 2 * u32::from(bytes)).to_le_bytes());
+            b[12..14].copy_from_slice(&(2 * bytes).to_le_bytes());
+            b[14..16].copy_from_slice(&(8 * bytes).to_le_bytes());
+            b[16..18].copy_from_slice(&22u16.to_le_bytes());
+            b[18..20].copy_from_slice(&u16::from(request.encoding.precision()).to_le_bytes());
+            b[20..24].copy_from_slice(&3u32.to_le_bytes());
+            b[24..].copy_from_slice(&[1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]);
+            b
+        })
+        .collect()
+}
+
+fn needs_change(slot: u32, request: Format, previous: DeviceFormat, now: DeviceFormat) -> bool {
+    (1..=crate::usb::MAX_SLOT).contains(&slot)
+        && request.valid()
+        && !crate::usb::capture(slot)
+        && (request.encoding.precision() == 24
+            || (previous.bits == 24 && request.encoding.precision() == 16))
+        && previous == now
+        && !now.matches(request)
+}
+
+#[cfg(windows)]
+mod windows_format {
+    use super::*;
+    use std::ffi::c_void;
+    use windows::{
+        Win32::{Media::Audio::*, System::Com::*},
+        core::{GUID, HRESULT, HSTRING, IUnknown_Vtbl, Interface, PCWSTR},
+    };
+    // IPolicyConfig is private. Only the format setter is exposed here.
+    // ABI reference: fxsound2/fxsound-app, audiopassthru/include/PolicyConfig.h.
+    windows::core::imp::define_interface!(
+        Config,
+        ConfigVtable,
+        0xf8679f50_850a_41cf_9c72_430f290290c8
+    );
+    #[repr(C)]
+    pub struct ConfigVtable {
+        base: IUnknown_Vtbl,
+        read_and_reset: [usize; 3],
+        set_format: unsafe extern "system" fn(
+            *mut c_void,
+            PCWSTR,
+            *const WAVEFORMATEX,
+            *const WAVEFORMATEX,
+        ) -> HRESULT,
+    }
+    const CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+    fn failure(e: windows::core::Error) -> String {
+        format!("fw.err_formatPolicy|0x{:08X}", e.code().0)
+    }
+    pub fn reconcile(
+        id: &str,
+        slot: u32,
+        request: Format,
+        previous: DeviceFormat,
+    ) -> Result<DeviceFormat, String> {
+        let (raw, actual) = crate::endpoints::playback_target(id)?;
+        if actual != slot || !needs_change(slot, request, previous, previous) {
+            return Err("fw.err_selectCable".into());
+        }
+        let name = HSTRING::from(raw);
+        // SAFETY: all interfaces live within this MTA. Both 40-byte format
+        // buffers outlive their synchronous calls. No closest match is used.
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED)
+                .ok()
+                .map_err(failure)?;
+            let result = (|| {
+                let en: IMMDeviceEnumerator =
+                    CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(failure)?;
+                let dev = en.GetDevice(&name).map_err(failure)?;
+                let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(failure)?;
+                let mut last = None;
+                for data in formats(request) {
+                    let ptr = data.as_ptr().cast::<WAVEFORMATEX>();
+                    let status = client.IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, ptr, None);
+                    if status == AUDCLNT_E_UNSUPPORTED_FORMAT || status.0 == 1 {
+                        continue;
+                    }
+                    if status.0 != 0 {
+                        return Err(format!("fw.err_formatQuery|0x{:08X}", status.0));
+                    }
+                    let now = crate::endpoints::wave::read(&dev).ok_or("fw.err_deviceFormat")?;
+                    if now.matches(request) {
+                        return Ok(now);
+                    }
+                    if !needs_change(slot, request, previous, now) {
+                        return Err("fw.err_formatChanged".into());
+                    }
+                    let config: Config =
+                        CoCreateInstance(&CLIENT, None, CLSCTX_ALL).map_err(failure)?;
+                    let hr = (config.vtable().set_format)(
+                        config.as_raw(),
+                        PCWSTR(name.as_ptr()),
+                        ptr,
+                        std::ptr::null(),
+                    );
+                    if hr.is_err() {
+                        last = Some(hr);
+                        continue;
+                    }
+                    // Re-read the shared format. A capability check alone is not
+                    // evidence that Windows actually selected the new precision.
+                    for _ in 0..8 {
+                        if let Some(selected) = crate::endpoints::wave::read(&dev)
+                            && selected.matches(request)
+                        {
+                            return Ok(selected);
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(40));
+                    }
+                    return Err("fw.err_formatNotApplied".into());
+                }
+                Err(last.map_or_else(
+                    || "fw.err_formatUnsupported".to_owned(),
+                    |hr| format!("fw.err_formatPolicy|0x{:08X}", hr.0),
+                ))
+            })();
+            CoUninitialize();
+            result
+        }
+    }
+}
+#[cfg(windows)]
+pub(crate) use windows_format::reconcile;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn both_windows_containers_retain_stereo_precision_at_48khz() {
+        let mut f: Format = serde_json::from_str(r#"{"encoding":"pcm24","rate":48000}"#).unwrap();
+        for first in [24, 32] {
+            let descriptors = formats(f);
+            for (i, d) in descriptors.iter().enumerate() {
+                let observed = DeviceFormat::parse(d).unwrap();
+                assert!(observed.matches(f));
+                assert_eq!(observed.container, if i == 0 { first } else { 56 - first });
+                assert_eq!(
+                    u32::from_le_bytes(d[8..12].try_into().unwrap()),
+                    48000 * u32::from(observed.container) / 4
+                );
+            }
+            f = f.alternate_playback(1).unwrap();
+        }
+    }
+    #[test]
+    fn only_a_still_conflicting_virtual_playback_device_can_change() {
+        let f: Format = serde_json::from_str(r#"{"encoding":"pcm24","rate":48000}"#).unwrap();
+        let old = DeviceFormat {
+            channels: 2,
+            rate: 48000,
+            bits: 16,
+            container: 16,
+            float: false,
+        };
+        let now = DeviceFormat {
+            bits: 24,
+            container: 32,
+            ..old
+        };
+        for id in [1, 2, 3, 4, 7] {
+            assert!(needs_change(id, f, old, old));
+        }
+        for id in [0, 5, 6, 256] {
+            assert!(!needs_change(id, f, old, old));
+        }
+        assert!(!needs_change(1, f, now, now));
+        assert!(!needs_change(
+            1,
+            f,
+            old,
+            DeviceFormat { rate: 44100, ..old }
+        ));
+        assert!(!needs_change(1, Format::default(), old, old));
+        assert!(needs_change(1, Format::default(), now, now));
+        let sixteen = formats(Format::default());
+        assert_eq!(sixteen.len(), 1);
+        assert!(
+            DeviceFormat::parse(&sixteen[0])
+                .unwrap()
+                .matches(Format::default())
+        );
+    }
+}

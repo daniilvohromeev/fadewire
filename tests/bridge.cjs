@@ -169,7 +169,9 @@ module.exports = async (page) => {
             return {
               devices: structuredClone(devices),
               restored,
-              failure: restored ? "fw.err_releaseTimeout" : null,
+              failure: restored
+                ? window.formatError || "fw.err_releaseTimeout"
+                : null,
               confirmation: restored
                 ? "restored"
                 : window.confirmation || "windows",

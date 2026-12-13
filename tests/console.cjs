@@ -834,6 +834,55 @@ const { chromium } = require("playwright"),
     await chooseCable(1, "pcm16", "16000");
     assert.equal(await page.evaluate(() => savedCable(1).rate), 16000);
     await chooseCable(1, "pcm24", "48000");
+    await page.evaluate(() => {
+      devicesFixture.windows_formats = {
+        1: { rate: 48000, channels: 2, bits: 24, container: 32, float: false },
+        2: { rate: 48000, channels: 2, bits: 24, container: 24, float: false },
+      };
+      window.confirmation = "windows";
+      window.flows = {
+        1: { packets: false, signal: false },
+        2: { packets: false, signal: false },
+      };
+    });
+    await chooseCable(2, "pcm24", "48000");
+    assert.equal(await page.evaluate(() => savedCable(2).encoding), "pcm24");
+    assert.equal(
+      await page.evaluate(() => lastFormatCheck.confirmation),
+      "windows",
+    );
+    assert.ok(await page.isHidden("#format-progress"));
+    await page.evaluate(() => {
+      devicesFixture.windows_formats[2] = {
+        rate: 48000,
+        channels: 2,
+        bits: 16,
+        container: 16,
+        float: false,
+      };
+    });
+    await chooseCable(2, "pcm16", "48000");
+    await page.evaluate(() => {
+      window.rejectFormat = "pcm24";
+      window.formatError = "fw.err_formatPolicy|0x88890008";
+    });
+    await chooseCable(2, "pcm24", "48000");
+    assert.equal(await page.evaluate(() => savedCable(2).encoding), "pcm16");
+    assert.equal(
+      await page.evaluate(() => lastFormatCheck.windowsError),
+      "0x88890008",
+    );
+    assert.match(
+      await page.textContent("#notice"),
+      /^Возвращён прежний формат.*0x88890008/,
+    );
+    await click("#notice");
+    await page.evaluate(() => {
+      window.rejectFormat = "";
+      window.formatError = null;
+      window.flows = {};
+      devicesFixture.windows_formats = {};
+    });
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),

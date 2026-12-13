@@ -24,14 +24,8 @@ fn confirmation(port: &Port, devices: &Devices, restoring: bool) -> Option<Confi
     if !port.online.load(Acquire) || !devices.sockets.contains_key(&port.slot) {
         return None;
     }
-    // A cached 24-bit property does not prove that the Windows renderer
-    // has opened this new terminal with the right frame layout.
-    if !restoring && port.format.alternate_playback(port.slot).is_some() {
-        return port
-            .playback_verified
-            .load(Acquire)
-            .then_some(Confirmation::Playback);
-    }
+    // Audio clients can be idle. An exact endpoint format is enough
+    // without forcing a renderer to send eight packets of silence.
     let win = devices.windows_formats.get(&port.slot);
     if win.is_some_and(|f| f.matches(port.format)) {
         return Some(Confirmation::Windows);
@@ -103,6 +97,7 @@ fn replace(
     format: Format,
     restoring: bool,
     deadline: Instant,
+    explicit: bool,
 ) -> Result<Replacement, String> {
     let release = (Instant::now() + Duration::from_secs(3)).min(deadline);
     while inventory(release)?.sockets.contains_key(&slot) {
@@ -147,6 +142,26 @@ fn replace(
                 std::thread::sleep(Duration::from_millis(10));
             }
         }
+        // An explicitly requested change can leave Windows pointing at a
+        // previous device format. Update only that validated virtual output,
+        // never as a side effect of boot, probing, or rollback.
+        #[cfg(windows)]
+        if explicit
+            && !restoring
+            && !capture(slot)
+            && confirmation(&next.port, &current, false).is_none()
+            && next.port.online.load(Acquire)
+            && let Some(id) = current.sockets.get(&slot)
+            && let Some(previous) = current.windows_formats.get(&slot).copied()
+            && (format.encoding.precision() == 24
+                || (format.encoding.precision() == 16 && previous.bits == 24))
+            && !previous.matches(format)
+        {
+            let selected = crate::endpoints::shared::reconcile(id, slot, format, previous)?;
+            current.windows_formats.insert(slot, selected);
+        }
+        #[cfg(not(windows))]
+        let _ = explicit;
         let proof = confirmation(&next.port, &current, restoring).ok_or("fw.err_deviceFormat")?;
         return Ok((next, current, proof));
     }
@@ -157,7 +172,12 @@ fn try_layouts<T>(
     mut open: impl FnMut(Format) -> Result<T, String>,
 ) -> Result<T, String> {
     match open(format) {
-        Err(e) if e == "fw.err_deviceFormat" || e.starts_with("fw.err_offline|") => {
+        Err(e)
+            if matches!(
+                e.as_str(),
+                "fw.err_deviceFormat" | "fw.err_formatUnsupported"
+            ) || e.starts_with("fw.err_offline|") =>
+        {
             if let Some(alternate) = format.alternate_playback(slot) {
                 open(alternate)
             } else {
@@ -172,7 +192,7 @@ impl Hub {
     // Probe them together. Never re-open another live strip, Mic or Stream.
     pub fn verify_new_playback(&self, list: Devices, slots: &[u32]) -> Result<Devices, String> {
         self.check_new(list, slots, |id, f, restoring| {
-            replace(id, f, restoring, Instant::now() + BUDGET)
+            replace(id, f, restoring, Instant::now() + BUDGET, false)
         })
     }
     fn check_new(
@@ -198,7 +218,7 @@ impl Hub {
         let until = Instant::now() + Duration::from_millis(1400);
         #[cfg(windows)]
         for (id, port, _) in &pending {
-            if !port.playback_verified.load(Acquire)
+            if confirmation(port, &list, false).is_none()
                 && let Some(endpoint) = list.sockets.get(id)
             {
                 probe(port, endpoint, until);
@@ -208,14 +228,14 @@ impl Hub {
             && pending.iter().any(|(id, p, _)| {
                 list.sockets.contains_key(id)
                     && p.online.load(Acquire)
-                    && !p.playback_verified.load(Acquire)
+                    && confirmation(p, &list, false).is_none()
             })
         {
             std::thread::sleep(Duration::from_millis(10));
         }
         let mut checks = BTreeMap::new();
         for (slot, port, alternate) in pending {
-            if confirmation(&port, &list, false) == Some(Confirmation::Playback) {
+            if confirmation(&port, &list, false).is_some() {
                 checks.insert(slot, true);
                 continue;
             }
@@ -229,7 +249,7 @@ impl Hub {
             })?;
             checks.insert(
                 slot,
-                !outcome.restored && outcome.confirmation == Confirmation::Playback,
+                !outcome.restored && outcome.confirmation != Confirmation::Restored,
             );
             list = outcome.devices;
         }
@@ -247,10 +267,10 @@ impl Hub {
             let deadline = Instant::now() + BUDGET;
             if restoring {
                 on_restore();
-                return replace(id, requested, true, deadline);
+                return replace(id, requested, true, deadline, false);
             }
             restoring = true;
-            try_layouts(id, requested, |f| replace(id, f, false, deadline))
+            try_layouts(id, requested, |f| replace(id, f, false, deadline, true))
         })
     }
     fn replace_one(
@@ -289,7 +309,7 @@ impl Hub {
         if next.port.format.alternate_playback(slot).is_some() && !restored {
             devices
                 .playback_checks
-                .insert(slot, confirmation == Confirmation::Playback);
+                .insert(slot, confirmation != Confirmation::Restored);
         }
         ports.insert(slot, next);
         devices.formats = ports
@@ -327,7 +347,7 @@ mod tests {
         }
     }
     #[test]
-    fn cold_game_requires_fresh_packets_even_with_a_matching_windows_property() {
+    fn cold_game_allows_an_idle_matching_endpoint_but_rechecks_a_new_connection() {
         let f = Format {
             encoding: format::Encoding::Pcm24,
             rate: 48000,
@@ -345,8 +365,11 @@ mod tests {
                 float: false,
             },
         );
-        assert_eq!(confirmation(&initial.port, &d, false), None);
-        initial.port.playback_verified.store(true, Release);
+        assert_eq!(
+            confirmation(&initial.port, &d, false),
+            Some(Confirmation::Windows)
+        );
+        assert!(!initial.port.playback_verified.load(Acquire));
         hub.0.lock().unwrap().insert(1, initial);
         let good = hub
             .check_new(d, &[1], |_, _, _| panic!("reopened a working endpoint"))
@@ -354,6 +377,10 @@ mod tests {
         assert_eq!(good.playback_checks.get(&1), Some(&true));
         // A new connection has no evidence from the previous boot.
         let next = attached(1, f);
+        let mut good = good;
+        let old = good.windows_formats.get_mut(&1).unwrap();
+        old.bits = 16;
+        old.container = 16;
         assert!(confirmation(&next.port, &good, false).is_none());
         next.port.online.store(false, Release);
         hub.0.lock().unwrap().insert(1, next);
@@ -375,6 +402,45 @@ mod tests {
         assert!(result.playback_checks[&1]);
         assert_eq!(result.formats[&1].encoding.precision(), 24);
         assert_eq!(result.formats[&1].packet(), 384);
+    }
+    #[test]
+    fn idle_24_bit_channels_accept_valid_precision_without_a_silent_stream() {
+        for slot in [1, 2, 3, 4] {
+            let f = Format {
+                encoding: format::Encoding::Pcm24,
+                rate: 48000,
+            };
+            for mode in [f, f.alternate_playback(slot).unwrap()] {
+                let port = Port::new(slot, mode);
+                port.online.store(true, Release);
+                let mut d = inventory_with(slot);
+                assert_eq!(confirmation(&port, &d, false), None);
+                port.configured.store(true, Release);
+                assert_eq!(
+                    confirmation(&port, &d, false),
+                    Some(Confirmation::Configured)
+                );
+                for container in [24, 32] {
+                    d.windows_formats.insert(
+                        slot,
+                        crate::endpoints::wave::DeviceFormat {
+                            rate: 48000,
+                            bits: 24,
+                            channels: 2,
+                            container,
+                            float: false,
+                        },
+                    );
+                    assert_eq!(confirmation(&port, &d, false), Some(Confirmation::Windows));
+                }
+                d.windows_formats.get_mut(&slot).unwrap().bits = 16;
+                assert_eq!(confirmation(&port, &d, false), None);
+                port.playback_verified.store(true, Release);
+                assert_eq!(confirmation(&port, &d, false), Some(Confirmation::Playback));
+                d.sockets.clear();
+                assert_eq!(confirmation(&port, &d, false), None);
+            }
+        }
     }
     #[test]
     fn retry_changes_only_pcm24_container_and_never_changes_capture_or_sample_rate() {

@@ -16,8 +16,11 @@ const cableRates = [
 ];
 const defaultCable = { encoding: "pcm16", rate: 48000 };
 function allowedRates(encoding) {
+  // Stereo, one millisecond per full-speed packet. Both 24-bit layouts
+  // must fit so the compatibility retry can keep the requested rate.
+  const bytes = { pcm8: 1, pcm16: 2, pcm24: 4, pcm32: 4, float32: 4 }[encoding];
   return cableRates.filter(
-    (rate) => rate <= 96000 || encoding === "pcm16" || encoding === "pcm8",
+    (rate) => Math.ceil(rate / 1000) * 2 * bytes <= 1023,
   );
 }
 function savedCable(slot) {
@@ -170,6 +173,7 @@ function formatFields(slot) {
     <label>${tr("sampleRate")}<select class="picker" data-rate></select></label>
     <p class="hint">${tr("theFormatOfFadewire")} ${slotLabel(slot)} ${tr("appliesToAllProfilesProcessingRuns")}</p>
     ${formatConflict(slot) ? `<p class="hint">${tr("windowsFormatMismatch")} · Windows ${windowsFormatLabel(slot)}</p>` : ""}
+    <p class="hint" data-maximum></p>
     <p class="hint" data-reconnect hidden>${tr("audioWillPauseBrieflyWhenThe")}</p>
   </div>`;
 }
@@ -187,6 +191,9 @@ function bindFormat(parent, apply) {
   };
   function updateRates(wanted) {
     const rates = allowedRates(encoding.value);
+    box.querySelector("[data-maximum]").textContent = tr(
+      "cableMaximum",
+    ).replace("{0}", String(rates.at(-1) / 1000));
     rate.innerHTML = pickerOptions(
       rates
         .map(
@@ -260,6 +267,10 @@ async function changeCable(slot, format, newChannel = null) {
         stage: restored ? "restored" : "connected",
         confirmation,
         failure: failureCode || null,
+        windowsError:
+          typeof failure === "string"
+            ? /\|(0x[0-9A-F]{8})$/.exec(failure)?.[1] || null
+            : null,
         elapsedMs: Math.round(performance.now() - started),
         windowsFormat: next.windows_formats?.[slot] || null,
       });

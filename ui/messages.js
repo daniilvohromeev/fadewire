@@ -419,7 +419,7 @@ const messages = {
   ],
   waitingForMove: ["Завершаем перенос приложения…", "Finishing the app move…"],
   unverified24: [
-    "Канал не подтвердил передачу 24 бит. Повторите проверку в настройках формата.",
+    "Не удалось проверить 24-битный формат. Откройте настройки канала.",
     "24-bit playback could not be verified. Retry in channel format settings.",
   ],
   switchingFormat: [
@@ -444,9 +444,33 @@ const messages = {
     "Windows не успела подключить устройство",
     "Windows did not make the device available in time",
   ],
+  err_formatUnsupported: [
+    "Драйвер отклонил выбранную разрядность на этой частоте.",
+    "The driver rejected this bit depth at the selected sample rate.",
+  ],
+  err_formatPolicy: [
+    "Windows не приняла формат выбранного выхода ({0}).",
+    "Windows could not apply the output format ({0}).",
+  ],
+  err_formatQuery: [
+    "Windows не смогла проверить поддержку формата ({0}).",
+    "Windows could not check format support ({0}).",
+  ],
+  err_formatNotApplied: [
+    "Windows сохранила другие параметры выхода. Проверьте формат в настройках звука.",
+    "Windows kept different output settings. Check the format in Sound settings.",
+  ],
+  err_formatChanged: [
+    "Во время переключения Windows изменила формат выхода.",
+    "The Windows endpoint format changed during the switch.",
+  ],
+  cableMaximum: [
+    "Для этой разрядности до {0} кГц.",
+    "Up to {0} kHz at this bit depth.",
+  ],
   err_deviceFormat: [
-    "Не удалось подтвердить формат кабеля",
-    "Could not verify the cable format",
+    "Windows не сообщила нужный формат, и данные по кабелю не поступили",
+    "Windows did not report the requested format and no matching cable data arrived",
   ],
   err_formatRecovery: [
     "Не удалось подключить канал даже с прежним форматом. Откройте «Проверка».",

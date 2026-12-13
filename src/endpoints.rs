@@ -1,4 +1,6 @@
 //! Distinguish Fadewire USB audio functions from physical playback hardware.
+#[cfg(any(windows, test))]
+pub(crate) mod shared;
 pub(crate) mod wave;
 use crate::usb;
 use serde::Serialize;

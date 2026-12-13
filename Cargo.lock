@@ -1070,7 +1070,7 @@ dependencies = [
 
 [[package]]
 name = "fadewire"
-version = "0.12.9-alpha.31"
+version = "0.12.10-alpha.32"
 dependencies = [
  "arc-swap",
  "cpal",
