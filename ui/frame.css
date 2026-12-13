@@ -210,7 +210,7 @@ dialog[open] {
     gap: 8px;
   }
   .chat input {
-    width: 13vw;
+    --balance-width: 13vw;
   }
   .eqtop {
     padding: 0 10px;
@@ -273,7 +273,7 @@ dialog[open] {
     display: none;
   }
   .chat input {
-    width: 14vw;
+    --balance-width: 14vw;
   }
   #power {
     min-width: 0;
@@ -331,7 +331,7 @@ dialog[open] {
     gap: 6px;
   }
   .chat input {
-    width: 17vw;
+    --balance-width: 17vw;
   }
   #transport {
     height: 65px;

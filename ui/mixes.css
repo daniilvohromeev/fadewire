@@ -534,7 +534,7 @@ legend {
     display: none;
   }
   #transport .chat input {
-    width: 12vw;
+    --balance-width: 12vw;
   }
 }
 @media (max-width: 735px) {
@@ -550,7 +550,7 @@ legend {
     height: 40px;
   }
   #transport .chat input {
-    width: 35vw;
+    --balance-width: 35vw;
   }
   #transport .desk-actions button {
     padding: 0 7px;

@@ -245,7 +245,7 @@ body {
   display: none;
 }
 .desk:not(.drawer-open) .chat input {
-  width: 110px;
+  --balance-width: 110px;
 }
 .desk:not(.drawer-open) #show-pads span {
   display: none;
@@ -678,7 +678,7 @@ body {
     gap: 7px;
   }
   .desk #transport .chat input {
-    width: 110px;
+    --balance-width: 110px;
     transition: width var(--slide) var(--ease);
   }
 }
@@ -689,7 +689,7 @@ body {
     transition-delay: 0ms, 90ms;
   }
   .desk.drawer-open #transport .chat input {
-    width: 162px;
+    --balance-width: 162px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
