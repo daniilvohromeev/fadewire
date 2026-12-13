@@ -51,6 +51,38 @@ async function migrateRetiredOutput() {
     // A changed preference or an absent device always wins over migration.
   }
 }
+// A format change may give the very same strip a new MMDevice ID.
+// Only repair an explicit Chrome drop from this session, and only while
+// Windows still reports the exact former preference for both roles.
+function beforeFormatMove(slot) {
+  const previous = endpoint(slot);
+  const owners = apps.filter(
+    (a) =>
+      /^chrome\.exe$/i.test(a.name) &&
+      a.active &&
+      a.endpoint === previous &&
+      pins().get(appKey(a))?.slot === slot,
+  );
+  return async () => {
+    const device = endpoint(slot);
+    if (!device || device === previous || !owners.length) return;
+    clearFeedback();
+    for (const app of owners) {
+      try {
+        await invoke("route_app", {
+          appId: appKey(app),
+          name: app.name,
+          device,
+          legacy: [previous],
+        });
+      } catch {
+        // Windows or the user may have picked a different output already.
+        logAudio("err_routeChanged", app.name);
+      }
+    }
+    await refreshApps();
+  };
+}
 function routeState(snapshot, key, device) {
   const sessions = snapshot.filter((a) => appKey(a) === key);
   const target = sessions.filter((a) => a.endpoint === device && a.active);

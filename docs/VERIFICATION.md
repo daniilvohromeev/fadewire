@@ -1,6 +1,6 @@
-# Verification · 0.12.8-alpha.30
+# Verification · 0.12.9-alpha.31
 
-Versions 0.9 to 0.12 are cumulative. Alpha 30 adds packet verification for format changes on playback channels. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 31 checks 24-bit playback after reconnecting and serializes format saves with pending app moves. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -48,3 +48,5 @@ On Windows, keep a continuous source playing in Chat, change Game from PCM16 at 
 
 
 The PCM16 regression switches 48 → 16 → 48 kHz twice and checks the frame count at the 48 kHz mixer boundary. A loopback USB/IP transfer sends 160 stereo frames in ten 64-byte packets at 16 kHz. Separate tests simulate stale and missing Windows endpoint formats, a disconnected port, short packets and rollback. Browser fixtures cover preserving the selected 16 kHz setting and surfacing the underlying error on a failed change. Physical Windows validation is still required.
+
+The alpha 31 fixtures use fresh 24-bit Game connections, stale metadata, a failed endpoint, 24-bit samples in three- and four-byte containers, saving during an unfinished Chrome move, a simulated app restart and changed endpoint IDs. A browser page reload does not reproduce a Windows reboot. On a Windows audio PC move Chrome to Game, save PCM24 / 48 kHz, reboot Windows and test Chat → Game again while playing. Repeat with the mixer launched at sign-in and with a manual launch. Check playback24 in Health and confirm the other channels remain independent.

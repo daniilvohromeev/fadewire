@@ -196,7 +196,12 @@ impl Attached {
 #[derive(Default)]
 pub struct Hub(Mutex<BTreeMap<u32, Attached>>);
 impl Hub {
-    pub fn sync(&self, slots: &[u32], formats: &[Format], repair: &[u32]) -> Result<(), String> {
+    pub fn sync(
+        &self,
+        slots: &[u32],
+        formats: &[Format],
+        repair: &[u32],
+    ) -> Result<Vec<u32>, String> {
         let ids: BTreeSet<_> = slots.iter().copied().collect();
         if ids.len() != slots.len()
             || formats.len() != slots.len()
@@ -217,7 +222,10 @@ impl Hub {
             .filter_map(|(id, f)| {
                 current
                     .get(id)
-                    .filter(|a| a.port.format != *f || repair.contains(id))
+                    .filter(|a| {
+                        (a.port.format != *f && a.port.format.alternate_playback(*id) != Some(*f))
+                            || repair.contains(id)
+                    })
                     .map(|_| *id)
             })
             .collect();
@@ -249,14 +257,18 @@ impl Hub {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
+        let mut check = Vec::new();
         for (id, format) in slots.iter().zip(formats) {
             if let std::collections::btree_map::Entry::Vacant(e) = current.entry(*id) {
                 e.insert(Attached::start(*id, *format)?);
+                if format.alternate_playback(*id).is_some() {
+                    check.push(*id);
+                }
             }
         }
         // Close only this instance's TCP connections. Never detach other USB devices.
         current.retain(|id, _| ids.contains(id));
-        Ok(())
+        Ok(check)
     }
     #[cfg(windows)]
     pub fn recent_packets(&self, slot: u32) -> bool {
@@ -264,6 +276,15 @@ impl Hub {
             ports
                 .get(&slot)
                 .is_some_and(|a| a.port.online.load(Acquire) && a.port.activity.flow().packets)
+        })
+    }
+    #[cfg(windows)]
+    pub fn waiting_for_playback(&self, slot: u32) -> bool {
+        self.0.try_lock().is_ok_and(|ports| {
+            ports.get(&slot).is_some_and(|a| {
+                a.port.format.alternate_playback(slot).is_some()
+                    && !a.port.playback_verified.load(Acquire)
+            })
         })
     }
     pub fn flows(&self) -> BTreeMap<u32, Flow> {

@@ -13,7 +13,7 @@ impl DeviceFormat {
     pub fn matches(self, format: crate::usb::Format) -> bool {
         self.rate == format.rate
             && self.channels == 2
-            && self.bits as usize == format.encoding.bytes() * 8
+            && self.bits == u16::from(format.encoding.precision())
             && self.float == (format.encoding.tag() == 3)
     }
     #[cfg(any(windows, test))]

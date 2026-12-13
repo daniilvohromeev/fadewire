@@ -258,7 +258,7 @@ async fn connect_channels(
 ) -> Result<audio::Devices, String> {
     let hub = engine.hub.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        hub.sync(&slots, &formats, repair.as_deref().unwrap_or_default())?;
+        let check = hub.sync(&slots, &formats, repair.as_deref().unwrap_or_default())?;
         let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
         loop {
             let mut list = audio::devices()?;
@@ -268,7 +268,7 @@ async fn connect_channels(
                 .all(|i| list.sockets.contains_key(i) && list.formats.contains_key(i))
                 || std::time::Instant::now() >= until
             {
-                return Ok(list);
+                return hub.verify_new_playback(list, &check);
             }
             std::thread::sleep(std::time::Duration::from_millis(300));
         }

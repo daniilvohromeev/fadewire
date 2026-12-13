@@ -517,10 +517,101 @@ const path = require("node:path"),
         /chrome|discord|speakers|exe-|pid/i,
       );
       await page.keyboard.press("Escape");
+      // Saving 24-bit Game while a Chrome move is pending must queue the
+      // switch. A four-byte 24-bit layout is remembered for the next boot.
+      await page.evaluate(async () => {
+        window.sessions[0].endpoint = "chat";
+        window.delayRoute = true;
+        window.releaseRoute = null;
+        sessionStorage.setItem("test24", "wide");
+        await refreshApps();
+      });
+      await tile.dragTo(target);
+      await page.waitForFunction(
+        () => window.releaseRoute && pendingMoves.size,
+      );
+      await click('[data-slot="1"] .cable-label');
+      await page.selectOption("#channel-sheet [data-encoding]", "pcm24");
+      await page.selectOption("#channel-sheet [data-rate]", "48000");
+      await click("#apply-channel");
+      await page.waitForFunction(() =>
+        document
+          .querySelector("#format-progress")
+          .textContent.includes(tr("waitingForMove")),
+      );
+      assert.equal(await page.evaluate(() => window.retunes || 0), 0);
+      await page.evaluate(() => window.releaseRoute());
+      await page.waitForFunction(
+        () => !busy && !pendingMoves.size && window.retunes === 1,
+      );
+      await inSlot(1);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.preference,
+          savedCable(1),
+          devices.formats[1].encoding,
+          data.wide24[1],
+          window.starts,
+        ]),
+        ["game", { encoding: "pcm24", rate: 48000 }, "pcm24", 48000, starts],
+      );
+      await page.reload();
+      await page.waitForFunction(() => running && !skeleton);
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.connectedFormats[0],
+          devices.formats[1],
+          playbackChecks.get(1).verified,
+        ]),
+        [
+          { encoding: "pcm24in32", rate: 48000 },
+          { encoding: "pcm24", rate: 48000 },
+          true,
+        ],
+      );
+      await page.evaluate(async () => {
+        window.sessions = [
+          {
+            name: "chrome.exe",
+            pid: 390,
+            app_id: "exe-chrome",
+            active: true,
+            has_signal: true,
+            endpoint: endpoint(2),
+          },
+        ];
+        window.flows = { 1: { packets: true, signal: true } };
+        await refreshApps();
+      });
+      await drag(1);
+      assert.equal(await page.evaluate(() => window.routeCalls), 1);
+      assert.equal(await page.evaluate(() => window.preference), "game");
+      await page.evaluate(async () => {
+        window.replaceEndpoint = "game-new";
+        await changeCable(1, { encoding: "pcm16", rate: 48000 });
+      });
+      assert.deepEqual(
+        await page.evaluate(() => [
+          window.preference,
+          window.route.legacy,
+          window.routeCalls,
+        ]),
+        ["game-new", ["game"], 2],
+      );
+      await inSlot(1);
+      await page.evaluate(async () => {
+        window.preference = "Speakers";
+        window.replaceEndpoint = "game-another";
+        await changeCable(1, { encoding: "pcm24", rate: 48000 });
+      });
+      assert.deepEqual(
+        await page.evaluate(() => [window.preference, window.routeCalls]),
+        ["Speakers", 2],
+      );
       assert.deepEqual(errors, []);
       console.log(
         locale,
-        "Chrome helper, delayed activation, rollback, Game → Stream all 12 Windows default pairs, direct transfers, undo, Discord and no background writes passed",
+        "Chrome helper, delayed activation, rollback, Game → Stream all 12 Windows default pairs, direct transfers, undo, Discord, 24-bit save during drop and restart passed",
       );
       await page.close();
     }

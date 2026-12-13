@@ -109,9 +109,51 @@ function beginFormatChange(slot, format, adding) {
     },
   };
 }
+// Keep USB packing out of the user's bit-depth setting. A verified
+// container is remembered locally per terminal and sampling rate.
+const playbackChecks = new Map();
+function wireFormat(slot, format) {
+  return slot !== 5 &&
+    slot !== 6 &&
+    format.encoding === "pcm24" &&
+    data.wide24?.[slot] === format.rate
+    ? { encoding: "pcm24in32", rate: format.rate }
+    : format;
+}
+function readPlaybackChecks(next) {
+  for (const [id, f] of Object.entries(next.formats || {})) {
+    const slot = Number(id),
+      wide = f.encoding === "pcm24in32";
+    if (wide) next.formats[id] = { encoding: "pcm24", rate: f.rate };
+    if (slot === 5 || slot === 6 || next.formats[id].encoding !== "pcm24") {
+      playbackChecks.delete(slot);
+      continue;
+    }
+    const verified = next.playback_checks?.[slot];
+    if (verified == null) continue;
+    playbackChecks.set(slot, {
+      verified,
+      container: wide ? 32 : 24,
+      rate: f.rate,
+    });
+    if (verified) {
+      if (wide) {
+        data.wide24 ??= {};
+        data.wide24[slot] = f.rate;
+      } else if (data.wide24?.[slot] === f.rate) delete data.wide24[slot];
+      scheduleSave();
+    } else {
+      logAudio("unverified24", slotLabel(slot));
+      notify(slotLabel(slot) + " · " + tr("unverified24"));
+    }
+  }
+}
+function retryFormat(slot) {
+  return playbackChecks.get(slot)?.verified === false;
+}
 function connectSlots(slots, change, repair = []) {
   const formats = slots.map((slot) =>
-    slot === change?.slot ? change.format : savedCable(slot),
+    wireFormat(slot, slot === change?.slot ? change.format : savedCable(slot)),
   );
   return invoke("connect_channels", { slots, formats, repair });
 }
@@ -139,7 +181,7 @@ function bindFormat(parent, apply) {
     previous = savedCable(slot);
   const read = () => ({ encoding: encoding.value, rate: Number(rate.value) });
   const changed = () => {
-    const unchanged = sameCable(read(), previous);
+    const unchanged = sameCable(read(), previous) && !retryFormat(slot);
     box.querySelector("[data-reconnect]").hidden = unchanged;
     if (apply) apply.disabled = unchanged || busy;
   };
@@ -169,21 +211,31 @@ async function changeCable(slot, format, newChannel = null) {
   if (
     !newChannel &&
     sameCable(savedCable(slot), format) &&
-    sameCable(devices.formats?.[slot], format)
+    sameCable(devices.formats?.[slot], format) &&
+    !retryFormat(slot)
   )
     return;
   if (newChannel && !native)
     return applyTopology(() => insertChannel(newChannel));
-  if (busy || pendingMoves.size) throw Error(tr("waitForTheChannelsToConnect"));
+  if (busy) throw Error(tr("waitForTheChannelsToConnect"));
   const live = running,
     previousChannel = channel;
   busy = true;
   const progress = beginFormatChange(slot, format, newChannel);
   try {
     render();
+    if (pendingMoves.size) {
+      const status = $("#format-progress span");
+      status.textContent = tr("waitingForMove");
+      await Promise.allSettled(
+        [...pendingMoves.values()].map((job) => job.write),
+      );
+      status.textContent = tr("switchingFormat");
+    }
     if (!newChannel && readySlot(slot) && devices.formats?.[slot]) {
       // Ignore stale device notifications from the old connection.
       inventoryRevision++;
+      const restoreOutput = beforeFormatMove(slot);
       const started = performance.now();
       lastFormatCheck = {
         slot,
@@ -198,7 +250,7 @@ async function changeCable(slot, format, newChannel = null) {
         failure,
       } = await invoke("retune_channel", {
         slot,
-        format,
+        format: wireFormat(slot, format),
       });
       const failureCode =
         typeof failure === "string"
@@ -217,6 +269,7 @@ async function changeCable(slot, format, newChannel = null) {
         if (slot === 6) activeGraph.stream = endpoint(slot);
         else activeGraph.slots[slot] = endpoint(slot);
       }
+      await restoreOutput();
       if (restored)
         throw Error(
           tr("previousFormatRestored") +
@@ -236,7 +289,9 @@ async function changeCable(slot, format, newChannel = null) {
           throw Error(setupStatus());
         if (
           next &&
-          (!sameCable(devices.formats?.[slot], next) || formatConflict(slot))
+          (!sameCable(devices.formats?.[slot], next) ||
+            retryFormat(slot) ||
+            (formatConflict(slot) && !devices.playback_checks?.[slot]))
         )
           throw Error(tr("theDeviceDidNotConfirmThe"));
         if (live) await startGraph(chooseRoutes());

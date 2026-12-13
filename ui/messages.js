@@ -417,6 +417,11 @@ const messages = {
     "При смене формата канал ненадолго отключится.",
     "This channel will briefly disconnect during the format change.",
   ],
+  waitingForMove: ["Завершаем перенос приложения…", "Finishing the app move…"],
+  unverified24: [
+    "Канал не подтвердил передачу 24 бит. Повторите проверку в настройках формата.",
+    "24-bit playback could not be verified. Retry in channel format settings.",
+  ],
   switchingFormat: [
     "Переключаем формат в Windows…",
     "Switching format in Windows…",

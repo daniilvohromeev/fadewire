@@ -8,6 +8,8 @@ pub enum Encoding {
     Pcm8,
     Pcm16,
     Pcm24,
+    // Same 24 significant bits, left-aligned in a four-byte UAC1 subframe.
+    Pcm24In32,
     Pcm32,
     Float32,
 }
@@ -31,6 +33,20 @@ impl Default for Format {
     }
 }
 impl Format {
+    pub fn alternate_playback(self, slot: u32) -> Option<Self> {
+        if super::capture(slot) {
+            return None;
+        }
+        let encoding = match self.encoding {
+            Encoding::Pcm24 => Encoding::Pcm24In32,
+            Encoding::Pcm24In32 => Encoding::Pcm24,
+            _ => return None,
+        };
+        Some(Self {
+            encoding,
+            rate: self.rate,
+        })
+    }
     pub fn valid(self) -> bool {
         RATES.contains(&self.rate) && self.packet() <= MAX_PACKET
     }
@@ -49,12 +65,19 @@ impl Format {
     }
 }
 impl Encoding {
+    pub fn precision(self) -> u8 {
+        if self == Self::Pcm24In32 {
+            24
+        } else {
+            (self.bytes() * 8) as u8
+        }
+    }
     pub fn bytes(self) -> usize {
         match self {
             Self::Pcm8 => 1,
             Self::Pcm16 => 2,
             Self::Pcm24 => 3,
-            Self::Pcm32 | Self::Float32 => 4,
+            Self::Pcm24In32 | Self::Pcm32 | Self::Float32 => 4,
         }
     }
     pub fn tag(self) -> u8 {
@@ -69,6 +92,7 @@ impl Encoding {
             Self::Pcm8 => (b[0] as f32 - 128.) / 128.,
             Self::Pcm16 => i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.,
             Self::Pcm24 => i32::from_le_bytes([0, b[0], b[1], b[2]]) as f32 / 2147483648.,
+            Self::Pcm24In32 => Self::Pcm24.decode(&b[1..4]),
             Self::Pcm32 => i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32 / 2147483648.,
             Self::Float32 => {
                 let v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
@@ -85,6 +109,10 @@ impl Encoding {
                 let x = ((v * 8388608.).round() as i32).min(8388607);
                 out.copy_from_slice(&x.to_le_bytes()[..3]);
             }
+            Self::Pcm24In32 => {
+                out[0] = 0;
+                Self::Pcm24.encode(v, &mut out[1..4]);
+            }
             Self::Pcm32 => out.copy_from_slice(&((v * 2147483648.).round() as i32).to_le_bytes()),
             Self::Float32 => out.copy_from_slice(&v.to_le_bytes()),
         }
@@ -96,7 +124,7 @@ mod tests {
     use super::{Encoding::*, *};
     #[test]
     fn integer_precision_and_silence() {
-        for encoding in [Pcm8, Pcm16, Pcm24, Pcm32, Float32] {
+        for encoding in [Pcm8, Pcm16, Pcm24, Pcm24In32, Pcm32, Float32] {
             let mut b = [0; 4];
             let out = &mut b[..encoding.bytes()];
             for sample in [-1., -0.5, 0., 0.25, 0.75] {
@@ -118,6 +146,10 @@ mod tests {
             let mut out = [0; 3];
             Pcm24.encode(Pcm24.decode(&b), &mut out);
             assert_eq!(b, out);
+            let mut wide = [255; 4];
+            Pcm24In32.encode(Pcm24.decode(&b), &mut wide);
+            assert_eq!(wide, [0, b[0], b[1], b[2]]);
+            assert_eq!(Pcm24In32.decode(&wide), Pcm24.decode(&b));
         }
         assert_eq!(Float32.decode(&f32::INFINITY.to_le_bytes()), 0.);
     }
@@ -130,7 +162,7 @@ mod tests {
             }
             .valid()
         );
-        for encoding in [Pcm8, Pcm16, Pcm24, Pcm32, Float32] {
+        for encoding in [Pcm8, Pcm16, Pcm24, Pcm24In32, Pcm32, Float32] {
             for &rate in RATES {
                 let f = Format { rate, encoding };
                 assert_eq!(f.valid(), rate <= 96000 || encoding.bytes() <= 2);

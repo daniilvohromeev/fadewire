@@ -190,7 +190,7 @@ pub fn route(
         let defaults = current_defaults()?;
         let system_default = defaults.follows(0, &target);
         if let Some(ids) = legacy {
-            // An upgrade may replace only a stale saved Chrome output. Leave
+            // An upgrade or format change can replace a stale Chrome route. Leave
             // hardware, system defaults and newer manual choices untouched.
             let previous: Vec<_> = ids
                 .into_iter()
@@ -207,16 +207,20 @@ pub fn route(
         let packets = || hub.recent_packets(slot);
         let browser = name.eq_ignore_ascii_case("chrome.exe");
         let before = browser && packets();
-        let warm = if browser && !before && hub.formats()?.contains_key(&slot) {
+        let unverified = browser && hub.waiting_for_playback(slot);
+        let warm = if browser && (!before || unverified) && hub.formats()?.contains_key(&slot) {
             crate::audio::warm_playback(&device).ok()
         } else {
             None
         };
         if warm.is_some() {
-            let until = Instant::now() + Duration::from_millis(120);
-            while Instant::now() < until && !packets() {
+            let until = Instant::now() + Duration::from_millis(if unverified { 600 } else { 120 });
+            while Instant::now() < until && (!packets() || hub.waiting_for_playback(slot)) {
                 std::thread::sleep(Duration::from_millis(5));
             }
+        }
+        if unverified && hub.waiting_for_playback(slot) {
+            return Err("fw.unverified24".into());
         }
         let probe = browser.then(|| routing::Probe {
             wasapi_rate: warm.as_ref().map(|(_, rate)| *rate),

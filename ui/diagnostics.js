@@ -103,6 +103,7 @@ function showDiagnostics(d) {
       online: readySlot(slot),
       format: devices.formats?.[slot] || null,
       windowsFormat: devices.windows_formats?.[slot] || null,
+      playback24: playbackChecks.get(slot) || null,
       flow: d.usb?.[slot] || null,
     })),
   };

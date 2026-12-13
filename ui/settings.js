@@ -369,6 +369,7 @@ function scheduleDevices() {
   }, 350);
 }
 function inventory(next) {
+  readPlaybackChecks(next);
   devices = next;
   rememberIds();
   const r = routes();

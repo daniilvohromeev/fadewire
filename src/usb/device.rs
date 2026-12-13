@@ -150,7 +150,7 @@ impl Device {
                     1,
                     2,
                     encoding.bytes() as u8,
-                    (8 * encoding.bytes()) as u8,
+                    encoding.precision(),
                     1,
                     rate[0],
                     rate[1],
@@ -257,7 +257,7 @@ mod tests {
     fn descriptors_match_packet_rate_and_encoding() {
         use crate::usb::format::{Encoding::*, RATES};
         for slot in [1, 5, 6] {
-            for encoding in [Pcm8, Pcm16, Pcm24, Pcm32, Float32] {
+            for encoding in [Pcm8, Pcm16, Pcm24, Pcm24In32, Pcm32, Float32] {
                 for &rate in RATES {
                     let f = Format { rate, encoding };
                     if !f.valid() {
@@ -268,7 +268,7 @@ mod tests {
                     let n = config.len();
                     assert_eq!(config[n - 29], encoding.tag());
                     assert_eq!(config[n - 22], encoding.bytes() as u8);
-                    assert_eq!(config[n - 21], (encoding.bytes() * 8) as u8);
+                    assert_eq!(config[n - 21], encoding.precision());
                     assert_eq!(&config[n - 19..n - 16], &rate.to_le_bytes()[..3]);
                     assert_eq!(&config[n - 12..n - 10], &(f.packet() as u16).to_le_bytes());
                     let addr = d.address();

@@ -520,6 +520,35 @@ mod tests {
         worker.join().unwrap().unwrap();
     }
     #[test]
+    fn game_24bit_roundtrips_low_bits_in_both_containers_on_fresh_connections() {
+        use crate::usb::format::Encoding::{Pcm24, Pcm24In32};
+        for encoding in [Pcm24, Pcm24In32, Pcm24] {
+            let f = Format {
+                encoding,
+                rate: 48000,
+            };
+            let played = Arc::new(Mutex::new(Vec::new()));
+            let output = played.clone();
+            let (mut client, thread) =
+                formatted_client(1, f, move |x| output.lock().unwrap().extend_from_slice(x));
+            let (bytes, packet) = if encoding == Pcm24 {
+                ([1, 0, 0, 255, 255, 255].repeat(480), 288)
+            } else {
+                ([0, 1, 0, 0, 0, 255, 255, 255].repeat(480), 384)
+            };
+            client.write_all(&transfer(1, 5, &bytes, packet)).unwrap();
+            let mut reply = [0; 208];
+            client.read_exact(&mut reply).unwrap();
+            assert_eq!(word(&reply, 24), packet * 10);
+            assert_eq!(
+                *played.lock().unwrap(),
+                [1. / 8388608., -1. / 8388608.].repeat(480)
+            );
+            drop(client);
+            thread.join().unwrap().unwrap();
+        }
+    }
+    #[test]
     fn simultaneous_formats_preserve_the_low_byte_and_fractional_capture_lengths() {
         use crate::usb::format::Encoding::*;
         let pcm24 = Format {

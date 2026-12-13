@@ -116,6 +116,7 @@ module.exports = async (page) => {
             )
               throw Error("USB/IP unavailable");
             window.slots = args.slots;
+            window.connectedFormats = structuredClone(args.formats);
             window.repair = args.repair;
             if (window.rejectStream && args.slots.includes(6))
               throw Error("No stream port");
@@ -129,6 +130,9 @@ module.exports = async (page) => {
               args.slots.map((slot, i) => [slot, args.formats[i]]),
             );
             for (const id of args.slots) devices.sockets[id] ??= "mix" + id;
+            if (sessionStorage.getItem("test24") === "wide") {
+              devices.playback_checks = { 1: true };
+            }
             if (!window.booted) {
               window.booted = true;
               await new Promise((r) => setTimeout(r, 260));
@@ -143,6 +147,25 @@ module.exports = async (page) => {
               await new Promise((resolve) => (window.finishFormat = resolve));
             const restored = args.format.encoding === window.rejectFormat;
             if (!restored) devices.formats[args.slot] = args.format;
+            if (window.replaceEndpoint) {
+              const old = devices.sockets[args.slot];
+              devices.sockets[args.slot] = window.replaceEndpoint;
+              window.replaceEndpoint = null;
+              for (const s of window.sessions)
+                if (s.endpoint === old) s.endpoint = "Speakers";
+            }
+            if (
+              sessionStorage.getItem("test24") === "wide" &&
+              args.slot === 1 &&
+              args.format.encoding === "pcm24"
+            ) {
+              devices.formats[1] = {
+                encoding: "pcm24in32",
+                rate: args.format.rate,
+              };
+              devices.playback_checks = { 1: true };
+              window.confirmation = "playback";
+            }
             return {
               devices: structuredClone(devices),
               restored,
@@ -154,6 +177,8 @@ module.exports = async (page) => {
           }
           if (key === "route_app") {
             if (window.failRoute) throw Error("route refused");
+            if (args.legacy && !args.legacy.includes(window.preference))
+              throw Error("changed externally");
             const targets = window.sessions.filter(
               (s) => s.app_id === args.appId && s.name === args.name,
             );

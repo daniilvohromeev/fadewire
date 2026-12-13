@@ -10,6 +10,7 @@ pub struct Devices {
     pub inputs: Vec<String>,
     pub labels: BTreeMap<String, String>,
     pub formats: BTreeMap<u32, usb::Format>,
+    pub playback_checks: BTreeMap<u32, bool>,
     pub windows_formats: BTreeMap<u32, wave::DeviceFormat>,
     pub sockets: BTreeMap<u32, String>,
     pub default_output: String,
