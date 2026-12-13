@@ -267,12 +267,14 @@ function footer() {
     (mix().mic_off ? tr("unmuteMicrophone") : tr("muteMicrophone")) +
     (data.keys[0] ? " · " + data.keys[0] : "");
   $("footer").innerHTML =
-    `<i class="led ${running ? "live" : ""}"></i>${!native ? tr("preview") : running ? tr("audioOn") : tr("audioStopped")}
+    `<i class="led ${running ? "live" : ""}"></i><span class="audio-state">${!native ? tr("preview") : running ? tr("audioOn") : tr("audioStopped")}</span>
     <button class="device">${backupActive ? `${tr("backup")} ` : ""}${esc(display(output) || tr("chooseOutput"))}</button>
     ${drops ? `<span class="drops" title="${tr("droppedSamples")} ${drops}">${tr("droppedSamples")} ${drops}</span>` : ""}
+    <span id="route-feedback" role="status" hidden></span>
     <button id="jump-channel" hidden></button>
     <button class="end ${mix().mic_off ? "danger" : ""}" aria-label="${esc(micAction)}" title="${esc(micAction)}">${icon("mic", 15)}<span>${esc(micAction)}</span></button>
     <span class="app-version" title="${tr("fadewireVersion")}">${esc(updates.version)}</span>`;
+  drawRouteFeedback();
   updateOverflow();
   $(".device").onclick = openSettings;
   $("footer .end").onclick = () => shortcut(0);
@@ -288,8 +290,7 @@ function footer() {
       return;
     }
     const missing = requiredSlots().some((id) => !readySlot(id));
-    hint.hidden =
-      !connectionError && !missing && devices.system_default === endpoint(1);
+    hint.hidden = !connectionError && !missing && !!windowsMix();
     hint.innerHTML = hint.hidden
       ? ""
       : `<span>${esc(setupStatus())}</span><button id="fix-output">${missing || connectionError ? tr("connect") : tr("windowsSound")}</button>`;
@@ -660,6 +661,10 @@ async function startPlayback() {
 }
 async function power() {
   if (busy) return;
+  if (feedback?.reason) {
+    feedback.reason = null;
+    if (feedback.ticket == null) clearFeedback();
+  }
   cancelRecovery();
   lastRecovery = 0;
   busy = true;
@@ -888,7 +893,6 @@ async function boot() {
     if (
       !backgrounded() &&
       !dragging &&
-      !tileMenu &&
       !sessionsBusy &&
       !busy &&
       (!$("dialog[open]") || healthVisible())

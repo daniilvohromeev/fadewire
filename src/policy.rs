@@ -18,7 +18,7 @@ pub struct PolicyVtable {
     set: unsafe extern "system" fn(*mut c_void, u32, i32, i32, *mut c_void) -> HRESULT,
     get: unsafe extern "system" fn(*mut c_void, u32, i32, i32, *mut HSTRING) -> HRESULT,
 }
-use crate::routing::{self, Entry, Preferences, Receipt};
+use crate::routing::{self, Defaults, Entry, Preferences, Receipt};
 use std::{
     sync::{
         Mutex,
@@ -29,6 +29,36 @@ use std::{
 
 const PREFIX: &str = r"\\?\SWD#MMDEVAPI#";
 const RENDER: &str = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+fn render_path(raw: &str) -> String {
+    format!("{PREFIX}{raw}{RENDER}")
+}
+
+// Query MMDevice in the current WinRT apartment just before the write.
+// The cached UI inventory may be stale after a Windows default change.
+fn current_defaults() -> Result<Defaults, String> {
+    use windows::Win32::{
+        Media::Audio::{IMMDeviceEnumerator, MMDeviceEnumerator, eConsole, eMultimedia, eRender},
+        System::Com::{CLSCTX_ALL, CoCreateInstance},
+    };
+    // SAFETY: with_policy owns an initialized apartment. GetId transfers a
+    // COM-allocated string and take_id frees it on both success and failure.
+    unsafe {
+        let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)
+            .map_err(|e| format!("fw.err_enumeration|{e}"))?;
+        let read = |role| {
+            en.GetDefaultAudioEndpoint(eRender, role)
+                .and_then(|d| d.GetId())
+                .and_then(crate::endpoints::take_id)
+                .map(|raw| render_path(&raw))
+                .map_err(|e| format!("fw.err_enumeration|{e}"))
+        };
+        Ok(Defaults {
+            console: read(eConsole)?,
+            multimedia: read(eMultimedia)?,
+        })
+    }
+}
+
 impl Preferences for Policy {
     fn get(&self, pid: u32, role: i32) -> Result<String, String> {
         let mut value = HSTRING::new();
@@ -44,7 +74,7 @@ impl Preferences for Policy {
             return Ok(text);
         }
         if text.starts_with('{') {
-            return Ok(format!("{PREFIX}{text}{RENDER}"));
+            return Ok(render_path(&text));
         }
         Ok(text)
     }
@@ -53,7 +83,11 @@ impl Preferences for Policy {
         // SAFETY: HSTRING is a transparent handle. It stays alive throughout
         // the synchronous call. The empty string is the system default (null).
         unsafe {
-            let handle = std::mem::transmute_copy::<HSTRING, *mut c_void>(&value);
+            let handle = if endpoint.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                std::mem::transmute_copy::<HSTRING, *mut c_void>(&value)
+            };
             (self.vtable().set)(self.as_raw(), pid, 0, role, handle).ok()
         }
         .map_err(|e| format!("fw.err_assignment|{e}"))
@@ -90,21 +124,24 @@ fn with_policy<T: Send + 'static>(
     .map_err(|_| "fw.err_routing".to_string())?
 }
 pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, String> {
-    let target = format!(
-        "{PREFIX}{}{RENDER}",
-        crate::endpoints::playback_target(&device)?
-    );
+    let target = render_path(&crate::endpoints::playback_target(&device)?);
     with_policy(move |factory| {
         let mut history = HISTORY.lock().map_err(|e| e.to_string())?;
         let pids = routing::processes(&crate::sessions::sessions()?, &app_id, &name)?;
-        let changes = routing::assign(factory, &pids, &target)?;
+        let defaults = current_defaults()?;
+        let system_default = defaults.follows(0, &target);
+        let changes = routing::assign(factory, &pids, &target, &defaults)?;
         history.retain(|entry| entry.time.elapsed() < Duration::from_secs(90));
         if changes.is_empty() {
             let undo = history
                 .iter()
                 .find(|e| e.app_id == app_id && e.target == target)
                 .map(|e| e.ticket);
-            return Ok(Receipt { pids, undo });
+            return Ok(Receipt {
+                pids,
+                undo,
+                system_default,
+            });
         }
         history.retain(|entry| entry.app_id != app_id);
         if history.len() >= 32 {
@@ -122,6 +159,7 @@ pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, St
         Ok(Receipt {
             pids,
             undo: Some(ticket),
+            system_default,
         })
     })
 }
@@ -147,7 +185,7 @@ pub fn undo(ticket: u32) -> Result<(), String> {
                 entry.pid = current.pid;
             }
         }
-        routing::restore(factory, &changes, &undo.target)?;
+        routing::restore(factory, &changes)?;
         history.remove(i);
         Ok(())
     })

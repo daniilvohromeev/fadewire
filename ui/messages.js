@@ -1,13 +1,21 @@
 "use strict";
 // Stable keys, Russian and English. Do not use translated text as state.
 const messages = {
-  reconnectCable: ["Переподключить канал", "Reconnect channel"],
-  startAndMove: ["Запустить и перенести", "Start and move"],
-  routeStart: [
-    "Микшер остановлен. Сначала включите звук, чтобы приложение не замолчало.",
-    "The mixer is stopped. Start audio first to keep hearing the app.",
+  windowsDefaultOutput: ["Основной выход Windows", "Windows default output"],
+  followingSystem: ["Как в Windows", "Following Windows"],
+  routeDefaultPending: [
+    "Пока активен прежний выход. Возобновите воспроизведение.",
+    "Still using the old output. Resume playback.",
   ],
-
+  routePendingIdle: [
+    "Выбрано «По умолчанию». Возобновите воспроизведение.",
+    "System default selected. Resume playback.",
+  ],
+  reconnectCable: ["Переподключить канал", "Reconnect channel"],
+  routeFailed: [
+    "Windows не приняла назначение",
+    "Windows did not accept the output",
+  ],
   gameInStream: ["Игра после фейдера эфира", "Game after stream fader"],
   monitorSilent: [
     "Сигнал дошёл до Game. Проверьте обработку канала и выбранные наушники.",
@@ -502,12 +510,12 @@ const messages = {
     "Changing Windows output…",
   ],
   windowsControlsTheVolumeDragTo: [
-    "Громкость задаёт Windows. Перетащите в канал или нажмите для выбора.",
-    "Windows controls the volume. Drag to a channel or click to choose.",
+    "Громкость задаёт Windows. Перетащите в канал или используйте Alt и стрелки.",
+    "Windows controls the volume. Drag to a channel or use Alt and arrow keys.",
   ],
-  dragOrClickToChooseA: [
-    "Перетащите или нажмите для выбора микса",
-    "Drag or click to choose a mix",
+  dragToChannel: [
+    "Перетащите в канал или используйте Alt и стрелки",
+    "Drag to a channel or use Alt and arrow keys",
   ],
   move: ["Переместить", "Move"],
   dropAnAppTileHere: [
@@ -522,7 +530,6 @@ const messages = {
     "Сначала подключите виртуальный канал",
     "Connect the virtual channel first",
   ],
-  whereShouldWeMove: ["Куда переместить", "Where should we move"],
   close: ["Закрыть", "Close"],
   microphoneInput: ["Вход микрофона", "Microphone input"],
   outputs: ["Выходы ·", "Outputs ·"],
@@ -628,10 +635,6 @@ const messages = {
   setFadewireGameAsTheWindows: [
     "В Windows выберите Fadewire Game выходом по умолчанию. В игре оставьте системное устройство.",
     "Set Fadewire Game as the Windows default output. Use the system default in your game.",
-  ],
-  windowsDefaultOutputIsFadewireGame: [
-    "Основной выход Windows — Fadewire Game.",
-    "Windows default output is Fadewire Game.",
   ],
   shortcuts: ["Клавиши", "Shortcuts"],
   appearance: ["Вид", "Appearance"],

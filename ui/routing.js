@@ -26,70 +26,111 @@ function sendEnabled(i, side) {
     return false;
   return b.solo[i] || !b.solo.slice(0, mic()).some(Boolean);
 }
-const recentRoutes = new Map();
-function undoOffer(app) {
-  const key = appKey(app),
-    entry = recentRoutes.get(key);
-  if (!entry || entry.expires <= Date.now()) {
-    recentRoutes.delete(key);
-    return null;
-  }
-  return entry.ticket;
-}
-async function undoOutput(app, ticket) {
-  if (pendingMoves.has(appKey(app))) return;
-  await invoke("undo_route", { ticket });
-  requestedOutputs.delete(appKey(app));
-  recentRoutes.delete(appKey(app));
-  await refreshApps();
-  notify(tr("outputRestored"));
-}
-function routeNotice(app, slot, reason, receipt) {
-  const message =
-    app.name.replace(/\.exe$/i, "") +
-    " → Fadewire " +
-    slotLabel(slot) +
-    " · " +
-    tr(reason);
-  logAudio(reason, app.name);
-  notify(message);
-  const el = $("#notice");
-  if ($("#preferences").open) return;
-  clearTimeout(noticeTimer);
+// Use the permanent status line, never overlay the bank or steal focus.
+let feedback = null,
+  feedbackTimer;
+function drawRouteFeedback() {
+  const el = $("#route-feedback");
+  if (!el) return;
+  el.replaceChildren();
+  el.hidden = !feedback;
+  if (!feedback) return;
+  const { app, slot, reason, ticket, detail } = feedback;
+  el.toggleAttribute("data-error", !!reason);
+  const label =
+    app.name.replace(/\.exe$/i, "") + " → Fadewire " + slotLabel(slot);
   const action = (key, fn) => {
     const button = document.createElement("button");
-    button.textContent = tr(key);
     button.dataset.routeAction = key;
-    button.onclick = async (e) => {
-      e.stopPropagation();
-      el.hidden = true;
+    button.textContent = tr(key);
+    button.onclick = async () => {
       try {
         await fn();
+        if (feedback?.app === app && feedback.reason) {
+          feedback.reason = null;
+          drawRouteFeedback();
+        }
       } catch (error) {
-        notify(error);
+        routeFeedback(app, slot, "routeFailed", null, error);
       }
     };
     el.append(button);
   };
-  if (reason === "routeStart")
-    action("startAndMove", async () => {
-      if (!running) await power();
-      const i = profile().channels.findIndex((c) => c.slot === slot);
-      if (running && i >= 0) await moveSession(app, i);
-    });
-  else if (reason === "routeStopped") action("start", power);
-  else if (reason === "routeNoPackets") {
-    action("reconnectCable", () => recoverAudio(true, slot));
-    action("health", () => openSettings("health"));
-  } else if (["routeSilent", "routePersonalOff"].includes(reason))
-    action("health", () => openSettings("health"));
-  else action("windowsMixer", () => invoke("volume_settings"));
-  if (receipt?.undo != null)
-    action("undoOutput", () => undoOutput(app, receipt.undo));
-  noticeTimer = setTimeout(() => {
-    el.hidden = true;
-  }, 18000);
+  if (reason) {
+    const text = document.createElement("span");
+    text.textContent =
+      app.name.replace(/\.exe$/i, "") + " · " + (detail || tr(reason));
+    text.title = label + " · " + (detail || tr(reason));
+    el.append(text);
+    if (reason === "routeNoPackets")
+      action("reconnectCable", () => recoverAudio(true, slot));
+    else if (reason === "routeStopped") action("start", power);
+    else if (reason !== "routePersonalOff")
+      action("windowsMixer", () => invoke("volume_settings"));
+  }
+  if (ticket != null) {
+    action("undoOutput", undoLastOutput);
+    const undo = el.lastElementChild;
+    undo.title = tr("undoOutput") + " · " + label + " (Ctrl+Z)";
+    undo.setAttribute("aria-label", undo.title);
+    undo.innerHTML = icon("reset", 14);
+  }
 }
+function clearFeedback() {
+  feedback = null;
+  clearTimeout(feedbackTimer);
+  drawRouteFeedback();
+}
+function routeFeedback(app, slot, reason, receipt, detail = "") {
+  clearFeedback();
+  if (reason) logAudio(reason, app.name + (detail ? " · " + detail : ""));
+  if (!reason && receipt?.undo == null) return;
+  feedback = {
+    app,
+    slot,
+    reason,
+    ticket: receipt?.undo,
+    detail: String(detail),
+  };
+  drawRouteFeedback();
+  feedbackTimer = setTimeout(
+    () => {
+      if (!reason || feedback.ticket == null) return clearFeedback();
+      feedback.reason = null;
+      drawRouteFeedback();
+      feedbackTimer = setTimeout(clearFeedback, 55000);
+    },
+    reason ? 20000 : 75000,
+  );
+}
+async function undoLastOutput() {
+  if (feedback?.ticket == null || pendingMoves.size || busy) return;
+  const { ticket, app, slot } = feedback;
+  clearFeedback();
+  try {
+    await invoke("undo_route", { ticket });
+    requestedOutputs.delete(appKey(app));
+    await refreshApps();
+    logAudio("outputRestored", app.name);
+  } catch (error) {
+    routeFeedback(app, slot, "routeFailed", null, error);
+  }
+}
+document.addEventListener("keydown", (event) => {
+  if (
+    !event.ctrlKey ||
+    event.code !== "KeyZ" ||
+    event.shiftKey ||
+    event.altKey ||
+    event.repeat ||
+    feedback?.ticket == null ||
+    $("dialog[open]") ||
+    event.target.closest?.("input,textarea,select,[contenteditable]")
+  )
+    return;
+  event.preventDefault();
+  undoLastOutput();
+});
 function routeIssue(app, i, state, usb) {
   if (!state) return "routeUnknown";
   if (!state.active) return state.previous ? "routeOld" : "routeWaiting";
@@ -110,13 +151,12 @@ const pendingMoves = new Map();
 async function moveSession(app, i) {
   const c = profile().channels[i],
     device = endpoint(c.slot);
-  if (running && activeGraph.slots[c.slot] !== device)
-    return notify(tr("restartTheMixerToConnectThis"));
-  if (!device || i === mic())
-    return notify(tr("connectTheVirtualChannelFirst"));
   if (busy || skeleton) return;
-  if (!running && app.active) return routeNotice(app, c.slot, "routeStart");
-  if ($("#notice [data-route-action]")) $("#notice").hidden = true;
+  if (running && activeGraph.slots[c.slot] !== device)
+    return routeFeedback(app, c.slot, "restartTheMixerToConnectThis");
+  if (!device || i === mic())
+    return routeFeedback(app, c.slot, "connectTheVirtualChannelFirst");
+  clearFeedback();
   const key = appKey(app),
     previous = pendingMoves.get(key);
   const job = { app, device };
@@ -172,15 +212,10 @@ async function moveSession(app, i) {
         break;
       if (!app.active && last.idle && !last.previous) break;
     }
-    if (receipt?.undo != null) {
-      for (const [id, entry] of recentRoutes)
-        if (entry.expires <= Date.now()) recentRoutes.delete(id);
-      recentRoutes.set(key, {
-        ticket: receipt.undo,
-        expires: Date.now() + 75000,
-      });
-    } else recentRoutes.delete(key);
-    if (!app.active && last?.idle && !last.previous && !last.active) return;
+    if (!app.active && last?.idle && !last.previous && !last.active) {
+      routeFeedback(app, c.slot, null, receipt);
+      return;
+    }
     let usb;
     if (last?.active && running && !last.muted) {
       const read = async () =>
@@ -194,9 +229,22 @@ async function moveSession(app, i) {
     }
     if (!currentJob()) return;
     const reason = routeIssue(app, i, last, usb);
-    if (reason) routeNotice(app, c.slot, reason, receipt);
+    const follow =
+      receipt?.system_default && ["routeOld", "routeWaiting"].includes(reason);
+    routeFeedback(
+      app,
+      c.slot,
+      follow
+        ? reason === "routeWaiting"
+          ? "routePendingIdle"
+          : "routeDefaultPending"
+        : reason,
+      receipt,
+    );
+    if (!reason && receipt?.system_default)
+      logAudio("followingSystem", app.name + " → " + channelBadge(c));
   } catch (error) {
-    if (currentJob()) notify(error);
+    if (currentJob()) routeFeedback(app, c.slot, "routeFailed", null, error);
   } finally {
     if (pendingMoves.get(key) === job) {
       pendingMoves.delete(key);

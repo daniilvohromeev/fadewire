@@ -322,18 +322,21 @@ const { chromium } = require("playwright"),
     await click("#apply-channel");
     await page.waitForSelector('[data-slot="2"]');
     assert.equal(await page.locator(".channel").count(), 3);
-    // A stopped mixer must never silently swallow an active playback session.
+    // A drop is always direct. Do not start a deliberately stopped graph.
     await external.dragTo(page.locator('[data-slot="1"] .assignment'));
-    await page.waitForSelector('[data-route-action="startAndMove"]');
-    assert.equal(await page.evaluate(() => window.route), undefined);
-    await click('[data-route-action="startAndMove"]');
     await page.waitForFunction(
-      () => running && !busy && !pendingMoves.size && window.route?.pid === 79,
+      () => !pendingMoves.size && window.route?.pid === 79,
     );
-    await click('[data-slot="1"] .tile[title*="Spotify"]');
-    await click("#undo-output");
+    assert.ok(
+      await page.evaluate(
+        () => !running && !document.querySelector("dialog[open]"),
+      ),
+    );
+    assert.ok(await page.isHidden("#notice"));
+    await click('[data-route-action="undoOutput"]');
     await page.waitForSelector(".master .tile.unmanaged");
-    await page.locator("#notice").click({ position: { x: 12, y: 12 } });
+    await click("#power");
+    await page.waitForFunction(() => running && !busy);
     // Before the native call finishes, show the tile at the drop point once.
     await page.evaluate(() => (window.delayRoute = true));
     await page
@@ -360,7 +363,7 @@ const { chromium } = require("playwright"),
       .dragTo(page.locator('[data-slot="1"] .assignment'));
     assert.equal(await page.locator('[data-slot="2"] .tile').count(), 1);
     await page.evaluate(() => (window.failRoute = false));
-    await click("#notice");
+    assert.ok(await page.isHidden("#notice"));
     const discord = page.locator(".tile").filter({ hasText: "Discord" });
     const onlyOn = async (selector) => {
       assert.equal(await discord.count(), 1);
@@ -430,8 +433,8 @@ const { chromium } = require("playwright"),
       await refreshApps();
     });
     await external.click();
-    assert.equal(await page.locator(".moves button:enabled").count(), 2);
-    await click('[data-dest="1"]');
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+    await external.dragTo(page.locator(chat + " .assignment"));
     await page.waitForFunction(
       () => window.route?.pid === 79 && window.route.device === "chat",
     );
@@ -449,10 +452,10 @@ const { chromium } = require("playwright"),
     });
     await page.evaluate(() => (window.failRoute = true));
     await external.dragTo(page.locator(chat + " .assignment"));
-    await page.waitForSelector("#notice:not([hidden])");
+    await page.waitForSelector("#route-feedback[data-error]");
     assert.deepEqual(await external.allTextContents(), ["Spotify"]);
     await page.evaluate(() => (window.failRoute = false));
-    await click("#notice");
+    assert.ok(await page.isHidden("#notice"));
     await page.waitForFunction(
       () => !document.querySelector(".desk").getAnimations().length,
     );
@@ -536,9 +539,11 @@ const { chromium } = require("playwright"),
     });
     await onlyOn(chat);
     assert.ok(
-      (await page.locator("#notice").textContent()).includes("прежний выход"),
+      (await page.locator("#route-feedback").textContent()).includes(
+        "прежний выход",
+      ),
     );
-    await page.locator("#notice").click({ position: { x: 12, y: 12 } });
+    assert.ok(await page.isHidden("#notice"));
     await page.evaluate(() => (window.ignoreRoute = false));
     await click("#power");
     await page.waitForFunction(() => !running && !busy);

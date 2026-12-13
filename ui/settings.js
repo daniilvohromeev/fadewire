@@ -15,9 +15,10 @@ function setupStatus() {
     return (
       `${tr("waitingForWindowsDevices")} ` + missing.map(slotLabel).join(", ")
     );
-  if (devices.system_default !== endpoint(1))
-    return tr("setFadewireGameAsTheWindows");
-  return tr("windowsDefaultOutputIsFadewireGame");
+  const selected = windowsMix();
+  return selected
+    ? tr("windowsDefaultOutput") + " · " + channelBadge(selected)
+    : tr("setFadewireGameAsTheWindows");
 }
 function prefTabs() {
   return {
@@ -114,7 +115,7 @@ function settingsBody(keepDraft = false) {
     .join("")}</div>
   <div id="pref-scroll">
   <section id="prefs-sound" role="tabpanel" aria-labelledby="tab-sound">
-  <div class="route-summary ${connectionError || !requiredSlots().every(readySlot) || devices.system_default !== endpoint(1) ? "warning" : ""}"><i></i><span>${esc(setupStatus())}</span></div>
+  <div class="route-summary ${connectionError || !requiredSlots().every(readySlot) || !windowsMix() ? "warning" : ""}"><i></i><span>${esc(setupStatus())}</span></div>
   <label class="field">${tr("mainOutput")}<select id="monitor">${fieldOptions(outputs, prefDraft.monitor, tr("selectAnOutput"))}</select></label>
   <label class="field">${tr("microphone")}<select id="mic-source">${fieldOptions(devices.inputs, prefDraft.microphone, tr("deviceOff"))}</select></label>
   <label class="field">${tr("backupOutput")}<select id="backup">${fieldOptions(
@@ -358,7 +359,6 @@ function scheduleDevices() {
       busy ||
       skeleton ||
       dragging ||
-      tileMenu ||
       $("dialog[open]:not(#preferences)") ||
       $(".fader input:active")
     ) {
@@ -417,7 +417,7 @@ async function refreshDevices(background = false) {
     if (rev !== inventoryRevision) return;
     if (
       background &&
-      (busy || dragging || tileMenu || $("dialog[open]:not(#preferences)"))
+      (busy || dragging || $("dialog[open]:not(#preferences)"))
     ) {
       scheduleDevices();
       return;

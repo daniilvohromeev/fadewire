@@ -10,7 +10,7 @@ Use the gear → App → Updates to check GitHub, choose stable or preview relea
 
 1. Launch Fadewire. Audio starts automatically with your last profile. Choose Audio in Settings to select your headphones, physical microphone and optional backup output. Apply resumes a live mixer after a brief interruption. An explicit stop stays in effect.
 2. Select Fadewire Game as the Windows playback default. Leave your game on the system default or select Fadewire Game inside it. Look for an active signal in Game. Move its fader to zero to check for duplicate monitoring.
-3. Add a mix and move Discord to Chat. If an app overrides Windows routing, select the Fadewire playback device in the app. Gray tiles under Master play outside the mixer. Drag or click a tile to assign it.
+3. Add a mix and move Discord to Chat. If an app overrides Windows routing, select the Fadewire playback device in the app. Gray tiles under Master play outside the mixer. Drop a tile directly on its destination. Alt plus an arrow key moves a focused tile. No confirmation dialog is needed.
 4. Choose Fadewire Mic as the recording device for chat. The two master faders scale programs only. The footer microphone switch cuts both voice feeds. Use headphones for test recordings and echo cancellation.
 
 ## Channels and streaming
@@ -36,4 +36,4 @@ If playback fails, confirm that Windows still lists the expected devices. Select
 
 Route Chrome to Fadewire Game for playback. Fadewire Stream is a recording input for OBS. Click the indicator beside Stream to see Game input, the personal post-fader signal, the audience send and the Stream capture signal. Turn on Game on stream only when you want the audience to hear that channel. No capture client means Windows has not requested Stream packets in the last 1.5 seconds.
 
-Windows can save a preference while a browser tab continues using the old output. If needed, choose Default in the site, check Chrome in Windows Volume Mixer and resume playback or reload the tab. Click the tile to undo a recent change for up to 75 seconds. When a session opens without audio, the notice can reconnect that virtual channel. Reconnection briefly interrupts playback.
+The Windows icon marks the system default. A drop onto that device clears the app override for the matching Windows role. If Fadewire Game is already the Windows default, use Default for Chrome in Windows Volume Mixer. Other channels remain explicit assignments. Windows can save a preference while a browser tab continues using the old output. If needed, choose Default in the site, check Chrome in Windows Volume Mixer and resume playback or reload the tab. Use the footer arrow or Ctrl+Z within 75 seconds to undo the last change. When a session opens without audio, the notice can reconnect that virtual channel. Reconnection briefly interrupts playback.

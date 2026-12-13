@@ -201,9 +201,7 @@
   padding: 10px 0 13px;
   border-top: 1px solid var(--line);
 }
-#channel-sheet .moves {
-  padding-bottom: 18px;
-}
+
 #channel-sheet #sheet-error:not(:empty) {
   position: sticky;
   bottom: 60px;
@@ -471,23 +469,6 @@ select:focus-visible {
   margin: 8px 0 0;
   font-size: 12px;
 }
-#notice:has(button) {
-  top: calc(var(--frame-height) + 6px);
-  bottom: auto;
-  width: min(510px, calc(100vw - 28px));
-  font-size: 13px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  box-shadow: 0 3px 14px var(--notice-shadow);
-}
-#notice button {
-  margin: 6px 0 0 8px;
-  min-height: 28px;
-  font-size: 12px;
-  color: var(--text);
-  background: var(--raised);
-  padding-inline: 8px;
-}
 @media (max-width: 845px) {
   #transport .stream-status span {
     display: none;
@@ -509,9 +490,6 @@ select:focus-visible {
   }
 }
 
-#undo-output {
-  margin-bottom: 16px;
-}
 @media (max-width: 845px) {
   #transport .stream-status:before {
     content: "OBS";
@@ -519,5 +497,66 @@ select:focus-visible {
   }
   #transport .stream-status svg {
     order: 2;
+  }
+}
+
+.default-marker {
+  display: none;
+  color: var(--quiet);
+  margin-left: auto;
+  padding-inline: 3px;
+  flex: none;
+}
+.channel[data-default] .default-marker {
+  display: block;
+}
+#route-feedback {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+#route-feedback > span {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#route-feedback button {
+  background: var(--raised);
+  font-size: 11px;
+  min-height: 25px;
+  padding: 0 7px;
+  flex-shrink: 0;
+}
+#route-feedback button[data-route-action="undoOutput"] {
+  width: 26px;
+  padding: 0;
+}
+#route-feedback button:hover {
+  color: var(--brand);
+}
+footer:has(#route-feedback[data-error]:not([hidden])) :is(.device, .drops) {
+  display: none;
+}
+@media (max-width: 800px) {
+  footer:has(#route-feedback[data-error]:not([hidden]))
+    :is(.audio-state, #jump-channel, .end span) {
+    display: none;
+  }
+  #route-feedback {
+    gap: 4px;
+  }
+}
+
+footer :is(.end, .app-version, .led, .audio-state, #jump-channel) {
+  flex: none;
+}
+#route-feedback:not([data-error]) {
+  flex: none;
+}
+@media (max-width: 1100px) {
+  footer:has(#route-feedback[data-error]:not([hidden])) .end span {
+    display: none;
   }
 }

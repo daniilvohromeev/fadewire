@@ -40,6 +40,13 @@ const master = () => profile().channels.length,
   mic = () => master() - 1;
 const endpoint = (id) => devices.sockets?.[id] || "";
 const readySlot = (id) => !!endpoint(id);
+const windowsMix = () =>
+  profile().channels.find(
+    (c) =>
+      c.slot !== 5 &&
+      readySlot(c.slot) &&
+      endpoint(c.slot) === devices.system_default,
+  );
 const availableOutputs = () =>
   devices.outputs.filter((id) => !profile().exclude.includes(id));
 let names = [],

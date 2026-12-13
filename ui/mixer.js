@@ -1,6 +1,5 @@
 "use strict";
 let dragging = null,
-  tileMenu = false,
   sessionsBusy = false,
   skeleton = true;
 const disabledState = () => (busy ? "disabled" : "");
@@ -205,6 +204,7 @@ function bank() {
      return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${swatch(c.color)}">
    <div class="striphead">
      <button class="stripname" aria-controls="inspector" aria-expanded="false" title="${tr("eqAndProcessing")} ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
+     <span class="default-marker" aria-label="${tr("windowsDefault")}" title="${tr("windowsDefaultOutput")}"><svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M1 1h6.4v6.4H1zm7.6 0H15v6.4H8.6zM1 8.6h6.4V15H1zm7.6 0H15V15H8.6z"/></svg></span>
      <button class="configure" aria-label="${tr("settings")} ${n}" title="${tr("nameAppearanceAndAudioFormat")}">${icon("dots", 18)}</button>
    </div>
    <div class="channel-info"><button class="source" aria-label="${i === mic() ? tr("input") : tr("outputName")} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
@@ -485,9 +485,15 @@ function colorFor(name) {
   return swatch(palette[hash % palette.length]);
 }
 function renderTiles() {
-  if (dragging || tileMenu || !$(".bank")) return;
+  if (dragging || !$(".bank")) return;
   const { byChannel, outside } = sessionTiles();
   $(".outside").hidden = outside.length === 0;
+  const defaultSlot = windowsMix()?.slot;
+  for (const strip of $$(".channel")) {
+    const selected = Number(strip.dataset.slot) === defaultSlot;
+    if (strip.hasAttribute("data-default") !== selected)
+      strip.toggleAttribute("data-default", selected);
+  }
   $$(".tiles").forEach((box) => {
     const strip = box.closest(".strip");
     const external = strip.classList.contains("master");
@@ -514,7 +520,7 @@ function renderTiles() {
       ? ""
       : !readySlot(c.slot)
         ? tr("connectChannel")
-        : i === 0 && devices.system_default !== endpoint(c.slot)
+        : i === 0 && !windowsMix()
           ? tr("selectGameInWindows")
           : tr("dropAnAppHere");
     box.innerHTML =
@@ -526,8 +532,8 @@ function renderTiles() {
             ? tr("changingWindowsOutput")
             : external
               ? tr("windowsControlsTheVolumeDragTo")
-              : tr("dragOrClickToChooseA");
-          return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="${tr("move")} ${name}${scope}" title="${name} · PID ${app.pid} · ${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
+              : tr("dragToChannel");
+          return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="${tr("move")} ${name}${scope}" aria-description="${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
         })
         .join("") ||
       (text ? `<button class="empty-tile">${text}</button>` : "");
@@ -546,16 +552,30 @@ function renderTiles() {
 }
 // Pointer capture keeps motion local to the webview and avoids starting an OS
 // file drag. The real tile stays in place until the pointer is released.
+const tileKeys = new WeakMap();
 function bindTile(target, app, i) {
-  let suppressClick = false;
-  target.onclick = (e) => {
-    if (suppressClick && e.detail !== 0) return;
-    chooseDestination(app, i);
+  // A click only gives focus. Pointer release or a keyboard shortcut
+  // picks a concrete destination, without a second selection step.
+  target.setAttribute(
+    "aria-keyshortcuts",
+    "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown",
+  );
+  target.onkeydown = async (e) => {
+    if (!e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+    const delta = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[
+      e.key
+    ];
+    if (!delta) return;
+    e.preventDefault();
+    const next = i < 0 ? (delta > 0 ? 0 : mic() - 1) : i + delta;
+    if (next < 0 || next >= mic()) return;
+    await moveSession(app, next);
+    const current = $$(".tile").find((t) => tileKeys.get(t) === appKey(app));
+    if (document.activeElement === document.body) current?.focus();
   };
+  tileKeys.set(target, appKey(app));
   target.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0 || dragging) return;
-    if ($("#notice [data-route-action]")) $("#notice").hidden = true;
-    suppressClick = false;
     target.setPointerCapture(e.pointerId);
     dragging = {
       target,
@@ -575,7 +595,6 @@ function bindTile(target, app, i) {
     d.y = e.clientY;
     if (!d.ghost) {
       if (Math.hypot(d.x - d.startX, d.y - d.startY) < 4) return;
-      suppressClick = true;
       const rect = target.getBoundingClientRect();
       d.dx = d.startX - rect.left;
       d.dy = d.startY - rect.top;
@@ -607,7 +626,9 @@ function dropTarget(x, y, from) {
   const el = document.elementFromPoint(x, y)?.closest(".channel");
   if (!el) return null;
   const i = Number(el.dataset.index);
-  return i !== from && i !== mic() && readySlot(profile().channels[i].slot)
+  return (i !== from || profile().channels[i] === windowsMix()) &&
+    i !== mic() &&
+    readySlot(profile().channels[i].slot)
     ? el
     : null;
 }
@@ -654,42 +675,6 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") clearDrag();
 });
 
-function chooseDestination(app, i) {
-  const dialog = $("#channel-sheet");
-  const ticket = undoOffer(app);
-  tileMenu = true;
-  dialog.innerHTML = `<form method="dialog"><h2>${tr("whereShouldWeMove")} ${esc(app.name)}?</h2><button aria-label="${tr("close")}">${icon("close")}</button></form>
- <div class="moves">${names
-   .slice(0, -1)
-   .map(
-     (n, j) =>
-       `<button data-dest="${j}" ${j === i || !readySlot(profile().channels[j].slot) ? "disabled" : ""}>${icon(symbols[j])}${n}</button>`,
-   )
-   .join("")}</div>`;
-  if (ticket != null) {
-    const button = document.createElement("button");
-    button.id = "undo-output";
-    button.textContent = tr("undoOutput");
-    button.onclick = () => {
-      dialog.close();
-      undoOutput(app, ticket).catch(notify);
-    };
-    dialog.append(button);
-  }
-  dialog.onclose = () => {
-    tileMenu = false;
-    renderTiles();
-  };
-  $$("[data-dest]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        tileMenu = false;
-        dialog.close();
-        moveSession(app, +b.dataset.dest);
-      }),
-  );
-  dialog.show();
-}
 async function applyTopology(change) {
   await switchAudio(change);
   if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);

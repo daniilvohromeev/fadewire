@@ -1,6 +1,6 @@
-# Verification · 0.12.2-alpha.24
+# Verification · 0.12.3-alpha.25
 
-Versions 0.9 to 0.12 are cumulative. The signed 0.12.2 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The signed 0.12.3 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -40,4 +40,4 @@ The native tests and browser fixture cover different layers. See the [physical v
 
 ## Browser routing and signal checks
 
-Run `node tests/routing.cjs` with the same Playwright configuration. This checks two active Chrome audio processes, a stale idle endpoint, a replacement PID, delayed activation, a refused change, silent USB input, mute, isolated reconnect and both languages. Unit tests cover per-role readback, rollback and protection against overwriting a newer preference. A Windows runner compiles the private policy interface. Final verification of live Chrome to OBS routing needs Windows audio hardware, a running browser and an OBS capture client.
+Run `node tests/routing.cjs` with the same Playwright configuration. This checks two active Chrome audio processes, a stale idle endpoint, a replacement PID, delayed activation, a refused change, silent USB input, mute, isolated reconnect and both languages. The fixture also rotates the system default through Game, Chat, Media and Aux and exercises all 12 return paths without dialogs. Rust tests verify implicit versus pinned output selection, separate console and multimedia defaults, guarded undo, rejected resets and partial failure rollback. A Windows runner compiles the private policy interface. Final verification of live Chrome to OBS routing needs Windows audio hardware, a running browser and an OBS capture client.

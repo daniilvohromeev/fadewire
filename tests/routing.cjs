@@ -132,8 +132,9 @@ const path = require("node:path"),
         .screenshot({ path: dir + "/stream-check.png" });
       await page.keyboard.press("Escape");
       await click(".tile");
-      await click("#undo-output");
-      await page.waitForFunction(() => window.undoTicket === 29 && !tileMenu);
+      assert.equal(await page.locator("dialog[open]").count(), 0);
+      await page.keyboard.press("Control+z");
+      await page.waitForFunction(() => window.undoTicket === 29);
       await page.waitForSelector(".master .tile.unmanaged");
       // An old, inactive Game session is not proof of a successful switch.
       await reset();
@@ -142,7 +143,7 @@ const path = require("node:path"),
       await page.waitForSelector("[data-route-action=undoOutput]");
       assert.equal(await page.locator(".master .tile.unmanaged").count(), 1);
       assert.ok(
-        (await page.textContent("#notice")).includes(
+        (await page.textContent("#route-feedback")).includes(
           ru ? "прежний выход" : "old output",
         ),
       );
@@ -183,9 +184,9 @@ const path = require("node:path"),
         window.flows[1] = { packets: false, signal: false };
       });
       await drop();
-      await page.waitForSelector("[data-route-action=health]");
+      await page.waitForSelector("[data-route-action=reconnectCable]");
       assert.ok(
-        (await page.textContent("#notice")).includes(
+        (await page.textContent("#route-feedback")).includes(
           ru ? "нет сигнала" : "no signal",
         ),
       );
@@ -205,12 +206,82 @@ const path = require("node:path"),
       await drop();
       await page.waitForSelector("[data-route-action=windowsMixer]");
       assert.ok(
-        (await page.textContent("#notice")).includes(ru ? "отключён" : "muted"),
+        (await page.textContent("#route-feedback")).includes(
+          ru ? "отключён" : "muted",
+        ),
       );
+      // Windows default is not necessarily Game. Return Chrome to every
+      // default after explicitly pinning it to a different virtual channel.
+      await reset();
+      await page.evaluate(async () => {
+        await stop();
+        for (const slot of [2, 3, 4]) insertChannel(createChannel(slot));
+        syncLayout();
+        await power();
+        window.flows = {};
+      });
+      const move = async (slot) => {
+        const id = await page.evaluate((n) => endpoint(n), slot);
+        await tile.dragTo(
+          page.locator('[data-slot="' + slot + '"] .assignment'),
+        );
+        await page.waitForFunction(
+          (dest) => !pendingMoves.size && window.sessions[0].endpoint === dest,
+          id,
+        );
+        assert.equal(await tile.count(), 1);
+      };
+      for (const slot of [1, 2, 3, 4]) {
+        const dest = await page.evaluate(async (n) => {
+          window.devicesFixture.system_default = endpoint(n);
+          if (window.preference === null)
+            for (const s of window.sessions)
+              if (s.active) s.endpoint = endpoint(n);
+          await refreshDevices();
+          return endpoint(n);
+        }, slot);
+        for (const other of [1, 2, 3, 4].filter((n) => n !== slot)) {
+          await move(other);
+          assert.equal(
+            await page.evaluate(() => window.preference),
+            await page.evaluate((n) => endpoint(n), other),
+          );
+          await tile.click();
+          assert.equal(await page.locator("dialog[open]").count(), 0);
+          assert.ok(await page.isHidden("#notice"));
+          assert.equal(await page.locator(".channel[data-default]").count(), 1);
+          assert.equal(
+            await page
+              .locator(".channel[data-default]")
+              .getAttribute("data-slot"),
+            String(slot),
+          );
+          await move(slot);
+          assert.equal(await page.evaluate(() => window.preference), null);
+          assert.equal(await page.evaluate(() => window.route.device), dest);
+          assert.equal(
+            await page.evaluate(() => audioLog[0]?.key),
+            "followingSystem",
+          );
+          assert.ok(await page.isHidden("#setup-hint"));
+          assert.ok(await page.isHidden("#notice"));
+          assert.equal(await page.locator("dialog[open]").count(), 0);
+          assert.ok(await page.evaluate(() => running));
+        }
+      }
+      await tile.press("Alt+ArrowLeft");
+      await page.waitForFunction(
+        () => !pendingMoves.size && window.sessions[0].endpoint === endpoint(3),
+      );
+      await tile.press("Alt+ArrowRight");
+      await page.waitForFunction(
+        () => !pendingMoves.size && window.sessions[0].endpoint === endpoint(4),
+      );
+      assert.ok(await page.isHidden("#notice"));
       assert.deepEqual(errors, []);
       console.log(
         locale,
-        "Chrome helper, delayed activation, rollback and Game → Stream passed",
+        "Chrome helper, delayed activation, rollback, Game → Stream and all 12 Windows default pairs passed",
       );
       await page.close();
     }
