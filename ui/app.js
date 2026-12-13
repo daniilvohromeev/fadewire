@@ -227,10 +227,12 @@ function render() {
   $("#profile").disabled = busy || skeleton;
   $("#manage").disabled = busy || skeleton;
   $("#transport").innerHTML =
-    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="${tr("virtualOutputForObsWithIndependent")}">${icon("stream", 18)}${tr("stream")}<i></i></button>${streaming() ? `<span class="stream-status" title="${tr("inObsAddAnAudioInput")}">${readySlot(6) ? "Fadewire Stream" : tr("noOutput")}</span>` : ""}</div>
+    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="${tr("virtualOutputForObsWithIndependent")}">${icon("stream", 18)}${tr("stream")}<i></i></button>${streaming() ? `<button class="stream-status ${readySlot(6) ? "" : "offline"}" title="${tr("inObsAddAnAudioInput")}" aria-label="${tr("streamSource")} · Fadewire Stream"><i></i><span>${readySlot(6) ? "Fadewire Stream" : tr("noOutput")}</span>${icon("down", 12)}</button>` : ""}</div>
     <div class="chat">${icon("game", 20)}${tr("game")}<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="${tr("gameAndChatBalance")}"><small></small></label>${tr("chat")}${icon("chat", 19)}</div>
     ${channelTools()}<button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? tr("pleaseWait") : running ? tr("stop") : tr("start")}</button>`;
   $("#stream-mode").onclick = toggleStreaming;
+  if ($(".stream-status"))
+    $(".stream-status").onclick = () => openSettings("stream");
   $(".chat").hidden = mix().chat === null;
   const balance = $(".chat input"),
     label = () =>

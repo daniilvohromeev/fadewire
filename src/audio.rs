@@ -335,6 +335,10 @@ fn mixer(
                     }
                 }
             }
+            // Post-fader signal for this source and this destination only.
+            if peaks[2 * n].max(peaks[2 * n + 1]) > 0.00001 {
+                t.stats.mark_signal();
+            }
             if available < frames {
                 t.stats.shortages.fetch_add(1, Relaxed);
             }
@@ -1338,6 +1342,7 @@ mod tests {
         assert_eq!(o["blocks"], 6);
         assert_eq!(o["max_us"], 81);
         assert_eq!(o["queues"][0]["shortages"], 2);
+        assert_eq!(o["queues"][0]["signal"], true);
         assert_eq!(o["queues"][0]["restarts"], 1);
     }
     #[test]

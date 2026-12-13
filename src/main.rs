@@ -15,6 +15,7 @@ mod updates;
 mod usb;
 
 mod routes;
+mod routing;
 mod sessions;
 mod spatial;
 mod startup;
@@ -75,25 +76,52 @@ async fn apps() -> Result<Vec<sessions::Session>, String> {
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
-async fn route_app(pid: u32, name: String, device: String) -> Result<(), String> {
+async fn route_app(
+    app_id: String,
+    name: String,
+    device: String,
+) -> Result<routing::Receipt, String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(move || policy::route(pid, name, device))
+        tauri::async_runtime::spawn_blocking(move || policy::route(app_id, name, device))
             .await
             .map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (pid, name, device);
+        let _ = (app_id, name, device);
         Err("fw.err_windows11".into())
     }
 }
 #[tauri::command]
+async fn undo_route(ticket: u32) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || policy::undo(ticket))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = ticket;
+        Err("fw.err_windows11".into())
+    }
+}
+#[tauri::command]
+fn volume_settings() -> Result<(), String> {
+    open_audio_settings("ms-settings:apps-volume")
+}
+#[tauri::command]
 fn sound_settings() -> Result<(), String> {
+    open_audio_settings("ms-settings:sound")
+}
+fn open_audio_settings(uri: &str) -> Result<(), String> {
+    #[cfg(not(windows))]
+    let _ = uri;
     #[cfg(windows)]
     {
         std::process::Command::new("explorer.exe")
-            .arg("ms-settings:sound")
+            .arg(uri)
             .spawn()
             .map_err(|e| e.to_string())?;
         Ok(())
@@ -300,7 +328,9 @@ fn main() {
             diagnostics,
             apps,
             sound_settings,
+            volume_settings,
             route_app,
+            undo_route,
             shortcuts
         ])
         .run(context)

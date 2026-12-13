@@ -175,7 +175,16 @@ impl Urb {
                     }
                 }
             }
+            // Playback has already applied the Windows volume. Capture is
+            // measured after rendering and before encoding for the reader.
+            if !incoming {
+                port.activity
+                    .record(samples, if gain == 0. { 0. } else { 1. });
+            }
             port.process(samples);
+            if incoming {
+                port.activity.record(samples, gain);
+            }
         }
         if incoming {
             let out = &mut scratch.bytes[..total];

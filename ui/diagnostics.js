@@ -32,7 +32,11 @@ function bindDiagnostics() {
   };
 }
 function healthVisible() {
-  return $("#preferences").open && prefPage === "health" && !backgrounded();
+  return (
+    $("#preferences").open &&
+    (prefPage === "health" || (prefPage === "stream" && streaming())) &&
+    !backgrounded()
+  );
 }
 function watchDiagnostics() {
   clearTimeout(diagnosticTimer);
@@ -47,10 +51,12 @@ function watchDiagnostics() {
     try {
       const snapshot = await invoke("diagnostics");
       if (rev !== diagnosticRevision || !healthVisible()) return;
-      showDiagnostics(snapshot);
+      if (prefPage === "stream") paintStreamProbe(snapshot);
+      else showDiagnostics(snapshot);
     } catch (error) {
       if (rev === diagnosticRevision)
-        $("#health-live").textContent = String(error);
+        $(prefPage === "stream" ? "#flow-help" : "#health-live").textContent =
+          String(error);
     }
     if (rev === diagnosticRevision) diagnosticTimer = setTimeout(refresh, 1000);
   }
@@ -94,6 +100,7 @@ function showDiagnostics(d) {
       slot,
       online: readySlot(slot),
       format: devices.formats?.[slot] || null,
+      flow: d.usb?.[slot] || null,
     })),
   };
   reportText = JSON.stringify(summary, null, 2);
@@ -119,22 +126,14 @@ function showDiagnostics(d) {
             .filter((x) => x && x !== "—")
             .join(" · ") || tr("noInput")
         : apps.join(", ") || tr("noSessions");
-      const cable = channelBadge(c) + " · " + cableText(c.slot);
-      const enabled = (side) => {
-        const b = mix().buses[side];
-        return (
-          !b.muted[i] &&
-          b.levels[i] > 0 &&
-          !(
-            mix().chat !== null &&
-            ((i === 0 && b.balance >= 1) ||
-              (i === mix().chat && b.balance <= -1))
-          ) &&
-          (micInput
-            ? !mix().mic_off
-            : !b.solo.slice(0, mic()).some(Boolean) || b.solo[i])
-        );
-      };
+      const cable =
+        channelBadge(c) +
+        " · " +
+        cableText(c.slot) +
+        (d.usb?.[c.slot]
+          ? " · " + tr(flowDescription(d.usb[c.slot], micInput))
+          : "");
+      const enabled = (side) => sendEnabled(i, side);
       if (d.running && !d.failed && enabled(0)) {
         if (micInput && activeGraph?.microphone) destinations.push(cable);
         else if (!micInput)
@@ -191,4 +190,80 @@ function showDiagnostics(d) {
         ),
       )
       .join("") || `<p>${tr("noEvents")}</p>`;
+}
+
+// Stream is a capture endpoint. A connected device, a client reading packets
+// and actual audio are three different states. Never infer one from another.
+function streamProbe() {
+  return `<section id="stream-probe" aria-label="Fadewire Game → Fadewire Stream">
+    <strong>Fadewire Game → Stream</strong>
+    <div><span>Fadewire Game</span><b id="flow-game">—</b></div>
+    <div><span>${tr("personalMix")}</span><b id="flow-monitor">—</b></div>
+    <div><span>${tr("gameSend")}</span><button id="game-send" aria-label="${tr("gameSend")}" role="switch" aria-checked="${!mix().buses[1].muted[0]}">${tr(mix().buses[1].muted[0] ? "sendDisabled" : "sendEnabled")}</button></div>
+    <div><span>${tr("gameInStream")}</span><b id="flow-send">—</b></div>
+    <div><span>Fadewire Stream</span><b id="flow-stream">—</b></div>
+    <p class="hint" id="flow-help"></p>
+  </section>`;
+}
+function flowDescription(flow, capture = false) {
+  if (!flow) return "unknownFlow";
+  if (flow.muted) return "usbMute";
+  if (!flow.packets) return capture ? "noReader" : "noAudioPackets";
+  return flow.signal ? "audioDetected" : "silentAudio";
+}
+function paintStreamProbe(d) {
+  if (!$("#stream-probe")) return;
+  const game = d.usb?.[1],
+    stream = d.usb?.[6];
+  const gameReady = readySlot(1) && devices.formats?.[1];
+  const streamReady = readySlot(6) && devices.formats?.[6];
+  const state = (selector, key) => {
+    const el = $(selector);
+    el.textContent = tr(key);
+    el.classList.toggle(
+      "signal",
+      key === "audioDetected" || key === "sendEnabled",
+    );
+  };
+  state("#flow-game", gameReady ? flowDescription(game) : "disconnected");
+  const signalOn = (bus) =>
+    d.outputs.some(
+      (o) =>
+        o.bus === bus &&
+        o.name !== OBS &&
+        o.queues.some((q) => q.index === 0 && q.signal),
+    );
+  const postFader = (side) =>
+    !d.running || d.failed
+      ? "audioStopped"
+      : !sendEnabled(0, side)
+        ? "sendDisabled"
+        : side && !stream?.packets
+          ? "noReader"
+          : signalOn(side)
+            ? "audioDetected"
+            : "silentAudio";
+  state("#flow-monitor", postFader(0));
+  state("#flow-send", postFader(1));
+  state(
+    "#flow-stream",
+    streamReady ? flowDescription(stream, true) : "disconnected",
+  );
+  const off = mix().buses[1].muted[0];
+  const button = $("#game-send");
+  button.setAttribute("aria-checked", !off);
+  button.textContent = tr(off ? "sendDisabled" : "sendEnabled");
+  button.disabled = busy;
+  let hint = "streamCaptureHelp";
+  if (!d.running || d.failed) hint = "startTheMixer";
+  else if (!gameReady || !streamReady) hint = "checkReconnect";
+  else if (game?.muted || stream?.muted) hint = "unmuteWindows";
+  else if (!game?.signal) hint = "gameSourceHelp";
+  else if (!sendEnabled(0, 0)) hint = "routePersonalOff";
+  else if (!signalOn(0)) hint = "monitorSilent";
+  else if (off) hint = "sendGameHelp";
+  else if (!sendEnabled(0, 1)) hint = "streamGainHelp";
+  else if (stream?.packets && !signalOn(1)) hint = "gameNotMixed";
+  else if (stream?.signal) hint = "streamHasSignal";
+  $("#flow-help").textContent = tr(hint);
 }

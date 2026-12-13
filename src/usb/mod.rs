@@ -1,5 +1,7 @@
 //! Each slot exposes exactly one local USB Audio Class terminal via usbip-win2.
 //! No process loopback, virtual pair loop or external network listener.
+mod activity;
+pub use activity::Flow;
 mod device;
 mod format;
 mod resample;
@@ -41,6 +43,7 @@ type Handler = Box<dyn FnMut(&mut [f32]) + Send>;
 struct Port {
     slot: u32,
     format: Format,
+    activity: activity::Activity,
     online: AtomicBool,
     closed: AtomicBool,
     socket: Mutex<Option<TcpStream>>,
@@ -51,6 +54,7 @@ impl Port {
         Self {
             slot,
             format,
+            activity: activity::Activity::new(),
             online: false.into(),
             closed: false.into(),
             socket: Mutex::new(None),
@@ -205,6 +209,15 @@ impl Hub {
         // Close only this instance's TCP connections. Never detach other USB devices.
         current.retain(|id, _| ids.contains(id));
         Ok(())
+    }
+    pub fn flows(&self) -> BTreeMap<u32, Flow> {
+        let Ok(map) = self.0.try_lock() else {
+            return BTreeMap::new();
+        };
+        map.iter()
+            .filter(|(_, a)| a.port.online.load(Acquire))
+            .map(|(&id, a)| (id, a.port.activity.flow()))
+            .collect()
     }
     pub fn formats(&self) -> Result<BTreeMap<u32, Format>, String> {
         let map = self.0.lock().map_err(|e| e.to_string())?;

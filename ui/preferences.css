@@ -404,3 +404,120 @@ select:focus-visible {
 #pref-scroll #stream-format .hint {
   font-size: 12px;
 }
+
+/* The capture endpoint is an actionable path to the stream checks, even
+   with the channel inspector closed. Keep a compact button on small windows. */
+.desk #transport .stream-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: none;
+  opacity: 1;
+  background: transparent;
+  font-size: 12px;
+  color: var(--quiet);
+  padding: 0 6px;
+  overflow: visible;
+}
+#transport .stream-status:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+#transport .stream-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+}
+#transport .stream-status.offline i {
+  background: var(--red);
+}
+#stream-probe {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+#stream-probe > strong {
+  display: block;
+  color: var(--text);
+  margin: 0 0 7px;
+}
+#stream-probe > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 27px;
+  color: var(--quiet);
+  gap: 8px;
+}
+#stream-probe b {
+  font-weight: 550;
+  color: var(--text);
+}
+#stream-probe b.signal {
+  color: var(--live);
+}
+#stream-probe #game-send {
+  min-width: 76px;
+  min-height: 27px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+#game-send[aria-checked="true"] {
+  background: var(--mode-on-bg);
+  color: var(--mode-on);
+}
+#preferences #flow-help {
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+#notice:has(button) {
+  top: calc(var(--frame-height) + 6px);
+  bottom: auto;
+  width: min(510px, calc(100vw - 28px));
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 14px var(--notice-shadow);
+}
+#notice button {
+  margin: 6px 0 0 8px;
+  min-height: 28px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--raised);
+  padding-inline: 8px;
+}
+@media (max-width: 845px) {
+  #transport .stream-status span {
+    display: none;
+  }
+  .desk #transport .stream-status {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .desk #transport .mode {
+    gap: 4px;
+  }
+}
+@media (max-width: 540px) {
+  .desk #transport .stream-status {
+    padding-inline: 4px;
+  }
+  #stream-probe {
+    font-size: 12px;
+  }
+}
+
+#undo-output {
+  margin-bottom: 16px;
+}
+@media (max-width: 845px) {
+  #transport .stream-status:before {
+    content: "OBS";
+    order: 1;
+  }
+  #transport .stream-status svg {
+    order: 2;
+  }
+}

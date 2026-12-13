@@ -49,7 +49,7 @@ function queueRetry() {
     recoverAudio();
   }, [1200, 3500, 9000][retryCount]);
 }
-async function recoverAudio(manual = false) {
+async function recoverAudio(manual = false, repairSlot = null) {
   if (busy || skeleton || !native) return;
   const resume = running || awaitingDevice;
   if (!resume && !manual) return;
@@ -66,6 +66,13 @@ async function recoverAudio(manual = false) {
     inventoryRevision++;
     inventory(await invoke("devices"));
     const missing = missingPorts();
+    // A user can also request one silent, still enumerated virtual port.
+    if (
+      manual &&
+      requiredSlots().includes(repairSlot) &&
+      !missing.includes(repairSlot)
+    )
+      missing.push(repairSlot);
     if (manual || missing.length || connectionError)
       await connectVirtual(undefined, missing);
     if (connectionError || missingPorts().length) throw Error(setupStatus());

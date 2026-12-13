@@ -86,3 +86,10 @@ Run on a disposable Windows 11 x64 system before deploying to a daily-use workst
 Profile switches use the same transaction for manual and automatic selection. Only a previously playing graph resumes. Failed topology changes attempt to reactivate the prior profile. The selected monitor is preserved while a configured reserve is active. The app can continue without an unavailable microphone and never substitutes an unrelated input. A user stop or explicit retry cancellation clears pending recovery. A repeated failure within 3.5 seconds of recovery stops the immediate restart cycle. When no route can open, automatic retries are bounded and later inventory changes can trigger another attempt.
 
 The audio callback updates atomic counters for queue fill, short blocks, re-primes and peak render time. A diagnostics query reads these independently of the destructive peak-meter read. Off-screen indicators, hidden windows and inactive settings views avoid visual polling work. See [verification](VERIFICATION.md) for interpretation and limitations.
+
+
+## Assignment versus live playback
+
+The Windows 11 policy interface follows the [21H2 interface layout used by EarTrumpet](https://github.com/File-New-Project/EarTrumpet/blob/master/EarTrumpet/Interop/MMDeviceAPI/IAudioPolicyConfigFactoryVariantFor21H2.cs). A preference write and a change of live render session are separate observations. A move resolves the current audio PIDs of one executable identity, snapshots multimedia and console preferences, sets them and checks readback. A partial failure attempts rollback. Undo uses an expiring local ticket and checks current preferences before each restore. It cannot reset all system routes.
+
+USB ports publish recent packet activity, signal and mute without retaining PCM. Mixer taps report post-fader activity separately. The Stream endpoint reads back the aggregate audience mix, so another channel can produce a nonzero Stream level while Game is silent. The indicator window is 1.5 seconds. These indicators describe recent activity within Fadewire, not the physical volume or the identity of a recording client.

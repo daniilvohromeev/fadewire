@@ -30,3 +30,10 @@ Use Settings → Appearance for language, zoom, reduced motion, channel rows and
 Health shows the active output, routes, apps outside the mixer, process memory, CPU time and buffer counters. It also keeps a short in-memory event history. Copy report excludes endpoint names, application names, private URLs and event text. CPU measures the native process with 100% per core. Buffer depth excludes hardware and Windows latency.
 
 If playback fails, confirm that Windows still lists the expected devices. Select Reconnect in Health. Only missing virtual ports are reattached. A configured backup takes over when available. The original output is preferred when reconnected. Fadewire does not choose another microphone if yours goes away. Use Stay stopped to cancel automatic recovery. When leaving Fadewire, select physical playback in Windows if you need audio after the mixer exits.
+
+
+## Chrome and the stream path
+
+Route Chrome to Fadewire Game for playback. Fadewire Stream is a recording input for OBS. Click the indicator beside Stream to see Game input, the personal post-fader signal, the audience send and the Stream capture signal. Turn on Game on stream only when you want the audience to hear that channel. No capture client means Windows has not requested Stream packets in the last 1.5 seconds.
+
+Windows can save a preference while a browser tab continues using the old output. If needed, choose Default in the site, check Chrome in Windows Volume Mixer and resume playback or reload the tab. Click the tile to undo a recent change for up to 75 seconds. When a session opens without audio, the notice can reconnect that virtual channel. Reconnection briefly interrupts playback.

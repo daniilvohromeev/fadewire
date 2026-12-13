@@ -1,6 +1,6 @@
-# Verification · 0.12.1-alpha.23
+# Verification · 0.12.2-alpha.24
 
-Versions 0.9 to 0.12 are cumulative. The signed 0.12.1 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. The signed 0.12.2 update delivers all four milestones and fixes switch sizing in Appearance. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -37,3 +37,7 @@ An immediately resolved request can still produce one small IPC per input event.
 The device list comes from the current host inventory. Audio paths combine the session snapshot, selected routes, active graph, send state and cable formats. A displayed path describes a route and cannot prove that a listener hears it. CPU is sampled from the native process with 100% per core. Memory is its working set. Both exclude separate WebView2 processes. The peak block time covers output mixing, excluding driver queues and USB transport. Queue depth is the largest most recently observed fill in 48 kHz frames across taps. A short block can occur at the end of playback. Interpret repeated shortages together with the event log and listening tests. The copied JSON omits host IDs, application names, route names, audio, log text and OBS URLs.
 
 The native tests and browser fixture cover different layers. See the [physical verification list](ENGINE.md#windows-verification) before using a preview on a production streaming machine.
+
+## Browser routing and signal checks
+
+Run `node tests/routing.cjs` with the same Playwright configuration. This checks two active Chrome audio processes, a stale idle endpoint, a replacement PID, delayed activation, a refused change, silent USB input, mute, isolated reconnect and both languages. Unit tests cover per-role readback, rollback and protection against overwriting a newer preference. A Windows runner compiles the private policy interface. Final verification of live Chrome to OBS routing needs Windows audio hardware, a running browser and an OBS capture client.

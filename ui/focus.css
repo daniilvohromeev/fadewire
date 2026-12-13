@@ -630,8 +630,10 @@ body {
 /* The panel follows the bank's right edge. Clipping both edges during the
    transition would slice through the controls before the slot has opened. */
 @media (min-width: 1150px) and (min-height: 611px) {
+  /* Hidden inspector overflow must not scroll the entire console sideways
+     when focus returns to a tile. The bank retains its own scroll position. */
   .workspace {
-    overflow-x: hidden;
+    overflow: clip;
   }
   .drawer-slot {
     overflow: visible;

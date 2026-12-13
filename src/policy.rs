@@ -16,35 +16,139 @@ pub struct PolicyVtable {
     base: IInspectable_Vtbl,
     reserved: [usize; 19],
     set: unsafe extern "system" fn(*mut c_void, u32, i32, i32, *mut c_void) -> HRESULT,
+    get: unsafe extern "system" fn(*mut c_void, u32, i32, i32, *mut HSTRING) -> HRESULT,
 }
-pub fn route(pid: u32, name: String, device: String) -> Result<(), String> {
-    let sessions = crate::sessions::sessions()?;
-    if !sessions.iter().any(|s| s.pid == pid && s.name == name) {
-        return Err("fw.err_refresh".into());
+use crate::routing::{self, Entry, Preferences, Receipt};
+use std::{
+    sync::{
+        Mutex,
+        atomic::{AtomicU32, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+const PREFIX: &str = r"\\?\SWD#MMDEVAPI#";
+const RENDER: &str = "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+impl Preferences for Policy {
+    fn get(&self, pid: u32, role: i32) -> Result<String, String> {
+        let mut value = HSTRING::new();
+        // SAFETY: this method follows Set on the same IInspectable interface.
+        // On success the out parameter transfers one owned HSTRING reference.
+        let hr = unsafe { (self.vtable().get)(self.as_raw(), pid, 0, role, &mut value) };
+        if matches!(hr.0 as u32, 0x80070490 | 0x80070002) {
+            return Ok(String::new());
+        }
+        hr.ok().map_err(|e| format!("fw.err_assignment|{e}"))?;
+        let text = value.to_string_lossy();
+        if text.is_empty() {
+            return Ok(text);
+        }
+        if text.starts_with('{') {
+            return Ok(format!("{PREFIX}{text}{RENDER}"));
+        }
+        Ok(text)
     }
-    let id = {
-        let raw = crate::endpoints::playback_target(&device)?;
-        HSTRING::from(format!(
-            r"\\?\SWD#MMDEVAPI#{}#{{e6327cad-dcec-4949-ae8a-991e976a79d2}}",
-            raw
-        ))
-    };
-    // SAFETY: all interfaces are acquired on this thread, only the matching
-    // Win11 IID is used. The input HSTRING lives across both synchronous calls.
-    std::thread::spawn(move || unsafe {
-        RoInitialize(RO_INIT_MULTITHREADED).map_err(|e| e.to_string())?;
-        let result = (|| -> windows::core::Result<()> {
-            let factory: Policy =
-                RoGetActivationFactory(&HSTRING::from("Windows.Media.Internal.AudioPolicyConfig"))?;
-            let handle = std::mem::transmute_copy::<HSTRING, *mut c_void>(&id);
-            for role in [1, 0] {
-                (factory.vtable().set)(factory.as_raw(), pid, 0, role, handle).ok()?;
-            }
-            Ok(())
-        })();
-        RoUninitialize();
-        result.map_err(|e| format!("fw.err_assignment|{e}"))
+    fn set(&self, pid: u32, role: i32, endpoint: &str) -> Result<(), String> {
+        let value = HSTRING::from(endpoint);
+        // SAFETY: HSTRING is a transparent handle. It stays alive throughout
+        // the synchronous call. The empty string is the system default (null).
+        unsafe {
+            let handle = std::mem::transmute_copy::<HSTRING, *mut c_void>(&value);
+            (self.vtable().set)(self.as_raw(), pid, 0, role, handle).ok()
+        }
+        .map_err(|e| format!("fw.err_assignment|{e}"))
+    }
+}
+struct Undo {
+    ticket: u32,
+    app_id: String,
+    name: String,
+    target: String,
+    changes: Vec<Entry>,
+    time: Instant,
+}
+// Only opaque tickets cross the IPC boundary. Never accept arbitrary restore paths.
+static NEXT_TICKET: AtomicU32 = AtomicU32::new(1);
+static HISTORY: Mutex<Vec<Undo>> = Mutex::new(Vec::new());
+fn with_policy<T: Send + 'static>(
+    action: impl FnOnce(&Policy) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    std::thread::spawn(move || {
+        // SAFETY: create and drop the WinRT interface in this dedicated apartment.
+        unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.map_err(|e| e.to_string())?;
+        let result = unsafe {
+            RoGetActivationFactory::<Policy>(&HSTRING::from(
+                "Windows.Media.Internal.AudioPolicyConfig",
+            ))
+        }
+        .map_err(|e| format!("fw.err_assignment|{e}"))
+        .and_then(|factory| action(&factory));
+        unsafe { RoUninitialize() };
+        result
     })
     .join()
     .map_err(|_| "fw.err_routing".to_string())?
+}
+pub fn route(app_id: String, name: String, device: String) -> Result<Receipt, String> {
+    let target = format!(
+        "{PREFIX}{}{RENDER}",
+        crate::endpoints::playback_target(&device)?
+    );
+    with_policy(move |factory| {
+        let mut history = HISTORY.lock().map_err(|e| e.to_string())?;
+        let pids = routing::processes(&crate::sessions::sessions()?, &app_id, &name)?;
+        let changes = routing::assign(factory, &pids, &target)?;
+        history.retain(|entry| entry.time.elapsed() < Duration::from_secs(90));
+        if changes.is_empty() {
+            let undo = history
+                .iter()
+                .find(|e| e.app_id == app_id && e.target == target)
+                .map(|e| e.ticket);
+            return Ok(Receipt { pids, undo });
+        }
+        history.retain(|entry| entry.app_id != app_id);
+        if history.len() >= 32 {
+            history.remove(0);
+        }
+        let ticket = NEXT_TICKET.fetch_add(1, Ordering::Relaxed);
+        history.push(Undo {
+            ticket,
+            app_id,
+            name,
+            target,
+            changes,
+            time: Instant::now(),
+        });
+        Ok(Receipt {
+            pids,
+            undo: Some(ticket),
+        })
+    })
+}
+pub fn undo(ticket: u32) -> Result<(), String> {
+    with_policy(move |factory| {
+        let mut history = HISTORY.lock().map_err(|e| e.to_string())?;
+        let i = history
+            .iter()
+            .position(|e| e.ticket == ticket && e.time.elapsed() < Duration::from_secs(90))
+            .ok_or("fw.err_routeChanged")?;
+        let undo = &history[i];
+        let sessions = crate::sessions::sessions()?;
+        let mut changes = undo.changes.clone();
+        let same = |s: &&crate::sessions::Session| s.app_id == undo.app_id && s.name == undo.name;
+        let current = sessions
+            .iter()
+            .filter(same)
+            .find(|s| s.active)
+            .or_else(|| sessions.iter().find(same))
+            .ok_or("fw.err_refresh")?;
+        for entry in &mut changes {
+            if !sessions.iter().filter(same).any(|s| s.pid == entry.pid) {
+                entry.pid = current.pid;
+            }
+        }
+        routing::restore(factory, &changes, &undo.target)?;
+        history.remove(i);
+        Ok(())
+    })
 }

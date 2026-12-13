@@ -4,14 +4,41 @@ use super::{Engine, Response, err};
 use serde::Serialize;
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicU32, Ordering::Relaxed},
+    atomic::{AtomicU32, AtomicU64, Ordering::Relaxed},
 };
 
+struct Signal {
+    start: std::time::Instant,
+    last: AtomicU64,
+}
+impl Default for Signal {
+    fn default() -> Self {
+        Self {
+            start: std::time::Instant::now(),
+            last: 0.into(),
+        }
+    }
+}
+impl Signal {
+    fn now(&self) -> u64 {
+        1 + self.start.elapsed().as_millis() as u64
+    }
+    fn active(&self) -> bool {
+        let last = self.last.load(Relaxed);
+        last != 0 && self.now().saturating_sub(last) < 1500
+    }
+}
 #[derive(Default)]
 pub(super) struct Queue {
+    signal: Signal,
     pub fill: AtomicU32,
     pub shortages: AtomicU32,
     pub restarts: AtomicU32,
+}
+impl Queue {
+    pub fn mark_signal(&self) {
+        self.signal.last.store(self.signal.now(), Relaxed);
+    }
 }
 pub(super) struct Destination {
     pub bus: usize,
@@ -41,6 +68,7 @@ impl Destination {
                 .iter()
                 .map(|(index, q)| QueueInfo {
                     index: *index,
+                    signal: q.signal.active(),
                     frames: q.fill.load(Relaxed),
                     shortages: q.shortages.load(Relaxed),
                     restarts: q.restarts.load(Relaxed),
@@ -56,6 +84,7 @@ pub(super) struct Health {
 }
 #[derive(Serialize)]
 struct QueueInfo {
+    signal: bool,
     index: usize,
     frames: u32,
     shortages: u32,
@@ -73,6 +102,7 @@ struct OutputInfo {
 }
 #[derive(Serialize, Default)]
 pub struct Diagnostics {
+    usb: std::collections::BTreeMap<u32, crate::usb::Flow>,
     running: bool,
     failed: bool,
     drops: u32,
@@ -85,6 +115,7 @@ impl Engine {
     pub fn diagnostics(&self) -> Response<Diagnostics> {
         let (cpu_ms, memory_bytes) = resources();
         let mut report = Diagnostics {
+            usb: self.hub.flows(),
             cpu_ms,
             memory_bytes,
             ..Default::default()

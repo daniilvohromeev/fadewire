@@ -322,6 +322,18 @@ const { chromium } = require("playwright"),
     await click("#apply-channel");
     await page.waitForSelector('[data-slot="2"]');
     assert.equal(await page.locator(".channel").count(), 3);
+    // A stopped mixer must never silently swallow an active playback session.
+    await external.dragTo(page.locator('[data-slot="1"] .assignment'));
+    await page.waitForSelector('[data-route-action="startAndMove"]');
+    assert.equal(await page.evaluate(() => window.route), undefined);
+    await click('[data-route-action="startAndMove"]');
+    await page.waitForFunction(
+      () => running && !busy && !pendingMoves.size && window.route?.pid === 79,
+    );
+    await click('[data-slot="1"] .tile[title*="Spotify"]');
+    await click("#undo-output");
+    await page.waitForSelector(".master .tile.unmanaged");
+    await page.locator("#notice").click({ position: { x: 12, y: 12 } });
     // Before the native call finishes, show the tile at the drop point once.
     await page.evaluate(() => (window.delayRoute = true));
     await page
@@ -441,10 +453,14 @@ const { chromium } = require("playwright"),
     assert.deepEqual(await external.allTextContents(), ["Spotify"]);
     await page.evaluate(() => (window.failRoute = false));
     await click("#notice");
+    await page.waitForFunction(
+      () => !document.querySelector(".desk").getAnimations().length,
+    );
     const threeWidth = await width();
     assert.ok(threeWidth > 213 && threeWidth < initialWidth);
     assert.ok(
       Math.abs((await page.locator(".bank").boundingBox()).x - 104.5) < 2,
+      JSON.stringify(await page.locator(".bank").boundingBox()),
     );
     const geometry = () =>
       page
@@ -522,8 +538,10 @@ const { chromium } = require("playwright"),
     assert.ok(
       (await page.locator("#notice").textContent()).includes("прежний выход"),
     );
-    await click("#notice");
+    await page.locator("#notice").click({ position: { x: 12, y: 12 } });
     await page.evaluate(() => (window.ignoreRoute = false));
+    await click("#power");
+    await page.waitForFunction(() => !running && !busy);
     // A Windows endpoint notification refreshes the hardware list without
     // opening a dialog or mutating the saved multi-output selection.
     await page.evaluate(() => {

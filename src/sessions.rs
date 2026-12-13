@@ -5,6 +5,7 @@ use serde::Serialize;
 pub struct Session {
     pub active: bool,
     pub has_signal: bool,
+    pub silenced: bool,
     pub app_id: String,
     pub endpoint: String,
     pub pid: u32,
@@ -110,10 +111,18 @@ pub fn sessions() -> Result<Vec<Session>, String> {
                             .cast::<Endpoints::IAudioMeterInformation>()
                             .and_then(|meter| meter.GetPeakValue())
                             .is_ok_and(|peak| peak > 0.00001);
+                    let silenced = active
+                        && session.cast::<ISimpleAudioVolume>().is_ok_and(|vol| {
+                            vol.GetMute().is_ok_and(|muted| muted.as_bool())
+                                || vol.GetMasterVolume().is_ok_and(|volume| volume <= 0.)
+                        });
                     if let Some(existing) = list
                         .iter_mut()
                         .find(|x| x.pid == id && x.endpoint == endpoint)
                     {
+                        if active {
+                            existing.silenced = (!existing.active || existing.silenced) && silenced;
+                        }
                         existing.active |= active;
                         existing.has_signal |= has_signal;
                     } else {
@@ -128,6 +137,7 @@ pub fn sessions() -> Result<Vec<Session>, String> {
                             name: name.clone(),
                             app_id: app_id.clone(),
                             has_signal,
+                            silenced,
                         });
                     }
                 }

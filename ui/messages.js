@@ -1,6 +1,126 @@
 "use strict";
 // Stable keys, Russian and English. Do not use translated text as state.
 const messages = {
+  reconnectCable: ["Переподключить канал", "Reconnect channel"],
+  startAndMove: ["Запустить и перенести", "Start and move"],
+  routeStart: [
+    "Микшер остановлен. Сначала включите звук, чтобы приложение не замолчало.",
+    "The mixer is stopped. Start audio first to keep hearing the app.",
+  ],
+
+  gameInStream: ["Игра после фейдера эфира", "Game after stream fader"],
+  monitorSilent: [
+    "Сигнал дошёл до Game. Проверьте обработку канала и выбранные наушники.",
+    "Game receives audio. Check channel processing and the selected headphones.",
+  ],
+  gameNotMixed: [
+    "Проверьте фейдер игры и обработку. На выходе игры для зрителей тишина.",
+    "Check the game fader and processing. The game feed is silent.",
+  ],
+
+  routeNoPackets: [
+    "Windows открыла сеанс, но на виртуальном канале нет сигнала. При переподключении звук ненадолго прервётся.",
+    "Windows opened a session but the virtual channel has no signal. Reconnecting briefly interrupts audio.",
+  ],
+
+  gameSend: ["Игра в эфире", "Game on stream"],
+  sendDisabled: ["Выкл.", "Off"],
+  sendEnabled: ["Вкл.", "On"],
+  streamCaptureHelp: [
+    "В OBS добавьте «Захват входного аудиопотока» и выберите Fadewire Stream.",
+    "In OBS, add Audio Input Capture and select Fadewire Stream.",
+  ],
+  streamHasSignal: [
+    "Программа считывает звук из Fadewire Stream. Проверьте уровень в OBS.",
+    "An app is reading audio from Fadewire Stream. Check the level in OBS.",
+  ],
+  unknownFlow: ["Проверяем…", "Checking…"],
+  usbMute: ["Заглушено в Windows", "Muted in Windows"],
+  noReader: ["Нет захвата", "No capture client"],
+  noAudioPackets: ["Нет данных", "No audio packets"],
+  silentAudio: ["Тишина", "Silent"],
+  audioDetected: ["Есть сигнал", "Signal detected"],
+  startTheMixer: [
+    "Запустите микшер, чтобы передавать звук.",
+    "Start the mixer to pass audio.",
+  ],
+  checkReconnect: [
+    "Откройте «Проверка» и нажмите «Восстановить».",
+    "Open Health and click Reconnect.",
+  ],
+  unmuteWindows: [
+    "Проверьте громкость виртуальных устройств в Windows.",
+    "Check the virtual device volume in Windows.",
+  ],
+  gameSourceHelp: [
+    "Включите звук в приложении и выберите Fadewire Game в микшере Windows.",
+    "Play audio in the app and select Fadewire Game in Windows Volume Mixer.",
+  ],
+  sendGameHelp: [
+    "Чтобы зрители слышали игру, включите «Игра в эфире».",
+    "Turn on Game on stream to send game audio to your audience.",
+  ],
+  streamGainHelp: [
+    "Проверьте уровень игры, соло и баланс в миксе для зрителей.",
+    "Check game volume, solo and balance in the audience mix.",
+  ],
+  streamSource: ["Вход для OBS", "OBS input"],
+  streamWindowsInput: [
+    "Fadewire Stream — устройство записи Windows для OBS. Приложения направляйте на Fadewire Game или другой канал.",
+    "Fadewire Stream is a Windows recording device for OBS. Send app audio to Fadewire Game or another channel.",
+  ],
+
+  routeOld: [
+    "Windows сохранила назначение, но активен прежний выход. Выберите в приложении «По умолчанию» и перезапустите воспроизведение.",
+    "Windows saved the preference, but the old output is still active. Select Default in the app and restart playback.",
+  ],
+  routeWaiting: [
+    "Выход сохранён. Возобновите воспроизведение, чтобы проверить звук.",
+    "Output saved. Resume playback to check audio.",
+  ],
+  routeMuted: [
+    "Звук приложения отключён в Windows или его громкость равна нулю.",
+    "The app is muted or at zero volume in Windows.",
+  ],
+  routeStopped: [
+    "Выход назначен. Микшер остановлен.",
+    "Output assigned. The mixer is stopped.",
+  ],
+  routePersonalOff: [
+    "Личный микс заглушён. Проверьте уровень, наушники, соло и баланс.",
+    "Personal mix is muted. Check level, headphones, solo and balance.",
+  ],
+  routeSilent: [
+    "Сеанс открыт, но сигнала пока нет. Проверьте воспроизведение и громкость приложения.",
+    "Session open but no signal yet. Check playback and app volume.",
+  ],
+  routeSplit: [
+    "Звук идёт на несколько выходов. Проверьте выбор устройства в приложении.",
+    "Audio is playing on multiple devices. Check the in-app output.",
+  ],
+  routeUnknown: [
+    "Не удалось проверить активный сеанс Windows.",
+    "Could not verify the live Windows session.",
+  ],
+  windowsMixer: ["Микшер Windows", "Windows mixer"],
+  undoOutput: ["Вернуть выход", "Undo output"],
+  outputRestored: [
+    "Прежнее назначение восстановлено",
+    "Previous preference restored",
+  ],
+  err_routeRejected: [
+    "Windows не подтвердила новый выход. Назначение отменено.",
+    "Windows did not confirm the output. The change was cancelled.",
+  ],
+  err_routeChanged: [
+    "Назначение изменилось. Проверьте микшер Windows.",
+    "The output changed. Check Windows Volume Mixer.",
+  ],
+  err_routePartial: [
+    "Не удалось вернуть все назначения. Проверьте микшер Windows.",
+    "Some assignments could not be restored. Check Windows Volume Mixer.",
+  ],
+
   health: ["Проверка", "Health"],
   repair: ["Восстановить", "Reconnect"],
   repairHint: [
@@ -401,10 +521,6 @@ const messages = {
   connectTheVirtualChannelFirst: [
     "Сначала подключите виртуальный канал",
     "Connect the virtual channel first",
-  ],
-  theAppIsStillUsingIts: [
-    "Приложение пока использует прежний выход. Проверьте устройство в его настройках.",
-    "The app is still using its previous output. Check its audio settings.",
   ],
   whereShouldWeMove: ["Куда переместить", "Where should we move"],
   close: ["Закрыть", "Close"],

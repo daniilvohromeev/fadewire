@@ -139,16 +139,28 @@ module.exports = async (page) => {
           if (key === "pad") window.padBytes = args.byteLength;
           if (key === "route_app") {
             if (window.failRoute) throw Error("route refused");
-            window.route = args;
+            const targets = window.sessions.filter(
+              (s) => s.app_id === args.appId && s.name === args.name,
+            );
+            if (!targets.length) throw Error("fw.err_refresh");
+            window.route = { ...args, pid: targets[0].pid };
+            window.routeCalls = (window.routeCalls || 0) + 1;
+            window.undoTargets = targets.map((s) => [s, s.endpoint]);
             if (window.delayRoute) {
               window.delayRoute = false;
               await new Promise((resolve) => (window.releaseRoute = resolve));
             }
-            if (window.ignoreRoute) return;
-
-            window.sessions.find((a) => a.pid === args.pid).endpoint =
-              args.device;
+            const pids = [...new Set(targets.map((s) => s.pid))];
+            if (!window.ignoreRoute)
+              for (const s of targets) s.endpoint = args.device;
+            return { pids, undo: 29 };
           }
+          if (key === "undo_route") {
+            window.undoTicket = args.ticket;
+            for (const [s, endpoint] of window.undoTargets)
+              s.endpoint = endpoint;
+          }
+          if (key === "volume_settings") window.volumeSettings = true;
           if (key === "midi_ports") return ["Desk"];
           if (key === "obs_url") return "http://127.0.0.1:49731/test.wav";
           if (key === "start") {
@@ -204,6 +216,7 @@ module.exports = async (page) => {
               running,
               failed: false,
               drops: 4,
+              usb: window.flows || {},
               cpu_ms: Math.round(performance.now() / 17),
               memory_bytes: 42 * 1048576,
               mic_rate: 48000,
@@ -217,9 +230,35 @@ module.exports = async (page) => {
                       max_us: 97,
                       blocks: 123,
                       queues: [
-                        { index: 0, frames: 960, shortages: 2, restarts: 1 },
+                        {
+                          index: 0,
+                          signal: window.gameMonitor !== false,
+                          frames: 960,
+                          shortages: 2,
+                          restarts: 1,
+                        },
                       ],
                     },
+                    ...(window.gameToStream
+                      ? [
+                          {
+                            bus: 1,
+                            name: "virtual",
+                            rate: 48000,
+                            blocks: 22,
+                            max_us: 42,
+                            queues: [
+                              {
+                                index: 0,
+                                signal: true,
+                                shortages: 0,
+                                restarts: 0,
+                                frames: 480,
+                              },
+                            ],
+                          },
+                        ]
+                      : []),
                   ]
                 : [],
             };

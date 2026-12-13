@@ -434,7 +434,7 @@ function selectSessions(snapshot, previous) {
     // Compare the signal and activity first. A move can break a tie only
     // after Windows reports a session on the requested device.
     const rank =
-      (app.active ? (app.has_signal ? 2 : 1) : 0) * 8 +
+      (app.active ? (app.has_signal && !app.silenced ? 2 : 1) : 0) * 8 +
       (requestedOutputs.get(key) === app.endpoint ? 4 : 0) +
       (prior.get(key) === app.endpoint ? 2 : 0) +
       (devices.system_default === app.endpoint ? 1 : 0);
@@ -450,6 +450,7 @@ function selectSessions(snapshot, previous) {
     }
   }
   for (const [key, dest] of requestedOutputs) {
+    if (pendingMoves.has(key)) continue;
     const winner = winners.get(key)?.app;
     if (!winner || (winner.active && winner.endpoint === dest))
       requestedOutputs.delete(key);
@@ -553,6 +554,7 @@ function bindTile(target, app, i) {
   };
   target.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0 || dragging) return;
+    if ($("#notice [data-route-action]")) $("#notice").hidden = true;
     suppressClick = false;
     target.setPointerCapture(e.pointerId);
     dragging = {
@@ -652,53 +654,9 @@ window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") clearDrag();
 });
 
-// Show the destination immediately. Serialize only the OS writes for each
-// application, so a quick second drag always wins over a late first response.
-const pendingMoves = new Map();
-async function moveSession(app, i) {
-  const c = profile().channels[i],
-    device = endpoint(c.slot);
-  if (running && activeGraph.slots[c.slot] !== device)
-    return notify(tr("restartTheMixerToConnectThis"));
-  if (!device || i === mic())
-    return notify(tr("connectTheVirtualChannelFirst"));
-  const key = appKey(app);
-  const previous = pendingMoves.get(key);
-  const job = { app, device };
-  pendingMoves.set(key, job);
-  requestedOutputs.delete(key);
-  renderTiles();
-  const currentJob = () => pendingMoves.get(key) === job;
-  job.write = (previous?.write || Promise.resolve())
-    .catch(() => {})
-    .then(() => {
-      if (currentJob())
-        return invoke("route_app", { pid: app.pid, name: app.name, device });
-    });
-  try {
-    await job.write;
-    if (!currentJob()) return;
-    requestedOutputs.set(key, device);
-    for (const delay of [0, 60, 120, 240, 480, 800]) {
-      if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
-      if (!currentJob()) return;
-      await refreshApps();
-      if (!currentJob()) return;
-      if (apps.some((a) => appKey(a) === key && a.endpoint === device)) return;
-    }
-    notify(tr("theAppIsStillUsingIts"));
-  } catch (e) {
-    if (currentJob()) notify(e);
-  } finally {
-    if (currentJob()) {
-      pendingMoves.delete(key);
-      requestedOutputs.delete(key);
-      renderTiles();
-    }
-  }
-}
 function chooseDestination(app, i) {
   const dialog = $("#channel-sheet");
+  const ticket = undoOffer(app);
   tileMenu = true;
   dialog.innerHTML = `<form method="dialog"><h2>${tr("whereShouldWeMove")} ${esc(app.name)}?</h2><button aria-label="${tr("close")}">${icon("close")}</button></form>
  <div class="moves">${names
@@ -708,6 +666,16 @@ function chooseDestination(app, i) {
        `<button data-dest="${j}" ${j === i || !readySlot(profile().channels[j].slot) ? "disabled" : ""}>${icon(symbols[j])}${n}</button>`,
    )
    .join("")}</div>`;
+  if (ticket != null) {
+    const button = document.createElement("button");
+    button.id = "undo-output";
+    button.textContent = tr("undoOutput");
+    button.onclick = () => {
+      dialog.close();
+      undoOutput(app, ticket).catch(notify);
+    };
+    dialog.append(button);
+  }
   dialog.onclose = () => {
     tileMenu = false;
     renderTiles();

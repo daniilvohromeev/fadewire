@@ -129,11 +129,11 @@ function settingsBody(keepDraft = false) {
   <section id="prefs-stream" role="tabpanel" aria-labelledby="tab-stream">
   ${
     streaming()
-      ? `<label class="field">${tr("audienceOutput")}<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>${tr("fadewireStreamObsUrl")}</option></select></label>
+      ? `${streamProbe()}<label class="field">${tr("streamSource")}<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>${tr("fadewireStreamObsUrl")}</option></select></label>
   <details id="stream-format"><summary>${tr("fadewireStreamFormat")} ${esc(cableText(6))}</summary>
   ${formatFields(6)}<button class="primary" id="apply-stream-format">${tr("applyFormat")}</button></details>
   ${mix().chat !== null ? `<label class="field">${tr("gameAndChatOnStream")}<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}
-  <p class="hint">${tr("selectFadewireStreamAsTheObs")}</p>`
+  <p class="hint">${tr("streamWindowsInput")}</p>`
       : `<p>${tr("enableStreamingToConfigureTheAudience")}</p><button id="enable-stream" class="primary">${tr("enableStreaming")}</button>`
   }
   <div id="stream-extra"></div></section>
@@ -290,6 +290,16 @@ function settingsBody(keepDraft = false) {
       ),
     );
   if ($("#stream-format")) {
+    $("#game-send").onclick = () => {
+      if (busy) return;
+      toggleSend(1, 0);
+      states();
+      update();
+      const on = !mix().buses[1].muted[0];
+      $("#game-send").setAttribute("aria-checked", on);
+      $("#game-send").textContent = tr(on ? "sendEnabled" : "sendDisabled");
+      watchDiagnostics();
+    };
     const button = $("#apply-stream-format");
     const read = bindFormat($("#stream-format"), button);
     button.onclick = () => guarded(() => changeCable(6, read()));
