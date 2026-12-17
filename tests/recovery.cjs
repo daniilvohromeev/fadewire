@@ -32,6 +32,9 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
     await page.waitForFunction(
       () => !busy && running && profile().priority[0] === "Speakers",
     );
+    await page.evaluate(() => {
+      window.exactAudio = true;
+    });
     await click("#tab-health");
     await page.waitForFunction(() =>
       document.querySelector("#health-live").textContent.includes("Game.exe"),
@@ -39,6 +42,18 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
     await page.waitForTimeout(1150);
     await page.screenshot({ path: path.join(dir, "health-en.png") });
     const report = JSON.parse(await page.evaluate(() => reportText));
+    assert.equal(report.windowsMixInput, true);
+    assert.equal(report.windowsMixOutputs, 1);
+    assert.match(
+      await page.textContent("#health-live"),
+      /Outputs using Windows mix format/,
+    );
+    assert.equal(
+      await page.evaluate(() =>
+        localizedError("fw.err_startOutput|USB|WASAPI 0x88890008"),
+      ),
+      "Could not start output “USB”. WASAPI 0x88890008",
+    );
     assert.equal(report.elapsedMs, 75000);
     assert.equal(report.micTiming.late, 1);
     assert.deepEqual(report.micProcessing, {

@@ -270,6 +270,8 @@ module.exports = async (page) => {
             return {
               running,
               failed: false,
+              exact_input: !!window.exactAudio,
+              exact_outputs: window.exactAudio ? 1 : 0,
               drops: 4,
               usb: window.flows || {},
               cpu_ms: Math.round(performance.now() / 17),

@@ -38,7 +38,7 @@ impl Cadence {
 }
 
 #[cfg(windows)]
-pub(super) struct AudioScheduling {
+pub(crate) struct AudioScheduling {
     task: Option<windows::Win32::Foundation::HANDLE>,
     timer: bool,
 }

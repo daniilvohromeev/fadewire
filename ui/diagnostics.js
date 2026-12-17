@@ -83,6 +83,8 @@ function showDiagnostics(d) {
     lastMove: lastMoveTrace,
     lastFormat: lastFormatCheck,
     running: d.running,
+    windowsMixInput: !!d.exact_input,
+    windowsMixOutputs: d.exact_outputs ?? 0,
     failed: d.failed,
     cpuOneCore: cpu === null ? null : Math.round(cpu * 10) / 10,
     workingSetMiB: memory,
@@ -302,6 +304,8 @@ function showDiagnostics(d) {
   $("#health-live").innerHTML = `<h3>${headline}</h3>
     <p class="hint">${esc(hint)}</p>
     ${line(tr("activeOutput"), d.running ? physical(activeGraph?.monitor) || "—" : "—")}
+    ${d.exact_input ? line(tr("nativeMixInput"), "WASAPI") : ""}
+    ${d.exact_outputs ? line(tr("nativeMixOutputs"), d.exact_outputs) : ""}
     ${line(tr("mainOutput"), display(routes().monitor) || "—")}
     ${conflicts ? `<h3>${tr("windowsFormatMismatch")}</h3>${conflicts}` : ""}
     ${lastMove ? line(tr("lastTransfer"), lastMove) : ""}

@@ -1,6 +1,6 @@
-# Verification · 0.12.14-alpha.36
+# Verification · 0.12.15-alpha.37
 
-Versions 0.9 to 0.12 are cumulative. Alpha 36 covers quiet speech endings, scheduling and per-output buffering. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 37 adds a shared-mode retry for physical devices. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -8,6 +8,12 @@ Versions 0.9 to 0.12 are cumulative. Alpha 36 covers quiet speech endings, sched
 | 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+
+## Audio startup
+
+[Negotiation tests](../src/audio/hardware.rs) inject the CPAL error for 0x88890008, verify one retry, cover PCM conversions and ensure unrelated failures skip the retry. A Windows test checks worker cleanup when opening a missing endpoint. The [UI fixture](../tests/recovery.cjs) checks the localized output error and the diagnostic fields.
+
+On physical Windows hardware, start and stop twice with an affected microphone and output. Confirm that Health reports the expected retry, audio reaches the selected outputs once, and Windows defaults and virtual cable formats stay unchanged. Repeat with the microphone disconnected. A simulated failure cannot verify a particular driver.
 
 ## Interface
 

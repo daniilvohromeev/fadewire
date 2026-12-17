@@ -996,6 +996,26 @@ const messages = {
     "Выберите разные физические устройства",
     "Select different physical devices",
   ],
+  nativeMixInput: [
+    "Системный формат микрофона",
+    "Windows mix format for microphone",
+  ],
+  nativeMixOutputs: [
+    "Выходы в системном формате",
+    "Outputs using Windows mix format",
+  ],
+  err_startInput: [
+    "Не удалось включить микрофон «{0}». {1}",
+    "Could not start microphone “{0}”. {1}",
+  ],
+  err_startOutput: [
+    "Не удалось включить выход «{0}». {1}",
+    "Could not start output “{0}”. {1}",
+  ],
+  err_streamFormat: [
+    "Не удалось открыть устройство в системном формате звука",
+    "Could not open the device with the Windows mix format",
+  ],
   err_floatRequired: [
     "Выберите устройство с микшированием Float32 — {0}",
     "Choose a device with Float32 mixing — {0}",

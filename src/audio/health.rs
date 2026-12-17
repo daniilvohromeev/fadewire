@@ -4,7 +4,7 @@ use super::{Engine, Response, err};
 use serde::Serialize;
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicU32, AtomicU64, Ordering::Relaxed},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
 };
 
 pub(super) struct Signal {
@@ -144,6 +144,8 @@ struct MicInfo {
 pub(super) struct Health {
     pub(super) clock: Signal,
     pub mic: MicTiming,
+    pub exact_input: AtomicBool,
+    pub exact_outputs: AtomicU32,
     pub outputs: Mutex<Vec<Arc<Destination>>>,
     pub mic_rate: Option<u32>,
 }
@@ -178,6 +180,8 @@ pub struct Diagnostics {
     mic_rate: Option<u32>,
     mic_timing: Option<MicInfo>,
     elapsed_ms: u64,
+    exact_input: bool,
+    exact_outputs: u32,
     outputs: Vec<OutputInfo>,
     cpu_ms: Option<u64>,
     memory_bytes: Option<usize>,
@@ -197,6 +201,8 @@ impl Engine {
             report.failed = s.failed.load(Relaxed);
             report.drops = s.drops.load(Relaxed);
             report.mic_rate = s.health.mic_rate;
+            report.exact_input = s.health.exact_input.load(Relaxed);
+            report.exact_outputs = s.health.exact_outputs.load(Relaxed);
             report.elapsed_ms = s.health.clock.now() - 1;
             report.mic_timing = report.mic_rate.map(|_| s.health.mic.snapshot());
             report.outputs = s

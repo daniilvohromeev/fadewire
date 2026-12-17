@@ -1,10 +1,14 @@
+mod hardware;
+use hardware::{Callback, Hardware};
 pub mod health;
 use crate::{bridge, dsp::*, spatial::Renderer};
 use arc_swap::ArcSwap;
 use cpal::{
-    Device, SampleFormat, Stream, StreamConfig,
-    traits::{DeviceTrait, HostTrait, StreamTrait},
+    Device, SampleFormat, StreamConfig,
+    traits::{DeviceTrait, HostTrait},
 };
+#[cfg(windows)]
+use cpal::{Stream, traits::StreamTrait};
 use rtrb::{Consumer, Producer, RingBuffer};
 use serde::Serialize;
 use std::sync::{
@@ -35,7 +39,7 @@ struct Shared {
 
     pads: Pads,
 
-    failed: AtomicBool,
+    failed: Arc<AtomicBool>,
     drops: AtomicU32,
 }
 // Update processing independently of the stream/device topology.
@@ -147,7 +151,10 @@ fn find(name: &str, capture: bool) -> Response<(Device, StreamConfig)> {
     } else {
         dev.default_output_config()
     }
-    .map_err(err)?;
+    .map_err(|error| match error {
+        cpal::DefaultStreamConfigError::StreamTypeNotSupported => "fw.err_streamFormat".into(),
+        other => err(other),
+    })?;
     if c.sample_format() != SampleFormat::F32 || c.channels() == 0 {
         return Err(format!("fw.err_floatRequired|{name}"));
     }
@@ -550,35 +557,29 @@ impl ChannelInput {
             }
         }
     }
-    fn connect(mut self, dev: Device, config: StreamConfig) -> Response<Stream> {
-        let channels = config.channels as usize;
-        let error = self.shared.clone();
-        let rate = config.sample_rate as u64;
+    fn connect(mut self, mut dev: Hardware) -> Response<Hardware> {
+        let channels = dev.channels as usize;
+        let rate = dev.rate as u64;
         let mut previous = None::<(std::time::Instant, u64)>;
-        dev.build_input_stream(
-            &config,
-            move |data: &[f32], _| {
-                let start = std::time::Instant::now();
-                let period = (data.len() / channels) as u64 * 1_000_000 / rate;
-                let gap = previous.replace((start, period)).map(|(last, expected)| {
-                    (start.duration_since(last).as_micros() as u64, expected)
-                });
-                self.feed(data, channels);
-                self.shared
-                    .health
-                    .mic
-                    .record(start.elapsed().as_micros() as u64, period, gap);
-            },
-            move |_| error.failed.store(true, Relaxed),
-            None,
-        )
-        .map_err(err)
+        dev.bind(Callback::Input(Box::new(move |data| {
+            let start = std::time::Instant::now();
+            let period = (data.len() / channels) as u64 * 1_000_000 / rate;
+            let gap = previous
+                .replace((start, period))
+                .map(|(last, expected)| (start.duration_since(last).as_micros() as u64, expected));
+            self.feed(data, channels);
+            self.shared
+                .health
+                .mic
+                .record(start.elapsed().as_micros() as u64, period, gap);
+        })))?;
+        Ok(dev)
     }
 }
 #[derive(Default)]
 struct Streams {
     links: Vec<usb::Link>,
-    audio: Vec<Stream>,
+    audio: Vec<Hardware>,
     tasks: Vec<bridge::Task>,
 }
 struct Worker {
@@ -629,6 +630,14 @@ impl Engine {
         }
         let inventory = devices()?;
         let plan = r.plan(&inventory)?;
+        let failed = Arc::new(AtomicBool::new(false));
+        let label = |id: &str| {
+            inventory
+                .labels
+                .get(id)
+                .map(String::as_str)
+                .unwrap_or("Windows Audio")
+        };
         let opened = plan.opened;
         let groups = plan.sinks;
         let mut sources = vec![];
@@ -637,15 +646,14 @@ impl Engine {
                 if r.microphone.is_empty() {
                     continue;
                 }
-                let (d, config) = find(
+                let d = Hardware::open(
                     r.microphone.strip_prefix("In · ").ok_or("fw.err_mic")?,
                     true,
+                    label(&r.microphone),
+                    failed.clone(),
                 )?;
-                let (rate, count) = (config.sample_rate, config.channels);
-                if !matches!(count, 1 | 2 | 4 | 6 | 8) {
-                    return Err("fw.err_micFormat".into());
-                }
-                sources.push((i, Some((d, config)), rate, count));
+                let (rate, count) = (d.rate, d.channels);
+                sources.push((i, Some(d), rate, count));
             } else {
                 debug_assert!(!usb::capture(c.slot));
                 sources.push((i, None, 48000, 2));
@@ -677,7 +685,7 @@ impl Engine {
 
             pads: Default::default(),
 
-            failed: false.into(),
+            failed: failed.clone(),
             drops: 0.into(),
         });
         let mut sinks: Vec<Vec<Sink>> = (0..sources.len()).map(|_| vec![]).collect();
@@ -685,13 +693,13 @@ impl Engine {
         let mut echo = None;
         for (bus, name, indices) in groups {
             let dev = if bus == 0 {
-                Some(find(&name, false)?)
+                Some(Hardware::open(&name, false, label(&name), failed.clone())?)
             } else {
                 None
             };
             let (channels, rate) = dev
                 .as_ref()
-                .map(|(_, c)| (c.channels as usize, c.sample_rate))
+                .map(|c| (c.channels as usize, c.rate))
                 .unwrap_or((2, 48000));
             let mut taps = vec![];
             for (j, (i, _, _, _)) in sources.iter().enumerate() {
@@ -739,22 +747,17 @@ impl Engine {
                 .map_err(err)?
                 .push(output.clone());
             let mut mix_output = mixer(channels, bus, taps, shared.clone(), reference);
-            let mut render = move |block: &mut [f32]| {
+            let render = move |block: &mut [f32]| {
                 let start = std::time::Instant::now();
                 mix_output(block);
                 output.record(start.elapsed());
             };
-            if let Some((d, c)) = dev {
-                let error = shared.clone();
-                streams.audio.push(
-                    d.build_output_stream(
-                        &c,
-                        move |data: &mut [f32], _| render(data),
-                        move |_| error.failed.store(true, Relaxed),
-                        None,
-                    )
-                    .map_err(err)?,
-                );
+            if let Some(mut d) = dev {
+                if d.exact() {
+                    shared.health.exact_outputs.fetch_add(1, Relaxed);
+                }
+                d.bind(Callback::Output(Box::new(render)))?;
+                streams.audio.push(d);
             } else if bus == 1 && name == bridge::ENDPOINT {
                 streams.tasks.push(bridge::listen(render)?);
             } else {
@@ -784,8 +787,9 @@ impl Engine {
                 phase: 0.,
                 last: [0.; 8],
             };
-            if let Some((d, c)) = src {
-                streams.audio.push(input.connect(d, c)?);
+            if let Some(d) = src {
+                shared.health.exact_input.store(d.exact(), Relaxed);
+                streams.audio.push(input.connect(d)?);
             } else {
                 let mut input = input;
                 streams
@@ -793,8 +797,8 @@ impl Engine {
                     .push(hub.bind(r.channels[i].slot, move |pcm| input.feed(pcm, 2))?);
             }
         }
-        for s in &streams.audio {
-            s.play().map_err(err)?;
+        for s in &mut streams.audio {
+            s.play()?;
         }
         Ok((shared, streams, opened))
     }
@@ -920,7 +924,7 @@ mod tests {
 
             pads: Default::default(),
 
-            failed: false.into(),
+            failed: Arc::new(false.into()),
             drops: 0.into(),
         })
     }

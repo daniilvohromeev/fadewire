@@ -6,8 +6,12 @@ mod device;
 mod format;
 mod resample;
 mod retune;
+#[cfg(any(windows, test))]
+pub(crate) use format::Encoding;
 pub use format::Format;
 pub use retune::Retuned;
+#[cfg(windows)]
+pub(crate) use timing::AudioScheduling;
 mod protocol;
 mod timing;
 use std::{

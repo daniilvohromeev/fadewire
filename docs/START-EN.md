@@ -27,6 +27,8 @@ Use Settings → Appearance for language, zoom, reduced motion, channel rows and
 
 ## Recovery
 
+If Windows rejects an audio format at startup with 0x88890008, Fadewire retries once using the same microphone or output and its Windows mix format. Leave the virtual channel formats unchanged. Health shows when this retry worked. If it fails, note the device name and error code.
+
 Health shows the active output, routes, apps outside the mixer, process memory, CPU time and buffer counters. It also keeps a short in-memory event history. Copy report excludes endpoint names, application names, private URLs and event text. CPU measures the native process with 100% per core. Buffer depth excludes hardware and Windows latency.
 
 If playback fails, confirm that Windows still lists the expected devices. Select Reconnect in Health. Only missing virtual ports are reattached. A configured backup takes over when available. The original output is preferred when reconnected. Fadewire does not choose another microphone if yours goes away. Use Stay stopped to cancel automatic recovery. When leaving Fadewire, select physical playback in Windows if you need audio after the mixer exits.
