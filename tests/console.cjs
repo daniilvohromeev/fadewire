@@ -130,8 +130,11 @@ const { chromium } = require("playwright"),
     ]);
     assert.equal(await page.locator(".channel").count(), 2);
     assert.equal(await page.locator(".bank > .master:first-child").count(), 1);
+    assert.equal(await page.locator(".master #master-output").count(), 1);
     assert.equal(
-      await page.locator(".master button:not(.tile),nav,#driver").count(),
+      await page
+        .locator(".master button:not(.tile, #master-output),nav,#driver")
+        .count(),
       0,
     );
     assert.deepEqual(await page.evaluate(() => window.slots), [1, 5]);

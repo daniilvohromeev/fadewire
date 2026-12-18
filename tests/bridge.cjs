@@ -6,6 +6,11 @@ module.exports = async (page) => {
       default_input: "In · USB Microphone",
       system_default: "game",
       outputs: ["Studio Headphones", "Speakers", "Auxiliary DAC"],
+      output_kinds: {
+        "Studio Headphones": "headphones",
+        Speakers: "speaker",
+        "Auxiliary DAC": "audio",
+      },
       inputs: ["In · USB Microphone", "In · Webcam"],
       labels: {
         "In · Webcam": "Webcam",

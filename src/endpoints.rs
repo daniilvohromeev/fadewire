@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 #[derive(Default, Serialize, Debug)]
 pub struct Devices {
     pub outputs: Vec<String>,
+    pub output_kinds: BTreeMap<String, &'static str>,
     pub inputs: Vec<String>,
     pub labels: BTreeMap<String, String>,
     pub formats: BTreeMap<u32, usb::Format>,
@@ -185,6 +186,7 @@ pub fn enumerate() -> Result<Devices, String> {
             let identity = paths.get(&id.1).unwrap_or(&missing);
             #[cfg(not(windows))]
             let identity = &missing;
+            let previous = result.outputs.len();
             result.insert(
                 capture,
                 id.to_string(),
@@ -192,6 +194,15 @@ pub fn enumerate() -> Result<Devices, String> {
                 identity,
                 desc.interface_type(),
             );
+            if let Some(output) = result.outputs.get(previous) {
+                // Use the enumerated endpoint type even if Windows renamed the device.
+                let kind = match desc.device_type() {
+                    cpal::DeviceType::Speaker => "speaker",
+                    cpal::DeviceType::Headphones | cpal::DeviceType::Headset => "headphones",
+                    _ => "audio",
+                };
+                result.output_kinds.insert(output.clone(), kind);
+            }
         }
     }
     result.system_default = host

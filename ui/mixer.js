@@ -61,9 +61,9 @@ function lanes(i) {
   return `<div class="console-body">${lane(i, 0)}${streaming() ? lane(i, 1) : ""}
   ${streaming() && i !== master() ? `<button class="link" aria-label="${tr("linkLevels")} ${names[i]}" aria-pressed="${profile().linked[i]}" title="${tr("changeBothLevelsTogether")}">${icon("link", 14)}</button>` : ""}</div>`;
 }
-function masterStrip() {
+function masterStrip(outputs) {
   return `<section class="strip master" aria-label="${tr("master")}" title="${tr("controlsChannelLevelsExceptTheMicrophone")}">
-    <div class="striphead"><label for="master-level">${icon("mixer", 19)}${tr("master")}</label></div>
+    <div class="striphead"><label for="master-level">${icon("mixer", 19)}${tr("master")}</label>${masterOutputButton(outputs)}</div>
     ${lanes(master())}
     <div class="assignment outside" hidden>
       <div class="bus-title" title="${tr("masterVolumeDoesNotAffectThese")}"><i></i>${tr("outsideMix")}<span class="outside-count"></span></div>
@@ -188,12 +188,14 @@ document.addEventListener("keydown", (event) => {
 });
 function bank() {
   clearDrag();
+  closeOutputMenu();
+  const outputs = outputAssignments();
   const x = $(".bank")?.scrollLeft || 0;
   const y = $(".programs")?.scrollTop || 0;
   $(".desk").style.setProperty("--count", names.length);
   $(".desk").classList.toggle("streaming", streaming());
   $("main > .bank, main > .boot").outerHTML =
-    `<section class="bank" aria-label="${tr("channelsName")}" data-count="${names.length}">${masterStrip()}
+    `<section class="bank" aria-label="${tr("channelsName")}" data-count="${names.length}">${masterStrip(outputs)}
  <div class="programs">
   <div class="row-captions" aria-hidden="true">
     <span>${tr("channelAndApps")}</span>
@@ -201,15 +203,14 @@ function bank() {
   </div>
  ${names
    .map((n, i) => {
-     const c = profile().channels[i],
-       label = esc(hardwareSummary(i));
+     const c = profile().channels[i];
      return `<section class="strip channel ${i === channel ? "selected" : ""}" data-slot="${c.slot}" data-index="${i}" style="--accent:${swatch(c.color)}">
    <div class="striphead">
      <button class="stripname" aria-controls="inspector" aria-expanded="false" title="${tr("eqAndProcessing")} ${n}">${icon(c.symbol, 20)}<span>${n}</span></button>
      <span class="default-marker" aria-label="${tr("windowsDefault")}" title="${tr("windowsDefaultOutput")}"><svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M1 1h6.4v6.4H1zm7.6 0H15v6.4H8.6zM1 8.6h6.4V15H1zm7.6 0H15V15H8.6z"/></svg></span>
      <button class="configure" aria-label="${tr("settings")} ${n}" title="${tr("nameAppearanceAndAudioFormat")}">${icon("dots", 18)}</button>
    </div>
-   <div class="channel-info"><button class="source" aria-label="${i === mic() ? tr("input") : tr("outputName")} · ${n}" title="${label}">${icon(i === mic() ? "mic" : "headphones", 14)}<span>${label}</span>${icon("down", 13)}</button>
+   <div class="channel-info">${channelSourceButton(i, outputs)}
    <button class="cable-label" aria-busy="${formatJob?.slot === c.slot}" title="${tr("changeFormat")} ${channelBadge(c)}" aria-label="${tr("format")} ${n}">${esc(cableText(c.slot))}</button></div>
    ${lanes(i)}
    <div class="assignment">
@@ -222,6 +223,8 @@ function bank() {
   $(".bank").scrollLeft = x;
   $(".programs").scrollTop = y;
   $(".bank").inert = busy && !formatJob?.live;
+  $("#master-output").onclick = toggleOutputMenu;
+  $(".bank").onscroll = closeOutputMenu;
   bindTools();
   $$(".channel").forEach((el, i) => {
     const q = (s) => el.querySelector(s);
@@ -704,7 +707,7 @@ function openDevices(i) {
  <p>${tr("selectFadewireMicInVoiceChat")}</p>`
       : `<fieldset><legend>${tr("headphonesAndSpeakers")}</legend>
  <div class="target-list">${
-   availableOutputs()
+   personalOutputs()
      .map(
        (id) =>
          `<label><input type="checkbox" class="target" value="${esc(id)}" ${c.targets.includes(id) ? "checked" : ""}>${esc(display(id))}</label>`,

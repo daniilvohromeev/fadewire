@@ -19,6 +19,12 @@ const paths = {
   moon: "M20.8 13.4A9 9 0 0 1 10.6 3.2a9 9 0 1 0 10.2 10.2Z",
   gear: "M10 2h4l.6 2.8 1.8 1 2.7-.85 2 3.5-2.05 2v3l2.05 2-2 3.5-2.7-.85-1.8 1-.6 2.9h-4l-.6-2.9-1.8-1-2.7.85-2-3.5 2.05-2v-3l-2.05-2 2-3.5 2.7.85 1.8-1zM15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0",
   dots: "M4 12h.2M12 12h.2M20 12h.2",
+  speaker:
+    "M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2 M12 10a4 4 0 1 1 0 8a4 4 0 1 1 0-8 M11.8 6h.4",
+  audio:
+    "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M16 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6 M6 12h.2M9 12h.2",
+  check: "M4 12l5 5L20 6",
+  split: "M3 12h4c5 0 4-7 9-7h5m-4-4 4 4-4 4M7 12c5 0 4 7 9 7h5m-4-4 4 4-4 4",
   plus: "M12 5v14M5 12h14",
   pads: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   grip: "M8 5h.3M8 12h.3M8 19h.3M15 5h.3M15 12h.3M15 19h.3",
@@ -268,7 +274,7 @@ function footer() {
     (data.keys[0] ? " · " + data.keys[0] : "");
   $("footer").innerHTML =
     `<i class="led ${running ? "live" : ""}"></i><span class="audio-state">${!native ? tr("preview") : running ? tr("audioOn") : tr("audioStopped")}</span>
-    <button class="device">${backupActive ? `${tr("backup")} ` : ""}${esc(display(output) || tr("chooseOutput"))}</button>
+    ${backupActive || !output ? `<button class="device">${backupActive ? `${tr("backup")} ` : ""}${esc(display(output) || tr("chooseOutput"))}</button>` : ""}
     ${drops ? `<span class="drops" title="${tr("droppedSamples")} ${drops}">${tr("droppedSamples")} ${drops}</span>` : ""}
     <span id="route-feedback" role="status" hidden></span>
     <button id="jump-channel" hidden></button>
@@ -276,7 +282,7 @@ function footer() {
     <span class="app-version" title="${tr("fadewireVersion")}">${esc(updates.version)}</span>`;
   drawRouteFeedback();
   updateOverflow();
-  $(".device").onclick = openSettings;
+  if ($("footer .device")) $("footer .device").onclick = openSettings;
   $("footer .end").onclick = () => shortcut(0);
   const hint = $("#setup-hint");
   if (hint) {
@@ -328,7 +334,7 @@ function editor() {
     <button id="drawer-format" class="cable-label" title="${tr("channelFormat")}">${esc(cableText(source.slot))}</button>
     <button id="panel-close" aria-label="${tr("closeChannelSettings")}" title="${tr("closeEsc")}">${icon("close")}</button>
   </div>
-  <button id="drawer-device" title="${tr("chooseDevice")}">${icon(channel === mic() ? "mic" : "headphones", 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
+  <button id="drawer-device" title="${tr("chooseDevice")}">${icon(channelOutputIcon(channel), 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
   <div class="eqhead">
     <h3>${tr("equalizer")}</h3>
     <button class="plain" id="reset" title="${tr("resetEqualizer")}" aria-label="${tr("resetEqualizer")}">${icon("reset", 15)}</button>

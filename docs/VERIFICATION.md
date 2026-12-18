@@ -1,6 +1,6 @@
-# Verification · 0.12.15-alpha.37
+# Verification · 0.12.16-alpha.38
 
-Versions 0.9 to 0.12 are cumulative. Alpha 37 adds a shared-mode retry for physical devices. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 38 adds shared output selection under Master. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -8,6 +8,10 @@ Versions 0.9 to 0.12 are cumulative. Alpha 37 adds a shared-mode retry for physi
 | 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+
+## Master output
+
+[Output tests](../tests/outputs.cjs) use a simulated Tauri bridge to verify the six palettes in both themes, Russian and English, individual and multiple outputs, global selection, keyboard actions, stopped playback and rollback on a failed start. On a physical Windows PC, switch between headphones and speakers during a call and a stream. Check the recipients, device icons and any interruption during graph restart.
 
 ## Audio startup
 

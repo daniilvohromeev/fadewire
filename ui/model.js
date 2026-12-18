@@ -373,7 +373,7 @@ function rememberIds() {
 function chooseRoutes() {
   const p = profile(),
     r = structuredClone(p.routes);
-  const out = availableOutputs().filter((k) => k !== r.stream);
+  const out = personalOutputs();
   r.monitor = [r.monitor, ...p.priority].find((k) => out.includes(k)) || "";
   // Never substitute a different microphone when the configured one vanishes.
   if (r.microphone && !devices.inputs.includes(r.microphone)) {

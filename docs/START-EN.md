@@ -13,6 +13,12 @@ Use the gear → App → Updates to check GitHub, choose stable or preview relea
 3. Add a mix and move Discord to Chat. If an app overrides Windows routing, select the Fadewire playback device in the app. Gray tiles under Master play outside the mixer. Drop a tile directly on its destination. Alt plus an arrow key moves a focused tile. No confirmation dialog is needed.
 4. Choose Fadewire Mic as the recording device for chat. The two master faders scale programs only. The footer microphone switch cuts both voice feeds. Use headphones for test recordings and echo cancellation.
 
+## Master output
+
+Choose the device under Master to send all personal playback channels to one output. This replaces individual and additional output assignments in the current profile. The microphone, stream destination, levels, effects and Windows default stay unchanged. Audio may pause briefly during the switch.
+
+When several outputs are in use, Master shows the number of devices. Open its menu to see which channels use each one. Violet highlights mark separate or additional outputs. Select a device on a channel to set a new override.
+
 ## Channels and streaming
 
 Click a channel name to edit EQ and processing. The format line below the hardware selector opens the virtual device settings. Each virtual endpoint keeps its own format across profiles. Start with 24-bit PCM at 48 kHz for a higher-resolution cable without rate conversion. The default is 16-bit at 48 kHz. DSP runs at 48 kHz float32. Some applications must reopen their device after a format change.
