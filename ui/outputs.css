@@ -180,3 +180,69 @@
   font-weight: 480;
   margin-top: 3px;
 }
+
+.desk:not(.boot) .bank .channel .source:not(.separate) {
+  background: color-mix(in srgb, var(--raised) 70%, var(--panel));
+  color: var(--text);
+  padding-inline: 7px;
+  border-radius: 7px;
+}
+.desk:not(.boot).rows .channel .source {
+  align-self: stretch;
+  padding-inline: 4px;
+}
+.desk:not(.boot)
+  .bank
+  .channel
+  .source:not(.separate):is(:hover, [aria-expanded="true"]),
+#drawer-device[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--brand) 16%, var(--panel));
+  color: var(--brand);
+}
+.channel .source[aria-expanded="true"] svg:last-child,
+#drawer-device[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.output-heading {
+  overflow-wrap: anywhere;
+}
+#output-menu :is(#multiple-outputs, #apply-outputs) {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  color: color-mix(in srgb, var(--brand) 80%, var(--text));
+}
+#output-menu #multiple-outputs.expand svg:last-child {
+  transform: rotate(-90deg);
+}
+#output-menu #apply-outputs {
+  position: sticky;
+  bottom: 0;
+  justify-content: center;
+  color: var(--on-primary);
+  background: var(--brand);
+}
+#output-menu #apply-outputs:not(:disabled):hover {
+  background: var(--primary-hover);
+}
+#output-menu:has(#apply-outputs) {
+  scroll-padding-bottom: 42px;
+}
+#output-menu.compact {
+  padding: 4px;
+}
+#output-menu.compact .output-heading {
+  display: none;
+}
+#output-menu.compact button {
+  min-height: 29px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+#output-menu.compact button small {
+  display: inline;
+  margin-left: 6px;
+  font-size: 11px;
+}
+#output-menu.compact button + button {
+  margin-top: 1px;
+}

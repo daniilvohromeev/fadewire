@@ -1,6 +1,6 @@
-# Verification · 0.12.17-alpha.39
+# Verification · 0.12.18-alpha.40
 
-Versions 0.9 to 0.12 are cumulative. Alpha 39 adds the optional Walnut console and a dedicated backdrop for settings. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 40 brings the Master device menu to individual channels and the EQ panel. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -9,13 +9,9 @@ Versions 0.9 to 0.12 are cumulative. Alpha 39 adds the optional Walnut console a
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
 
-## Walnut
-
-[Console checks](../tests/walnut.cjs) cover live theme switching, palette preservation, stereo needle response, tray suspension, resizing, settings isolation and reload in two languages. Rust tests check the stereo measurements against the rendered buffer and verify that the audience mix cannot drive the needles. Metering uses the maximum block RMS on each side across personal outputs between UI polls. It is an indicator, not a standardized loudness measurement. Physical audio hardware and Windows GPU performance require desktop testing.
-
 ## Master output
 
-[Output tests](../tests/outputs.cjs) use a simulated Tauri bridge to verify the six palettes in both themes, Russian and English, individual and multiple outputs, global selection, keyboard actions, stopped playback and rollback on a failed start. On a physical Windows PC, switch between headphones and speakers during a call and a stream. Check the recipients, device icons and any interruption during graph restart.
+[Output tests](../tests/outputs.cjs) use a simulated Tauri bridge to verify the six palettes in both themes, Russian and English, individual and multiple outputs, microphone selection, EQ panel changes, switching back to the main output, cancelled selections, global selection, keyboard actions, stopped playback and rollback on a failed start. On a physical Windows PC, switch between headphones and speakers during a call and a stream. Check the recipients, device icons and any interruption during graph restart.
 
 ## Audio startup
 

@@ -19,6 +19,9 @@ const fs = require("node:fs");
       const errors = [];
       p.on("pageerror", (e) => errors.push(e.message));
       await require("./bridge.cjs")(p);
+      await p.addInitScript(() => {
+        localStorage.setItem("fadewire.theme", "walnut");
+      });
       await p.goto(pathToFileURL(path.resolve("ui/index.html")).href);
       const click = (s) => p.locator(s).click();
       const ready = () =>
@@ -32,6 +35,10 @@ const fs = require("node:fs");
       const master = "#master-output",
         options = "#output-menu button";
       await ready();
+      assert.equal(await p.getAttribute("html", "data-theme"), "dark");
+      const game = '[data-slot="1"] .source',
+        chat = '[data-slot="2"] .source',
+        micButton = '[data-slot="5"] .source';
       const startCount = await p.evaluate(() => window.starts);
       await click(master);
       await p.keyboard.press("Enter");
@@ -89,6 +96,17 @@ const fs = require("node:fs");
             [theme, palette],
           );
           if (palette === "cobalt") await snap(theme);
+          await click(chat);
+          assert.equal(await p.locator("dialog[open]").count(), 0);
+          assert.equal(
+            await p
+              .locator("#output-menu [aria-checked=true] span")
+              .innerText(),
+            "Edifier R1280",
+          );
+          if (palette === "cobalt") await snap(theme + "-channel");
+          await p.keyboard.press("Escape");
+          assert.equal(await p.getAttribute(chat, "aria-expanded"), "false");
           await click(master);
           assert.deepEqual(
             await p.locator("#output-menu small").allTextContents(),
@@ -137,6 +155,36 @@ const fs = require("node:fs");
       );
       await p.keyboard.press("End");
       await p.keyboard.press("Escape");
+      await click(game);
+      await snap("compact-channel");
+      assert.ok(
+        await p
+          .locator("#output-menu")
+          .evaluate((el) => el.clientHeight >= el.scrollHeight),
+      );
+      await click("#multiple-outputs");
+      const draft = p.locator("#output-menu [role=menuitemcheckbox]");
+      await draft.nth(1).click();
+      await p.keyboard.press("Escape");
+      assert.deepEqual(
+        await p.evaluate(() => profile().channels[0].targets),
+        [],
+      );
+      await p.locator(micButton).scrollIntoViewIfNeeded();
+      await p.waitForTimeout(100);
+      await click(micButton);
+      assert.ok(
+        await p
+          .locator("#output-menu")
+          .evaluate(
+            (el) =>
+              el.getBoundingClientRect().top >=
+                document.querySelector("#titlebar").getBoundingClientRect()
+                  .bottom && el.getBoundingClientRect().bottom <= innerHeight,
+          ),
+      );
+      await snap("compact-mic");
+      await p.keyboard.press("Escape");
       await p.setViewportSize({ width: 1180, height: 678 });
       await p.waitForSelector(".desk:not(.rows)");
       const snapshot = () =>
@@ -148,6 +196,66 @@ const fs = require("node:fs");
           window.slots,
         ]);
       const before = await snapshot();
+      const original = await p.evaluate(() =>
+        structuredClone(activeGraph.targets),
+      );
+      const select = async (selector, index) => {
+        await click(selector);
+        await p.locator(options).nth(index).click();
+        await ready();
+        assert.equal(await p.locator("#output-menu").count(), 0);
+      };
+      const startsBeforePin = await p.evaluate(() => window.starts);
+      await select(game, 1);
+      assert.deepEqual(await p.evaluate(() => profile().channels[0].targets), [
+        "Studio Headphones",
+      ]);
+      await select(game, 0);
+      assert.equal(await p.evaluate(() => window.starts), startsBeforePin);
+      await select(game, 3);
+      assert.deepEqual(await p.evaluate(() => activeGraph.targets), [
+        ["Auxiliary DAC"],
+        ...original.slice(1),
+      ]);
+      assert.deepEqual(await snapshot(), before);
+      await select(game, 0);
+      assert.deepEqual(await p.evaluate(() => activeGraph.targets), original);
+      assert.deepEqual(
+        await p.evaluate(() => profile().channels[0].targets),
+        [],
+      );
+      await p.evaluate(() => (window.failNextStart = true));
+      await select(game, 2);
+      assert.deepEqual(await p.evaluate(() => activeGraph.targets), original);
+      await click("#notice");
+      await click(micButton);
+      await snap("microphone");
+      await p.keyboard.press("End");
+      await p.keyboard.press("Enter");
+      await ready();
+      assert.equal(
+        await p.evaluate(() => activeGraph.microphone),
+        "In · Webcam",
+      );
+      await select(micButton, 0);
+      assert.equal(await p.evaluate(() => activeGraph.microphone), "");
+      await select(micButton, 1);
+      assert.deepEqual(await snapshot(), before);
+      await click('[data-slot="2"] .stripname');
+      await p.waitForTimeout(450);
+      await select("#drawer-device", 3);
+      assert.equal(
+        await p.locator("#drawer-device span").innerText(),
+        "USB DAC",
+      );
+      assert.deepEqual(await p.evaluate(() => activeGraph.targets[1]), [
+        "Auxiliary DAC",
+      ]);
+      await select("#drawer-device", 2);
+      await click("#panel-close");
+      await p.waitForTimeout(420);
+      assert.deepEqual(await p.evaluate(() => activeGraph.targets), original);
+      assert.deepEqual(await snapshot(), before);
       await p.evaluate(() => (window.failNextStart = true));
       await click(master);
       await p.locator(options).last().click();
@@ -189,9 +297,13 @@ const fs = require("node:fs");
         "Speakers",
       );
       await click('[data-slot="1"] .source');
-      await p.locator(".target").first().check();
-      await p.locator(".target").last().check();
-      await click("#apply-channel");
+      await click("#multiple-outputs");
+      const targets = p.locator('#output-menu [role="menuitemcheckbox"]');
+      await targets.nth(1).click();
+      await targets.first().click();
+      await targets.last().click();
+      await snap("multi");
+      await click("#apply-outputs");
       await ready();
       assert.equal(await summary(), ru ? "3 выхода" : "3 outputs");
       assert.equal(await p.locator(".source.separate b").innerText(), "+1");

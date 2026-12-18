@@ -33,9 +33,6 @@ struct Shared {
     clip: bridge::TestClip,
 
     peaks: [Vec<AtomicU32>; 2],
-    // Highest stereo block RMS across personal destinations per UI poll.
-    vu: [AtomicU32; 2],
-    vu_enabled: AtomicBool,
     mic: usize,
     has_mic: bool,
     echo_reference: bool,
@@ -131,7 +128,6 @@ impl Compiled {
 #[derive(Serialize, Default)]
 pub struct Status {
     peaks: [Vec<f32>; 2],
-    vu: [f32; 2],
 
     playing: bool,
 
@@ -409,15 +405,9 @@ fn mixer(
                 t.reset();
             }
         }
-        let measure = bus == 0 && shared.vu_enabled.load(Relaxed);
-        let mut energy = [0.0f32; 2];
         for frame in data.chunks_exact_mut(channels) {
             // The UI scales the individual gains. Never multiply a second time.
             let y = limiter.run([frame[0], frame[1 % channels]]);
-            if measure {
-                energy[0] += y[0] * y[0];
-                energy[1] += y[1] * y[1];
-            }
             if control.processing.echo
                 && let Some(tx) = reference.as_mut()
             {
@@ -425,11 +415,6 @@ fn mixer(
             }
             let count = channels.min(2);
             frame[..count].copy_from_slice(&y[..count]);
-        }
-        if measure && frames != 0 {
-            for (meter, sum) in shared.vu.iter().zip(energy) {
-                meter.fetch_max((sum / frames as f32).sqrt().to_bits(), Relaxed);
-            }
         }
         if bus == 2 {
             return;
@@ -692,8 +677,6 @@ impl Engine {
                     .any(|(bus, name, _)| *bus == 0 && name == &r.monitor),
             clip: Default::default(),
 
-            vu_enabled: false.into(),
-            vu: Default::default(),
             peaks: std::array::from_fn(|_| {
                 (0..(plan.mic + 1) * 2).map(|_| AtomicU32::new(0)).collect()
             }),
@@ -899,17 +882,12 @@ impl Engine {
         }
         Ok(shared.clip.take().unwrap_or_default())
     }
-    pub fn status(&self, meters: bool, vu: bool) -> Response<Status> {
+    pub fn status(&self, meters: bool) -> Response<Status> {
         let active = self.active.lock().map_err(err)?;
         let Some(s) = active.as_ref() else {
             return Ok(Status::default());
         };
-        s.vu_enabled.store(meters && vu, Relaxed);
         Ok(Status {
-            vu: std::array::from_fn(|i| {
-                let v = s.vu[i].swap(0, Relaxed);
-                if meters && vu { f32::from_bits(v) } else { 0. }
-            }),
             peaks: std::array::from_fn(|b| {
                 if !meters {
                     for peak in &s.peaks[b] {
@@ -939,8 +917,6 @@ mod tests {
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
 
-            vu_enabled: true.into(),
-            vu: Default::default(),
             peaks: std::array::from_fn(|_| (0..12).map(|_| AtomicU32::new(0)).collect()),
             mic: 4,
             has_mic: true,
@@ -951,23 +927,6 @@ mod tests {
             failed: Arc::new(false.into()),
             drops: 0.into(),
         })
-    }
-    #[test]
-    fn walnut_meters_measure_personal_stereo_after_mixing() {
-        let shared = state();
-        let (mut tx, rx) = RingBuffer::new(4096);
-        for _ in 0..4000 {
-            tx.push([0.25, 0.125]).unwrap();
-        }
-        let mut output = [0.; 4096];
-        mixer(2, 0, vec![Tap::new(0, rx, 1., 480)], shared.clone(), None)(&mut output);
-        for (i, meter) in shared.vu.iter().enumerate() {
-            let expected =
-                (output.chunks_exact(2).map(|p| p[i] * p[i]).sum::<f32>() / 2048.).sqrt();
-            assert!(expected > 0.05);
-            assert!((f32::from_bits(meter.swap(0, Relaxed)) - expected).abs() < 0.0001);
-        }
-        assert!(output[4000] > output[4001]);
     }
     #[test]
     fn independent_strips_sum_once_and_mic_respects_global_mute() {
@@ -982,7 +941,6 @@ mod tests {
         let mut audio = [0.; 4096];
         mixer(2, 1, vec![tap(0.1, 2), tap(0.3, 1)], shared.clone(), None)(&mut audio);
         assert!((audio[4000] - 0.4).abs() < 0.001);
-        assert!(shared.vu.iter().all(|v| v.load(Relaxed) == 0));
         let mut mic = mixer(2, 2, vec![tap(0.2, 4)], shared.clone(), None);
         mic(&mut audio);
         assert!(audio[4000] > 0.19);

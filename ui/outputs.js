@@ -63,7 +63,7 @@ function channelSourceButton(i, state) {
     " · " +
     title +
     (separate ? " · " + tr("outputSeparate") : "");
-  return `<button class="source${separate ? " separate" : ""}" aria-label="${label}" title="${title}">
+  return `<button type="button" aria-haspopup="menu" aria-expanded="false" class="source${separate ? " separate" : ""}" aria-label="${label}" title="${title}">
     ${icon(channelOutputIcon(i), 14)}<span>${esc(targets.length ? display(targets[0]) : hardwareSummary(i))}</span>
     ${targets.length > 1 ? `<b>+${targets.length - 1}</b>` : ""}
     ${separate ? `<small>${tr("outputSeparate")}</small>` : ""}
@@ -102,59 +102,230 @@ async function setMasterOutput(id) {
   );
 }
 
-function closeOutputMenu() {
-  $("#output-menu")?.remove();
-  $("#master-output")?.setAttribute("aria-expanded", "false");
+// Device choices never change the virtual slots or the shortcut map.
+async function setChannelDevice(i, ids) {
+  if (busy || skeleton) return;
+  const input = i === mic();
+  const c = profile().channels[i];
+  const selected = ids[0] || "";
+  const available = input ? devices.inputs : personalOutputs();
+  if (ids.some((id) => !available.includes(id)))
+    throw Error(tr("disconnected"));
+  const unchanged = input
+    ? routes().microphone === selected
+    : c.targets.length === ids.length &&
+      c.targets.every((id) => ids.includes(id));
+  if (unchanged) return;
+  // Pinning the active main device (or releasing that pin) only changes
+  // what the strip will do next time the main device changes.
+  if (!input && running && !awaitingDevice) {
+    const current = activeGraph.targets[i];
+    const next = ids.length ? ids : [activeGraph.monitor];
+    if (
+      current.length === next.length &&
+      current.every((id) => next.includes(id))
+    ) {
+      c.targets = ids;
+      save();
+      render();
+      return;
+    }
+  }
+  await switchAudio(
+    () => {
+      if (input) {
+        routes().microphone = selected;
+        if (!selected) routes().echo = false;
+        data.micInitialized = true;
+      } else c.targets = ids;
+      chooseRoutes();
+    },
+    { reconnect: awaitingDevice && missingPorts().length > 0 },
+  );
 }
 
-function toggleOutputMenu() {
-  const anchor = $("#master-output");
-  if ($("#output-menu")) return closeOutputMenu();
-  if (busy || skeleton) return;
-  const ids = personalOutputs();
-  if (!ids.length) return notify(tr("noDevicesConnected"));
+let outputAnchor = null;
+function closeOutputMenu() {
+  $("#output-menu")?.remove();
+  outputAnchor?.setAttribute("aria-expanded", "false");
+  outputAnchor = null;
+}
+
+function placeOutputMenu(menu, anchor) {
+  const rect = anchor.getBoundingClientRect();
+  const above = rect.top - $("#titlebar").getBoundingClientRect().bottom - 12;
+  const below = innerHeight - rect.bottom - 12;
+  menu.style.maxHeight = "";
+  menu.classList.toggle("compact", Math.max(above, below) < 260);
+  const up = menu.offsetHeight > below && above > below;
+  menu.style.maxHeight = Math.max(0, up ? above : below) + "px";
+  menu.style.left =
+    clamp(rect.left, 6, innerWidth - menu.offsetWidth - 6) + "px";
+  menu.style.top =
+    (up ? rect.top - 6 - menu.offsetHeight : rect.bottom + 6) + "px";
+}
+
+function toggleOutputMenu(anchor, i = null) {
+  const closing = outputAnchor === anchor;
+  closeOutputMenu();
+  if (closing || busy || skeleton) return;
+  const main = i === null,
+    input = i === mic();
+  const ids = input ? devices.inputs : personalOutputs();
+  if (!input && !ids.length) return notify(tr("noDevicesConnected"));
   const state = outputAssignments();
+  const saved = main || input ? [] : profile().channels[i].targets;
+  const monitor = running ? activeGraph.monitor : routes().monitor;
+  const title = main
+    ? tr("outputForAll")
+    : input
+      ? tr("microphoneInput")
+      : tr("outputName") + " · " + profile().channels[i].name;
+  const focusSelector = main
+    ? "#master-output"
+    : anchor.id === "drawer-device"
+      ? "#drawer-device"
+      : `[data-slot="${profile().channels[i].slot}"] .source`;
   const menu = document.createElement("div");
   menu.id = "output-menu";
   menu.setAttribute("role", "menu");
-  menu.setAttribute("aria-label", tr("outputForAll"));
-  menu.innerHTML =
-    `<div class="output-heading">${tr("outputForAll")}</div>` +
-    ids
-      .map((id) => {
-        const current = state.single === id;
-        const usedBy = names
-          .slice(0, mic())
-          .filter((_, i) => state.targets[i].includes(id));
-        return `<button type="button" role="menuitemradio" aria-checked="${current}" tabindex="-1">
-        ${icon(outputIcon(id), 16)}<span>${esc(display(id))}
-        ${state.mixed ? `<small>${usedBy.join(" · ") || tr("outputUnused")}</small>` : ""}</span>
-        ${current ? icon("check", 16) : ""}</button>`;
-      })
-      .join("");
+  menu.setAttribute("aria-label", title);
   document.body.append(menu);
+  outputAnchor = anchor;
   anchor.setAttribute("aria-expanded", "true");
-  const rect = anchor.getBoundingClientRect();
-  menu.style.left =
-    Math.max(6, Math.min(rect.left, innerWidth - menu.offsetWidth - 6)) + "px";
-  menu.style.top = rect.bottom + 6 + "px";
-  menu.style.maxHeight = innerHeight - rect.bottom - 14 + "px";
-  const items = [...menu.querySelectorAll("button")];
-  const focusItem = (index) =>
-    items[(index + items.length) % items.length].focus({ preventScroll: true });
-  items.forEach((item, index) => {
-    item.onclick = async () => {
-      closeOutputMenu();
-      try {
-        await setMasterOutput(ids[index]);
-      } catch (error) {
-        notify(error);
-      } finally {
-        $("#master-output")?.focus({ preventScroll: true });
-      }
-    };
-  });
+
+  async function commit(selection) {
+    closeOutputMenu();
+    try {
+      if (main) await setMasterOutput(selection[0]);
+      else await setChannelDevice(i, selection);
+    } catch (error) {
+      notify(error);
+    } finally {
+      $(focusSelector)?.focus({ preventScroll: true });
+    }
+  }
+
+  function row(
+    symbol,
+    label,
+    checked,
+    action,
+    detail = "",
+    role = "menuitemradio",
+  ) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.tabIndex = -1;
+    b.setAttribute("role", role);
+    if (role !== "menuitem") b.setAttribute("aria-checked", checked);
+    b.innerHTML = `${icon(symbol, 16)}<span>${esc(label)}${detail ? `<small>${esc(detail)}</small>` : ""}</span>${checked ? icon("check", 16) : ""}`;
+    b.onclick = action;
+    menu.append(b);
+    return b;
+  }
+
+  // Multi-output is opt-in. Edits stay local until Apply so multiple toggles
+  // open the audio graph only once, and Escape discards the whole draft.
+  function multiple() {
+    const draft = new Set(
+      (saved.length ? saved : state.targets[i]).filter((id) =>
+        ids.includes(id),
+      ),
+    );
+    menu.innerHTML = `<div class="output-heading">${tr("multipleOutputs")}</div>`;
+    for (const id of ids) {
+      const b = row(
+        outputIcon(id),
+        display(id),
+        draft.has(id),
+        () => {
+          if (draft.delete(id)) b.lastElementChild.remove();
+          else {
+            draft.add(id);
+            b.insertAdjacentHTML("beforeend", icon("check", 16));
+          }
+          b.setAttribute("aria-checked", draft.has(id));
+          apply.disabled = !draft.size;
+        },
+        "",
+        "menuitemcheckbox",
+      );
+    }
+    const apply = row(
+      "check",
+      tr("apply"),
+      false,
+      () => commit([...draft]),
+      "",
+      "menuitem",
+    );
+    apply.id = "apply-outputs";
+    apply.disabled = !draft.size;
+    reveal();
+  }
+
+  function reveal() {
+    placeOutputMenu(menu, anchor);
+    const first =
+      menu.querySelector("[aria-checked=true]") ||
+      menu.querySelector("button:not(:disabled)");
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: "nearest" });
+  }
+  menu.innerHTML = `<div class="output-heading">${esc(title)}</div>`;
+  if (input) {
+    row("mute", tr("deviceOff"), !routes().microphone, () => commit([]));
+  } else if (!main) {
+    const follow = row(
+      "mixer",
+      tr("followMaster"),
+      !saved.length,
+      () => commit([]),
+      display(monitor) || tr("noOutput"),
+    );
+    follow.disabled = !monitor;
+  }
+  for (const id of ids) {
+    const checked = main
+      ? state.single === id
+      : input
+        ? routes().microphone === id
+        : saved.length === 1 && saved[0] === id;
+    let detail = "";
+    if (main && state.mixed) {
+      detail =
+        profile()
+          .channels.slice(0, mic())
+          .filter((_, index) => state.targets[index].includes(id))
+          .map((c) => c.name)
+          .join(" · ") || tr("outputUnused");
+    }
+    row(
+      input ? "mic" : outputIcon(id),
+      display(id),
+      checked,
+      () => commit([id]),
+      detail,
+    );
+  }
+  if (!main && !input && (ids.length > 1 || saved.length > 1)) {
+    const multi = row(
+      "split",
+      tr("multipleOutputs"),
+      saved.length > 1,
+      multiple,
+      "",
+      "menuitem",
+    );
+    multi.id = "multiple-outputs";
+    if (saved.length <= 1) {
+      multi.classList.add("expand");
+      multi.insertAdjacentHTML("beforeend", icon("down", 14));
+    }
+  }
   menu.onkeydown = (event) => {
+    const items = [...menu.querySelectorAll("button:not(:disabled)")];
     const index = items.indexOf(document.activeElement);
     const next = {
       ArrowDown: index + 1,
@@ -166,25 +337,33 @@ function toggleOutputMenu() {
       closeOutputMenu();
       anchor.focus({ preventScroll: true });
       if (event.key === "Tab") return;
-    } else if (Object.hasOwn(next, event.key)) {
-      focusItem(next[event.key]);
-      document.activeElement.scrollIntoView({ block: "nearest" });
+    } else if (items.length && Object.hasOwn(next, event.key)) {
+      const item = items[(next[event.key] + items.length) % items.length];
+      item.focus({ preventScroll: true });
+      item.scrollIntoView({ block: "nearest" });
     } else return;
     event.preventDefault();
     event.stopPropagation();
   };
-  focusItem(Math.max(0, ids.indexOf(state.single)));
-  document.activeElement.scrollIntoView({ block: "nearest" });
+  reveal();
 }
 
 function dismissOutputMenu(event) {
   if (
-    $("#output-menu") &&
-    !event.target.closest("#master-output, #output-menu")
+    outputAnchor &&
+    !outputAnchor.contains(event.target) &&
+    !event.target.closest("#output-menu")
   )
     closeOutputMenu();
 }
 document.addEventListener("pointerdown", dismissOutputMenu, true);
 document.addEventListener("focusin", dismissOutputMenu);
+document.addEventListener(
+  "scroll",
+  (e) => {
+    if (outputAnchor && e.target.contains(outputAnchor)) closeOutputMenu();
+  },
+  true,
+);
 window.addEventListener("blur", closeOutputMenu);
 window.addEventListener("resize", closeOutputMenu);

@@ -151,10 +151,8 @@ function settingsBody(keepDraft = false) {
    <div class="theme-options" role="radiogroup" aria-labelledby="theme-label">
      <label><input type="radio" name="theme" value="light">${icon("sun", 16)}${tr("light")}</label>
      <label><input type="radio" name="theme" value="dark">${icon("moon", 16)}${tr("dark")}</label>
-     <label><input type="radio" name="theme" value="walnut">${icon("mixer", 16)}Walnut</label>
    </div>
  </div>
- <p class="walnut-note">${tr("walnutInfo")}</p>
  <div class="palette-grid" role="radiogroup" aria-label="${tr("colorPalette")}">
  ${Object.entries(palettes())
    .map(
@@ -215,10 +213,8 @@ function settingsBody(keepDraft = false) {
     choice.checked = choice.value === document.documentElement.dataset.theme;
     choice.onchange = () => {
       if (!choice.checked) return;
-      const wasWalnut = walnut.active();
       if (!setTheme(choice.value)) failed();
       applyPalette();
-      if (wasWalnut !== walnut.active()) render();
       refreshSelection();
     };
   }

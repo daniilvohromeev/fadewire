@@ -3,7 +3,7 @@
 // Resolve the local preference before the first paint, including tray launches.
 const themeKey = "fadewire.theme";
 function setTheme(value, persist = true) {
-  const theme = ["light", "walnut"].includes(value) ? value : "dark";
+  const theme = value === "light" ? "light" : "dark";
   document.documentElement.dataset.theme = theme;
   if (persist) {
     try {
@@ -48,10 +48,7 @@ try {
 } catch {}
 function applyPalette() {
   const root = document.documentElement;
-  root.dataset.palette =
-    root.dataset.theme === "walnut"
-      ? "classic"
-      : choicesByTheme[root.dataset.theme];
+  root.dataset.palette = choicesByTheme[root.dataset.theme];
 }
 function choosePalette(name, linked = choicesByTheme.linked) {
   if (!Object.hasOwn(palettes(), name)) return false;

@@ -14,8 +14,7 @@
 .pad-wall,
 .pad-gain,
 .pad-item,
-.swatches,
-.target-list label {
+.swatches {
   display: flex;
   align-items: center;
 }
@@ -247,28 +246,6 @@
   height: 20px;
   background: var(--paint);
   border-radius: 50%;
-}
-fieldset {
-  border: 1px solid var(--line);
-  padding: 10px 14px;
-  border-radius: 10px;
-  margin: 16px 0 10px;
-  min-width: 0;
-}
-legend {
-  font-size: 13px;
-  padding: 0 6px;
-}
-.target-list {
-  max-height: 140px;
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.target-list label {
-  gap: 10px;
-  min-height: 32px;
-  overflow-wrap: anywhere;
-  cursor: pointer;
 }
 #apply-channel {
   margin-left: auto;

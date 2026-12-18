@@ -45,7 +45,7 @@ function lane(i, side) {
     : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${mixName}">${glyph}</button>
     ${input ? "" : `<button class="solo" aria-label="${tr("solo")} ${name} · ${label}" title="${tr("keepOnlyTheSelectedChannels")} ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
-   <div class="readout"><span></span>${walnut.active() && !main ? '<div class="segments" aria-hidden="true"></div>' : ""}<small>%</small></div>
+   <div class="readout"><span></span><small>%</small></div>
    <div class="fader"><div class="rail"><i></i></div>
    <input ${main ? `id="${side ? "stream-master-level" : "master-level"}"` : ""} type="range" min="0" max="100" aria-label="${name} ${tr("volume")} ${label}">
    ${
@@ -58,7 +58,7 @@ function lane(i, side) {
   </div>`;
 }
 function lanes(i) {
-  return `<div class="console-body">${i === master() && walnut.active() ? walnut.gauges : ""}${lane(i, 0)}${streaming() ? lane(i, 1) : ""}
+  return `<div class="console-body">${lane(i, 0)}${streaming() ? lane(i, 1) : ""}
   ${streaming() && i !== master() ? `<button class="link" aria-label="${tr("linkLevels")} ${names[i]}" aria-pressed="${profile().linked[i]}" title="${tr("changeBothLevelsTogether")}">${icon("link", 14)}</button>` : ""}</div>`;
 }
 function masterStrip(outputs) {
@@ -223,8 +223,7 @@ function bank() {
   $(".bank").scrollLeft = x;
   $(".programs").scrollTop = y;
   $(".bank").inert = busy && !formatJob?.live;
-  $("#master-output").onclick = toggleOutputMenu;
-  $(".bank").onscroll = closeOutputMenu;
+  $("#master-output").onclick = (e) => toggleOutputMenu(e.currentTarget);
   bindTools();
   $$(".channel").forEach((el, i) => {
     const q = (s) => el.querySelector(s);
@@ -233,7 +232,7 @@ function bank() {
       if (!e.detail && channelOpen)
         $("#panel-close").focus({ preventScroll: true });
     };
-    q(".source").onclick = () => openDevices(i);
+    q(".source").onclick = (e) => toggleOutputMenu(e.currentTarget, i);
     q(".configure").onclick = () => openChannel(i);
     q(".cable-label").onclick = () => openChannel(i, true);
     if (i === mic())
@@ -300,7 +299,6 @@ const visibility = new IntersectionObserver((entries) => {
     entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
 });
 function cacheMixerControls() {
-  walnut.reset();
   lanesByBus = [[], []];
   meters = [];
   visibility.disconnect();
@@ -310,7 +308,6 @@ function cacheMixerControls() {
     lanesByBus[side][i] = {
       input: el.querySelector("input"),
       label: el.querySelector(".readout span"),
-      segments: el.querySelector(".segments"),
       rail: el.querySelector(".rail i"),
     };
     const channel = el.closest(".channel");
@@ -364,9 +361,7 @@ function paintLevel(side, i) {
   el.value = value;
   el.input.value = value;
   el.label.textContent = value;
-  if (el.segments) walnut.number(el.segments, value);
   el.rail.style.setProperty("--level", value + "%");
-  if (walnut.active()) el.rail.style.setProperty("--fraction", value / 100);
 }
 function showLevels() {
   for (const side of [0, 1])
@@ -698,52 +693,6 @@ window.addEventListener("keydown", (e) => {
 async function applyTopology(change) {
   await switchAudio(change);
   if (native) await invoke("shortcuts", { keys: data.keys }).catch(notify);
-}
-function openDevices(i) {
-  if (busy) return;
-  const dialog = $("#channel-sheet"),
-    c = profile().channels[i],
-    isMic = i === mic();
-  dialog.innerHTML = `<form method="dialog"><h2>${isMic ? tr("microphoneInput") : `${tr("outputs")} ` + names[i]}</h2><button aria-label="${tr("close")}">${icon("close")}</button></form>
-  ${
-    isMic
-      ? `<label class="field">${tr("microphone")}<select id="sheet-mic-source">${selectHtml(devices.inputs, routes().microphone, tr("deviceOff"))}</select></label>
- <p>${tr("selectFadewireMicInVoiceChat")}</p>`
-      : `<fieldset><legend>${tr("headphonesAndSpeakers")}</legend>
- <div class="target-list">${
-   personalOutputs()
-     .map(
-       (id) =>
-         `<label><input type="checkbox" class="target" value="${esc(id)}" ${c.targets.includes(id) ? "checked" : ""}>${esc(display(id))}</label>`,
-     )
-     .join("") || tr("noDevicesConnected")
- }</div></fieldset>
- <p>${tr("leaveAllUncheckedToUseThe")} ${slotLabel(c.slot)}.</p>`
-  }
-<div class="actions"><button id="apply-channel" class="primary">${tr("apply")}</button></div>`;
-  dialog.onclose = null;
-  $("#apply-channel").onclick = async () => {
-    const targets = $$(".target:checked").map((el) => el.value);
-    const input = dialog.querySelector("#sheet-mic-source")?.value;
-    dialog.close();
-    try {
-      if (
-        (isMic && routes().microphone === input) ||
-        (!isMic && JSON.stringify(targets) === JSON.stringify(c.targets))
-      )
-        return;
-      await applyTopology(() => {
-        if (isMic) {
-          routes().microphone = input;
-          if (!input) routes().echo = false;
-          data.micInitialized = true;
-        } else c.targets = targets;
-      });
-    } catch (e) {
-      notify(e);
-    }
-  };
-  dialog.show();
 }
 function refreshFormatLabels() {
   for (const badge of $$(".channel .cable-label")) {

@@ -197,7 +197,8 @@ const { chromium } = require("playwright"),
     await click('[data-slot="5"] .stripname');
     assert.equal(await drawer.locator("h2").textContent(), "Микрофон");
     await click("#drawer-device");
-    await page.waitForSelector("#sheet-mic-source");
+    await page.waitForSelector("#output-menu");
+    assert.equal(await page.locator("dialog[open]").count(), 0);
     await page.keyboard.press("Escape");
     assert.ok(await drawer.isVisible());
     await page.keyboard.press("Escape");
@@ -300,16 +301,18 @@ const { chromium } = require("playwright"),
       ]);
     }
     await click('[data-slot="1"] .source');
-    assert.equal(await page.locator(".target").count(), 3);
-    await page.locator(".target").nth(0).check();
-    await page.locator(".target").nth(1).check();
-    await click("#apply-channel");
+    await click("#multiple-outputs");
+    const checks = page.locator('#output-menu [role="menuitemcheckbox"]');
+    assert.equal(await checks.count(), 3);
+    assert.equal(await checks.first().getAttribute("aria-checked"), "true");
+    await checks.nth(1).click();
+    await click("#apply-outputs");
     await click('[data-slot="5"] .source');
     assert.deepEqual(
-      await page.locator("#sheet-mic-source option").allTextContents(),
+      await page.locator("#output-menu button span").allTextContents(),
       ["Выключен", "USB Microphone", "Webcam"],
     );
-    await click("#apply-channel");
+    await click('#output-menu [aria-checked="true"]');
     await page.evaluate(() => (window.rejectFormat = "pcm32"));
     await click("#add-channel");
     await page.selectOption("#channel-sheet [data-encoding]", "pcm32");
@@ -558,8 +561,12 @@ const { chromium } = require("playwright"),
     });
     await page.waitForFunction(() => devices.outputs.includes("USB Speakers"));
     await click('[data-slot="1"] .source');
-    assert.equal(await page.locator(".target").count(), 4);
-    assert.equal(await page.locator(".target:checked").count(), 2);
+    await click("#multiple-outputs");
+    assert.equal(await checks.count(), 4);
+    assert.equal(
+      await page.locator('#output-menu [aria-checked="true"]').count(),
+      2,
+    );
     await page.keyboard.press("Escape");
 
     await click("#preferences-btn");

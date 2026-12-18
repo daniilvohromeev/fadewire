@@ -334,7 +334,7 @@ function editor() {
     <button id="drawer-format" class="cable-label" title="${tr("channelFormat")}">${esc(cableText(source.slot))}</button>
     <button id="panel-close" aria-label="${tr("closeChannelSettings")}" title="${tr("closeEsc")}">${icon("close")}</button>
   </div>
-  <button id="drawer-device" title="${tr("chooseDevice")}">${icon(channelOutputIcon(channel), 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
+  <button id="drawer-device" aria-haspopup="menu" aria-expanded="false" title="${tr("chooseDevice")}">${icon(channelOutputIcon(channel), 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
   <div class="eqhead">
     <h3>${tr("equalizer")}</h3>
     <button class="plain" id="reset" title="${tr("resetEqualizer")}" aria-label="${tr("resetEqualizer")}">${icon("reset", 15)}</button>
@@ -381,7 +381,8 @@ function editor() {
   bindSpatial(el);
   $("#panel-close").onclick = closeDrawer;
   $("#drawer-format").onclick = () => openChannel(channel, true);
-  $("#drawer-device").onclick = () => openDevices(channel);
+  $("#drawer-device").onclick = (e) =>
+    toggleOutputMenu(e.currentTarget, channel);
   $("#fx").onclick = () => {
     effectsOpen = !effectsOpen;
     $("#fx").setAttribute("aria-expanded", effectsOpen);
@@ -705,10 +706,7 @@ async function poll() {
   try {
     const meters = !backgrounded() && !$("dialog[open]");
     const graph = activeGraph;
-    const status = await invoke("status", {
-      meters,
-      vu: meters && walnut.visible(),
-    });
+    const status = await invoke("status", { meters });
     if (!running || graph !== activeGraph) return;
     if (status.failed && !busy) {
       if (Date.now() - lastRecovery < 3500) {
@@ -732,10 +730,8 @@ async function poll() {
       drops = status.drops;
       footer();
     }
-    if (meters && !backgrounded() && !$("dialog[open]")) {
+    if (meters && !backgrounded() && !$("dialog[open]"))
       drawMeters(status.peaks);
-      walnut.sample(status.vu);
-    }
   } catch (e) {
     notify(e);
   }

@@ -147,7 +147,7 @@ body {
 #titlebar.maximized .maximize-glyph {
   display: none;
 }
-/* Dedicated scrim: neither wood trim nor the inert workspace owns this layer. */
+/* Keep the backdrop independent of the inert mixer and the window controls. */
 .dialog-shade {
   position: fixed;
   inset: var(--frame-height) 0 0;

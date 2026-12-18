@@ -19,6 +19,10 @@ Choose the device under Master to send all personal playback channels to one out
 
 When several outputs are in use, Master shows the number of devices. Open its menu to see which channels use each one. Violet highlights mark separate or additional outputs. Select a device on a channel to set a new override.
 
+## Channel device menu
+
+Open the device menu on a channel or in the EQ panel. Selecting one output takes effect immediately. Follow master clears the override. To listen on several devices, choose Multiple outputs, select devices and press Apply. Escape discards pending selections. The microphone menu lists physical inputs and Off. Use the footer mute button to silence the microphone without changing its device. Switching devices may briefly interrupt audio.
+
 ## Channels and streaming
 
 Click a channel name to edit EQ and processing. The format line below the hardware selector opens the virtual device settings. Each virtual endpoint keeps its own format across profiles. Start with 24-bit PCM at 48 kHz for a higher-resolution cable without rate conversion. The default is 16-bit at 48 kHz. DSP runs at 48 kHz float32. Some applications must reopen their device after a format change.
@@ -28,8 +32,6 @@ Enable Stream, click the broadcast icon for each channel to send, then add Fadew
 ## Profiles and preferences
 
 The profile menu switches mixes. The pencil opens the editor. Copy a profile before experimenting. Delete requires confirmation. You can set an automatic profile for an active app. A muted microphone stays muted across switches.
-
-Select Settings → Appearance → Theme → Walnut for the vintage console. Select Light or Dark to return to your saved palette without restarting audio. The needles show the highest post-limiter block RMS for each side across personal outputs, with zero at −18 dBFS. The gauges hide at window heights of 540 CSS pixels or less. Reduced motion removes needle inertia.
 
 Use Settings → Appearance for language, zoom, reduced motion, channel rows and palettes. The mixer follows the system language by default, using English when Russian is unavailable. Use Shortcuts to search commands, assign key combinations or configure MIDI. App controls login and updates.
 

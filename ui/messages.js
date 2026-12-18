@@ -632,17 +632,10 @@ const messages = {
   ],
   close: ["Закрыть", "Close"],
   microphoneInput: ["Вход микрофона", "Microphone input"],
-  outputs: ["Выходы ·", "Outputs ·"],
+  followMaster: ["Как у мастера", "Follow master"],
+  multipleOutputs: ["Несколько выходов", "Multiple outputs"],
   microphone: ["Микрофон", "Microphone"],
-  selectFadewireMicInVoiceChat: [
-    "В голосовом чате выберите Fadewire Mic. Прослушивание в наушниках выключено.",
-    "Select Fadewire Mic in voice chat. Microphone monitoring is off.",
-  ],
   noDevicesConnected: ["Нет подключённых устройств", "No devices connected"],
-  leaveAllUncheckedToUseThe: [
-    "Если ничего не отмечено, используется основной выход. В Windows — Fadewire",
-    "Leave all unchecked to use the main output. In Windows select Fadewire",
-  ],
   apply: ["Применить", "Apply"],
   newMix: ["Новый микс", "New mix"],
   music: ["Музыка", "Music"],
@@ -737,10 +730,6 @@ const messages = {
     "Unassigned apps play directly. To send them to Game, set Fadewire Game as the Windows default.",
   ],
   shortcuts: ["Клавиши", "Shortcuts"],
-  walnutInfo: [
-    "Стрелки показывают уровень левого и правого каналов личного микса. Чтобы вернуть свою палитру, выберите светлую или тёмную тему.",
-    "The needles show left and right levels in your personal mix. Select Light or Dark to return to your saved palette.",
-  ],
   appearance: ["Вид", "Appearance"],
   app: ["Приложение", "App"],
   audioWillPauseBriefly: [
