@@ -29,6 +29,8 @@ Enable Stream, click the broadcast icon for each channel to send, then add Fadew
 
 The profile menu switches mixes. The pencil opens the editor. Copy a profile before experimenting. Delete requires confirmation. You can set an automatic profile for an active app. A muted microphone stays muted across switches.
 
+Select Settings → Appearance → Theme → Walnut for the vintage console. Select Light or Dark to return to your saved palette without restarting audio. The needles show the highest post-limiter block RMS for each side across personal outputs, with zero at −18 dBFS. The gauges hide at window heights of 540 CSS pixels or less. Reduced motion removes needle inertia.
+
 Use Settings → Appearance for language, zoom, reduced motion, channel rows and palettes. The mixer follows the system language by default, using English when Russian is unavailable. Use Shortcuts to search commands, assign key combinations or configure MIDI. App controls login and updates.
 
 ## Recovery

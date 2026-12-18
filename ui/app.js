@@ -705,7 +705,10 @@ async function poll() {
   try {
     const meters = !backgrounded() && !$("dialog[open]");
     const graph = activeGraph;
-    const status = await invoke("status", { meters });
+    const status = await invoke("status", {
+      meters,
+      vu: meters && walnut.visible(),
+    });
     if (!running || graph !== activeGraph) return;
     if (status.failed && !busy) {
       if (Date.now() - lastRecovery < 3500) {
@@ -729,8 +732,10 @@ async function poll() {
       drops = status.drops;
       footer();
     }
-    if (meters && !backgrounded() && !$("dialog[open]"))
+    if (meters && !backgrounded() && !$("dialog[open]")) {
       drawMeters(status.peaks);
+      walnut.sample(status.vu);
+    }
   } catch (e) {
     notify(e);
   }

@@ -45,7 +45,7 @@ function lane(i, side) {
     : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${mixName}">${glyph}</button>
     ${input ? "" : `<button class="solo" aria-label="${tr("solo")} ${name} · ${label}" title="${tr("keepOnlyTheSelectedChannels")} ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
-   <div class="readout"><span></span><small>%</small></div>
+   <div class="readout"><span></span>${walnut.active() && !main ? '<div class="segments" aria-hidden="true"></div>' : ""}<small>%</small></div>
    <div class="fader"><div class="rail"><i></i></div>
    <input ${main ? `id="${side ? "stream-master-level" : "master-level"}"` : ""} type="range" min="0" max="100" aria-label="${name} ${tr("volume")} ${label}">
    ${
@@ -58,7 +58,7 @@ function lane(i, side) {
   </div>`;
 }
 function lanes(i) {
-  return `<div class="console-body">${lane(i, 0)}${streaming() ? lane(i, 1) : ""}
+  return `<div class="console-body">${i === master() && walnut.active() ? walnut.gauges : ""}${lane(i, 0)}${streaming() ? lane(i, 1) : ""}
   ${streaming() && i !== master() ? `<button class="link" aria-label="${tr("linkLevels")} ${names[i]}" aria-pressed="${profile().linked[i]}" title="${tr("changeBothLevelsTogether")}">${icon("link", 14)}</button>` : ""}</div>`;
 }
 function masterStrip(outputs) {
@@ -300,6 +300,7 @@ const visibility = new IntersectionObserver((entries) => {
     entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
 });
 function cacheMixerControls() {
+  walnut.reset();
   lanesByBus = [[], []];
   meters = [];
   visibility.disconnect();
@@ -309,6 +310,7 @@ function cacheMixerControls() {
     lanesByBus[side][i] = {
       input: el.querySelector("input"),
       label: el.querySelector(".readout span"),
+      segments: el.querySelector(".segments"),
       rail: el.querySelector(".rail i"),
     };
     const channel = el.closest(".channel");
@@ -362,7 +364,9 @@ function paintLevel(side, i) {
   el.value = value;
   el.input.value = value;
   el.label.textContent = value;
+  if (el.segments) walnut.number(el.segments, value);
   el.rail.style.setProperty("--level", value + "%");
+  if (walnut.active()) el.rail.style.setProperty("--fraction", value / 100);
 }
 function showLevels() {
   for (const side of [0, 1])

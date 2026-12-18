@@ -737,6 +737,10 @@ const messages = {
     "Unassigned apps play directly. To send them to Game, set Fadewire Game as the Windows default.",
   ],
   shortcuts: ["Клавиши", "Shortcuts"],
+  walnutInfo: [
+    "Стрелки показывают уровень левого и правого каналов личного микса. Чтобы вернуть свою палитру, выберите светлую или тёмную тему.",
+    "The needles show left and right levels in your personal mix. Select Light or Dark to return to your saved palette.",
+  ],
   appearance: ["Вид", "Appearance"],
   app: ["Приложение", "App"],
   audioWillPauseBriefly: [

@@ -1,6 +1,6 @@
-# Verification · 0.12.16-alpha.38
+# Verification · 0.12.17-alpha.39
 
-Versions 0.9 to 0.12 are cumulative. Alpha 38 adds shared output selection under Master. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 39 adds the optional Walnut console and a dedicated backdrop for settings. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -8,6 +8,10 @@ Versions 0.9 to 0.12 are cumulative. Alpha 38 adds shared output selection under
 | 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+
+## Walnut
+
+[Console checks](../tests/walnut.cjs) cover live theme switching, palette preservation, stereo needle response, tray suspension, resizing, settings isolation and reload in two languages. Rust tests check the stereo measurements against the rendered buffer and verify that the audience mix cannot drive the needles. Metering uses the maximum block RMS on each side across personal outputs between UI polls. It is an indicator, not a standardized loudness measurement. Physical audio hardware and Windows GPU performance require desktop testing.
 
 ## Master output
 
