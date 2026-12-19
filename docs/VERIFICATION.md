@@ -1,6 +1,6 @@
-# Verification · 0.12.18-alpha.40
+# Verification · 0.12.19-alpha.41
 
-Versions 0.9 to 0.12 are cumulative. Alpha 40 brings the Master device menu to individual channels and the EQ panel. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 41 adds three application volume layouts and a visual picker. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -8,6 +8,10 @@ Versions 0.9 to 0.12 are cumulative. Alpha 40 brings the Master device menu to i
 | 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+
+## App volume
+
+[Volume tests](../tests/app-volume.cjs) exercise each preview, preference persistence, mute, dragging, wheel input, merging rapid changes, external volume changes and failed writes with a simulated bridge. On Windows, compare the affected session in Volume Mixer with the tile and verify the same executable on another endpoint stays unchanged. Test active and idle sessions and a device disconnect during a drag.
 
 ## Master output
 

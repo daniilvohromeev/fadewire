@@ -206,6 +206,33 @@ const messages = {
   ],
   noEvents: ["Событий пока нет", "No events yet"],
 
+  appLayout: ["Громкость приложений", "App volume"],
+  appTiles: ["Плитки", "Tiles"],
+  appRows: ["Строки", "Rows"],
+  appPopup: ["По клику", "On click"],
+  appTileHint: [
+    "Потяните полоску под названием. Нажмите на процент, чтобы выключить звук.",
+    "Drag the bar below the name. Click the percentage to mute.",
+  ],
+  appRowHint: [
+    "У каждого приложения есть ползунок и кнопка отключения звука.",
+    "Each app has its own slider and mute button.",
+  ],
+  appPopupHint: [
+    "Нажмите на плитку, чтобы открыть ползунок громкости.",
+    "Click a tile to open its volume slider.",
+  ],
+  appLevel: ["Громкость приложения", "App volume"],
+  appMute: ["Выключить звук", "Mute"],
+  appUnmute: ["Включить звук", "Unmute"],
+  err_appVolume: [
+    "Не удалось изменить громкость приложения в Windows",
+    "Could not adjust app volume in Windows",
+  ],
+  err_appGone: [
+    "Приложение больше не использует этот канал",
+    "This app is no longer using this channel",
+  ],
   rowsChoice: [
     "Каналы строками даже в широком окне",
     "Use rows in wide windows",

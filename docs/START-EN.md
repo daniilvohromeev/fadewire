@@ -29,6 +29,12 @@ Click a channel name to edit EQ and processing. The format line below the hardwa
 
 Enable Stream, click the broadcast icon for each channel to send, then add Fadewire Stream as a single audio input in OBS. Disable duplicate desktop and microphone capture. The top fader in each compact row controls the personal mix or mic to chat. The lower fader controls the audience feed. The chain links individual movements. Solo affects programs only. Use Settings → Stream for the stream format, chat balance and optional local OBS URL. Keep the URL private.
 
+## App volume
+
+Select Tiles, Rows or On click in Settings → Appearance → App volume. Scroll over an app in two-percentage-point steps and drag its name to move it. Use the percentage on a tile or the speaker button in a row to mute. In On click mode, open a tile for its slider and mute button. Escape dismisses the popover.
+
+This controls the app's Windows sessions on the displayed virtual endpoint before the personal and audience faders. Apps outside the mix and unidentified sessions have no volume controls. The layout preference is independent of audio profiles.
+
 ## Profiles and preferences
 
 The profile menu switches mixes. The pencil opens the editor. Copy a profile before experimenting. Delete requires confirmation. You can set an automatic profile for an active app. A muted microphone stays muted across switches.

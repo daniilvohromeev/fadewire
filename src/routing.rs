@@ -341,6 +341,8 @@ mod tests {
             endpoint: "Speakers".into(),
             has_signal: false,
             silenced: false,
+            volume: Some(100),
+            muted: false,
             app_id: id.into(),
         };
         let rows = [

@@ -146,6 +146,7 @@ function settingsBody(keepDraft = false) {
  <label class="field">${tr("interfaceScale")}<select id="ui-scale">${[90, 100, 110, 125, 150].map((v) => `<option value="${v}">${v}%</option>`).join("")}</select></label>
  <label class="field">${tr("reduceMotion")}<input type="checkbox" class="toggle" id="reduce-motion"></label>
  <label class="field">${tr("rowsChoice")}<input type="checkbox" class="toggle" id="prefer-rows"></label>
+ ${appVolume.settings()}
  <div class="field theme-field">
    <span id="theme-label">${tr("theme")}</span>
    <div class="theme-options" role="radiogroup" aria-labelledby="theme-label">
@@ -221,6 +222,7 @@ function settingsBody(keepDraft = false) {
   refreshSelection();
   bindDiagnostics();
   bindAppearance();
+  appVolume.bindSettings();
   bindStartup();
   $("#sound-settings").onclick = () => invoke("sound_settings").catch(notify);
   const guarded = async (action) => {

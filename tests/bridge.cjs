@@ -249,7 +249,20 @@ module.exports = async (page) => {
             await new Promise((r) => setTimeout(r, 140));
             return structuredClone(devices);
           }
-          if (key === "apps") return structuredClone(window.sessions);
+          if (key === "set_app_volume") {
+            (window.volumeWrites ??= []).push(args);
+            if (window.rejectVolume) throw "fw.err_appVolume";
+            for (const a of window.sessions)
+              if (a.app_id === args.appId && a.endpoint === args.endpoint) {
+                a.volume = args.volume ?? a.volume ?? 100;
+                a.muted = args.muted ?? a.muted ?? false;
+                a.silenced = a.muted || a.volume === 0;
+              }
+          }
+          if (key === "apps")
+            return structuredClone(
+              window.sessions.map((a) => ({ volume: 100, muted: false, ...a })),
+            );
           if (key === "shortcuts") {
             if (args.keys.includes("Ctrl+F10")) throw Error("Занято Windows");
             window.registered = structuredClone(args.keys);

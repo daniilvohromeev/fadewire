@@ -187,6 +187,7 @@ document.addEventListener("keydown", (event) => {
   }
 });
 function bank() {
+  appVolume.close();
   clearDrag();
   closeOutputMenu();
   const outputs = outputAssignments();
@@ -520,6 +521,7 @@ function renderTiles() {
     const c = profile().channels[i];
     const list = external ? outside : byChannel[i];
     const signature = JSON.stringify([
+      appVolume.layout,
       list.map((a) => [
         appKey(a),
         a.pid,
@@ -527,11 +529,18 @@ function renderTiles() {
         a.endpoint,
         a.active,
         a.pending,
+        appVolume.eligible(a, i),
       ]),
       !external && readySlot(c.slot),
       devices.system_default,
     ]);
-    if (box.dataset.signature === signature) return;
+    if (box.dataset.signature === signature) {
+      box
+        .querySelectorAll(".tile")
+        .forEach((tile, k) => appVolume.sync(tile.closest(".vol"), list[k]));
+      return;
+    }
+    if (box.querySelector(".vol.open")) appVolume.close();
     box.dataset.signature = signature;
     if (external)
       $(".outside-count").textContent = list.length > 1 ? list.length : "";
@@ -550,7 +559,8 @@ function renderTiles() {
             : external
               ? tr("windowsControlsTheVolumeDragTo")
               : tr("dragToChannel");
-          return `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="${tr("move")} ${name}${scope}" aria-description="${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
+          const tile = `<button type="button" class="tile ${app.pending ? "pending" : external ? "unmanaged" : app.active ? "" : "idle"}" aria-busy="${!!app.pending}" data-tile="${k}" style="--tint:${colorFor(app.name)}" aria-label="${tr("move")} ${name}${scope}" aria-description="${tip}">${icon("grip", 13)}<span>${name}</span></button>`;
+          return appVolume.wrap(tile, name, app, i);
         })
         .join("") ||
       (!text
@@ -562,6 +572,7 @@ function renderTiles() {
     if (empty) empty.onclick = () => openSettings("health");
     box.querySelectorAll(".tile").forEach((target, k) => {
       bindTile(target, list[k], i);
+      appVolume.bind(target, list[k]);
     });
   });
 }
@@ -569,8 +580,7 @@ function renderTiles() {
 // file drag. The real tile stays in place until the pointer is released.
 const tileKeys = new WeakMap();
 function bindTile(target, app, i) {
-  // A click only gives focus. Pointer release or a keyboard shortcut
-  // picks a concrete destination, without a second selection step.
+  // Movement and volume controls use separate pointer targets.
   target.setAttribute(
     "aria-keyshortcuts",
     "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown",
@@ -610,6 +620,7 @@ function bindTile(target, app, i) {
     d.y = e.clientY;
     if (!d.ghost) {
       if (Math.hypot(d.x - d.startX, d.y - d.startY) < 4) return;
+      appVolume.close();
       const rect = target.getBoundingClientRect();
       d.dx = d.startX - rect.left;
       d.dy = d.startY - rect.top;
@@ -632,6 +643,7 @@ function bindTile(target, app, i) {
     const dest = d.ghost && dropTarget(e.clientX, e.clientY, d.index);
     clearDrag();
     if (dest) moveSession(app, Number(dest.dataset.index));
+    else if (!d.ghost) appVolume.tileClick(target);
   };
   target.onlostpointercapture = target.onpointercancel = (e) => {
     if (dragging?.target === target && dragging.id === e.pointerId) clearDrag();

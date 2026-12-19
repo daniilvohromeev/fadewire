@@ -358,6 +358,7 @@ fn main() {
             status,
             diagnostics,
             apps,
+            sessions::set_app_volume,
             sound_settings,
             volume_settings,
             route_app,

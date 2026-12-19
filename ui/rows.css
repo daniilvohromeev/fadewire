@@ -13,11 +13,11 @@
       var(--count),
       minmax(var(--strip-width), 1fr)
     );
-  grid-template-rows: 36px 48px minmax(190px, 1fr) 98px;
+  grid-template-rows: 36px 48px minmax(190px, 1fr) 127px;
 }
 .desk:not(.rows) .assignment {
-  height: 98px;
-  min-height: 98px;
+  height: 127px;
+  min-height: 127px;
   padding: 8px 10px 5px;
 }
 .desk:not(.rows) .bus-title {
@@ -54,7 +54,7 @@
   --solo: 25px;
   --hgap: 8px;
   --caption-row: 42px;
-  --tile-height: 32px;
+  --tile-height: 42px;
   height: 100%;
   min-height: 0;
   max-width: 100%;
@@ -122,7 +122,7 @@
   min-height: 0;
   position: relative;
   grid-template-rows: var(--caption-row);
-  grid-auto-rows: minmax(112px, 1fr);
+  grid-auto-rows: minmax(122px, 1fr);
   grid-template-columns: minmax(0, 1fr);
   overflow-y: auto;
   overflow-x: hidden;
@@ -717,11 +717,11 @@
 }
 @media (max-width: 900px) and (min-height: 650px) {
   .desk.rows {
-    --tile-height: 53px;
+    --tile-height: 69px;
   }
   .desk.rows .programs,
   .desk.rows.streaming .programs {
-    grid-auto-rows: minmax(135px, 1fr);
+    grid-auto-rows: minmax(151px, 1fr);
   }
   .desk.rows .channel .tiles {
     flex-wrap: wrap;
