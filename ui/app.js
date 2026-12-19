@@ -656,8 +656,7 @@ function shortcut(i) {
 async function stop() {
   clearTimeout(timer);
   if (posting) await inFlight;
-  padToken++;
-  padState(null);
+  soundboard.reset();
 
   await invoke("stop");
   running = false;
@@ -706,6 +705,7 @@ async function poll() {
   try {
     const meters = !backgrounded() && !$("dialog[open]");
     const graph = activeGraph;
+    const padGeneration = soundboard.generation;
     const status = await invoke("status", { meters });
     if (!running || graph !== activeGraph) return;
     if (status.failed && !busy) {
@@ -725,7 +725,7 @@ async function poll() {
       await recoverAudio();
       return;
     }
-    if (!status.playing && activePad !== null) padState(null);
+    if (padGeneration === soundboard.generation) soundboard.status(status);
     if (status.drops !== drops) {
       drops = status.drops;
       footer();
@@ -764,7 +764,7 @@ $("#manage").onclick = () => {
   };
   $("#delete").disabled = data.profiles.length === 1;
   $("#issue").textContent = "";
-  $("dialog").show();
+  $("#profile-editor").show();
   $("#name").select();
 };
 function unique(name, except = -1) {
@@ -784,7 +784,7 @@ $("#rename").onclick = () => {
     profile().name = name;
     delete profile().stockName;
     save();
-    $("dialog").close();
+    $("#profile-editor").close();
     render();
   }
 };

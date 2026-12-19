@@ -29,6 +29,12 @@ Click a channel name to edit EQ and processing. The format line below the hardwa
 
 Enable Stream, click the broadcast icon for each channel to send, then add Fadewire Stream as a single audio input in OBS. Disable duplicate desktop and microphone capture. The top fader in each compact row controls the personal mix or mic to chat. The lower fader controls the audience feed. The chain links individual movements. Solo affects programs only. Use Settings → Stream for the stream format, chat balance and optional local OBS URL. Keep the URL private.
 
+## Soundboard
+
+Choose Side panel, Library or Bottom under Settings → Appearance → Soundboard. Open Sounds with the mixer running. Only me plays on the active main physical output even with the microphone off. Me + others also sends to the selected destinations. Others only skips local playback. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
+
+Star a sound to save it to Favorites. Listen to all always previews the current selection locally. Import clips up to 60 seconds and 32 MB each. Use the folder button to create a folder and the dots on a sound to move it. Removing a folder keeps the sounds. Number keys trigger visible pads, slash focuses search and Escape stops playback while the panel is open.
+
 ## App volume
 
 Select Tiles, Rows or On click in Settings → Appearance → App volume. Scroll over an app in two-percentage-point steps and drag its name to move it. Use the percentage on a tile or the speaker button in a row to mute. In On click mode, open a tile for its slider and mute button. Escape dismisses the popover.

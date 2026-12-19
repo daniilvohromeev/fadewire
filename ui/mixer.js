@@ -77,7 +77,7 @@ let channelOpen = false;
 // Match the room required by the three standard strips, master and inspector.
 const narrowDrawer = matchMedia("(max-width: 1149px), (max-height: 610px)");
 function drawerActive() {
-  return channelOpen || padsOpen;
+  return padsOpen ? soundboard.layout === "side" : channelOpen;
 }
 function syncDrawer() {
   const open = drawerActive(),
@@ -99,11 +99,13 @@ function syncDrawer() {
 }
 function drawPanel() {
   syncDrawer();
-  if (!drawerActive()) return;
   const panel = $(".editor");
-  panel.classList.toggle("soundboard", padsOpen);
-  if (padsOpen) drawPads();
-  else editor();
+  panel.classList.toggle(
+    "soundboard",
+    padsOpen && soundboard.layout === "side",
+  );
+  soundboard.mount();
+  if (!padsOpen && channelOpen) editor();
 }
 function ensureStripVisible() {
   if (!channelOpen || padsOpen || narrowDrawer.matches) return;
@@ -124,7 +126,7 @@ function ensureStripVisible() {
 function drawerFocus() {
   $(".editor").scrollTop = 0;
   requestAnimationFrame(ensureStripVisible);
-  if (narrowDrawer.matches)
+  if (narrowDrawer.matches && drawerActive())
     (padsOpen ? $("#pad-close") : $("#panel-close"))?.focus({
       preventScroll: true,
     });
@@ -139,6 +141,7 @@ function selectChannel(i) {
 }
 function closeDrawer() {
   const wasPads = padsOpen;
+  soundboard.hide();
   padsOpen = false;
   channelOpen = false;
   syncDrawer();

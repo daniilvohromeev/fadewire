@@ -74,24 +74,36 @@ const { pathToFileURL } = require("node:url");
       for (const [i, mode] of ["tiles", "rows", "popup"].entries()) {
         await click("#preferences-btn");
         await click("#tab-look");
-        assert.equal(await p.locator(".app-sample").count(), 3);
-        assert.ok(
-          await p.locator(".app-options").evaluate((group) => {
-            const rects = [...group.querySelectorAll(".app-sample")].map((s) =>
-              s.getBoundingClientRect(),
-            );
-            return rects.every(
-              (r, index) =>
-                r.width > 0 &&
-                r.height > 0 &&
-                r.top === rects[0].top &&
-                (!index || r.left > rects[index - 1].right),
-            );
-          }),
-        );
-        await p.locator(".app-options label").nth(i).click();
         assert.equal(
-          await p.locator(".app-options :checked").inputValue(),
+          await p
+            .locator("#app-layout-label + .app-options .app-sample")
+            .count(),
+          3,
+        );
+        assert.ok(
+          await p
+            .locator("#app-layout-label + .app-options")
+            .evaluate((group) => {
+              const rects = [...group.querySelectorAll(".app-sample")].map(
+                (s) => s.getBoundingClientRect(),
+              );
+              return rects.every(
+                (r, index) =>
+                  r.width > 0 &&
+                  r.height > 0 &&
+                  r.top === rects[0].top &&
+                  (!index || r.left > rects[index - 1].right),
+              );
+            }),
+        );
+        await p
+          .locator("#app-layout-label + .app-options label")
+          .nth(i)
+          .click();
+        assert.equal(
+          await p
+            .locator("#app-layout-label + .app-options :checked")
+            .inputValue(),
           mode,
         );
         hints.add(await p.locator("#app-layout-hint").innerText());

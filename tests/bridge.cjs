@@ -145,7 +145,16 @@ module.exports = async (page) => {
             return structuredClone(devices);
           }
           if (key === "stop") window.stops = (window.stops || 0) + 1;
-          if (key === "pad") window.padBytes = args.byteLength;
+          if (key === "pad") {
+            window.padBytes = Math.max(0, args.byteLength - 8);
+            window.padId = args.length
+              ? new DataView(args.buffer, args.byteOffset).getUint32(0, true)
+              : 0;
+            window.padMask = args[4] || 0;
+            (window.padCalls ??= []).push(window.padMask);
+            window.padPlaying = !!window.padBytes;
+          }
+          if (key === "pad_control") window.padControl = args;
           if (key === "retune_channel") {
             window.retunes = (window.retunes || 0) + 1;
             if (window.delayFormat)
@@ -372,6 +381,9 @@ module.exports = async (page) => {
             };
           if (key === "status")
             return {
+              pad_id: window.padId || 0,
+              playing: !!window.padPlaying,
+              pad_progress: window.padPlaying ? 0.35 : 1,
               peaks: [
                 [
                   0.56, 0.43, 0.21, 0.23, 0.13, 0.09, 0.04, 0.05, 0, 0, 0.7,

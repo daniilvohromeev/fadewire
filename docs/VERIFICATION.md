@@ -1,6 +1,6 @@
-# Verification · 0.12.19-alpha.41
+# Verification · 0.12.20-alpha.42
 
-Versions 0.9 to 0.12 are cumulative. Alpha 41 adds three application volume layouts and a visual picker. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 42 adds three soundboard layouts and independent clip destinations. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -8,6 +8,10 @@ Versions 0.9 to 0.12 are cumulative. Alpha 41 adds three application volume layo
 | 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+
+## Soundboard
+
+[Browser tests](../tests/soundboard.cjs) exercise all layouts, persistence, search, folders, favorites, playback controls and the private queue using simulated devices. [Audio tests](../src/audio.rs) inject a signal into each destination combination and check the monitor and both microphone queues. [Pad tests](../src/pads.rs) cover resampling, gain, pause, invalid payloads and mute. Verify timing, acoustic pickup and the virtual recording devices with a physical Windows machine before relying on them for live broadcasts.
 
 ## App volume
 

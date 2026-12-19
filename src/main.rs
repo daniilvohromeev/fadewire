@@ -226,6 +226,16 @@ fn pad(engine: State<'_, Engine>, request: tauri::ipc::Request<'_>) -> Result<()
     }
 }
 #[tauri::command]
+fn pad_control(
+    engine: State<'_, Engine>,
+    id: u32,
+    local: u8,
+    remote: u8,
+    paused: bool,
+) -> Result<(), String> {
+    engine.pad_control(id, local, remote, paused)
+}
+#[tauri::command]
 fn obs_url() -> String {
     bridge::url()
 }
@@ -337,6 +347,7 @@ fn main() {
             retune_channel,
             clip,
             pad,
+            pad_control,
             obs_url,
             control::midi,
             control::midi_ports,

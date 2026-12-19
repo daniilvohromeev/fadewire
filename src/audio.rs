@@ -20,7 +20,10 @@ pub use crate::{
     endpoints::{Devices, enumerate as devices},
     routes::Routes,
 };
-use crate::{pads::Pads, usb};
+use crate::{
+    pads::{self, Pads},
+    usb,
+};
 #[derive(Default)]
 pub struct Engine {
     pub hub: Arc<usb::Hub>,
@@ -38,6 +41,8 @@ struct Shared {
     echo_reference: bool,
 
     pads: Pads,
+    monitor_rate: AtomicU32,
+    has_stream: bool,
 
     failed: Arc<AtomicBool>,
     drops: AtomicU32,
@@ -130,6 +135,8 @@ pub struct Status {
     peaks: [Vec<f32>; 2],
 
     playing: bool,
+    pad_id: u32,
+    pad_progress: f32,
 
     failed: bool,
     drops: u32,
@@ -304,12 +311,23 @@ impl Tap {
         x
     }
 }
+#[cfg(test)]
 fn mixer(
+    channels: usize,
+    bus: usize,
+    taps: Vec<Tap>,
+    shared: Arc<Shared>,
+    reference: Option<Producer<Frame>>,
+) -> impl FnMut(&mut [f32]) + Send + 'static {
+    output_mixer(channels, bus, taps, shared, reference, 0)
+}
+fn output_mixer(
     channels: usize,
     bus: usize,
     mut taps: Vec<Tap>,
     shared: Arc<Shared>,
     mut reference: Option<Producer<Frame>>,
+    monitor_rate: u32,
 ) -> impl FnMut(&mut [f32]) + Send + 'static {
     let mut limiter = Limiter::default();
     let mut peaks = vec![0f32; (shared.mic + 1) * 2];
@@ -404,6 +422,9 @@ fn mixer(
                 }
                 t.reset();
             }
+        }
+        if monitor_rate != 0 && bus == 0 {
+            shared.pads.monitor(data, channels, monitor_rate);
         }
         for frame in data.chunks_exact_mut(channels) {
             // The UI scales the individual gains. Never multiply a second time.
@@ -514,13 +535,21 @@ impl ChannelInput {
                     x = v.run(x);
                 }
                 let mut y = self.proc.run(x, &control.filters[self.i]);
+                let mut stream_frame = y;
                 if is_mic {
-                    let s = pad();
+                    let [chat, stream] = pad();
+                    stream_frame = y.map(|sample| {
+                        if control.mic_off {
+                            0.
+                        } else {
+                            (sample + stream).clamp(-1., 1.)
+                        }
+                    });
                     for sample in &mut y {
                         *sample = if control.mic_off {
                             0.
                         } else {
-                            (*sample + s).clamp(-1., 1.)
+                            (*sample + chat).clamp(-1., 1.)
                         };
                     }
                     for k in 0..2 {
@@ -538,6 +567,8 @@ impl ChannelInput {
                     // captured while this channel was excluded from the stream.
                     let frame = if sink.broadcast && control.gain[1][self.i] == 0. {
                         [0.; 2]
+                    } else if sink.broadcast {
+                        stream_frame
                     } else {
                         y
                     };
@@ -585,6 +616,20 @@ struct Streams {
 struct Worker {
     stop: std::sync::mpsc::Sender<()>,
     handle: std::thread::JoinHandle<()>,
+}
+impl Shared {
+    fn pad_routes(&self, control: &Compiled) -> u8 {
+        let mut flags = pads::LOCAL;
+        if self.has_mic && !control.mic_off {
+            if control.gain[0][self.mic] > 0. {
+                flags |= pads::CHAT;
+            }
+            if self.has_stream && control.gain[1][self.mic] > 0. {
+                flags |= pads::STREAM;
+            }
+        }
+        flags
+    }
 }
 impl Engine {
     pub fn start(&self, r: Routes, m: Mix) -> Response<crate::routes::Opened> {
@@ -684,6 +729,8 @@ impl Engine {
             has_mic: !r.microphone.is_empty(),
 
             pads: Default::default(),
+            monitor_rate: 0.into(),
+            has_stream: !r.stream.is_empty(),
 
             failed: failed.clone(),
             drops: 0.into(),
@@ -746,7 +793,14 @@ impl Engine {
                 .lock()
                 .map_err(err)?
                 .push(output.clone());
-            let mut mix_output = mixer(channels, bus, taps, shared.clone(), reference);
+            let monitor_rate = if bus == 0 && name == r.monitor {
+                shared.monitor_rate.store(rate, Relaxed);
+                rate
+            } else {
+                0
+            };
+            let mut mix_output =
+                output_mixer(channels, bus, taps, shared.clone(), reference, monitor_rate);
             let render = move |block: &mut [f32]| {
                 let start = std::time::Instant::now();
                 mix_output(block);
@@ -818,14 +872,12 @@ impl Engine {
                 return Err("fw.err_restart".into());
             }
             processing.check(&s.mix.load().processing, s.echo_reference)?;
-            if m.mic_off || m.buses[0].muted[s.mic] {
-                s.pads.stop();
-            }
-
-            s.mix.store(Arc::new(Compiled {
+            let next = Compiled {
                 processing: Arc::new(processing),
                 ..Compiled::new(&m)
-            }));
+            };
+            s.pads.restrict(s.pad_routes(&next));
+            s.mix.store(Arc::new(next));
         }
         Ok(())
     }
@@ -854,6 +906,7 @@ impl Engine {
             }
             next.gain[bus][index] = level * next.weights[bus][index];
         }
+        s.pads.restrict(s.pad_routes(&next));
         s.mix.store(Arc::new(next));
         Ok(())
     }
@@ -865,10 +918,16 @@ impl Engine {
 
             return Ok(());
         }
-        if !s.has_mic || s.mix.load().gain[0][s.mic] == 0. {
-            return Err("fw.err_micLevel".into());
-        }
-        s.pads.load(pcm)
+        s.pads.load(
+            pcm,
+            s.monitor_rate.load(Relaxed),
+            s.pad_routes(&s.mix.load()),
+        )
+    }
+    pub fn pad_control(&self, id: u32, local: u8, remote: u8, paused: bool) -> Response<()> {
+        let active = self.active.lock().map_err(err)?;
+        let s = active.as_ref().ok_or("fw.err_startMixer")?;
+        s.pads.adjust(id, local, remote, paused)
     }
     pub fn clip(&self, start: bool) -> Response<Vec<u8>> {
         let guard = self.active.lock().map_err(err)?;
@@ -887,6 +946,7 @@ impl Engine {
         let Some(s) = active.as_ref() else {
             return Ok(Status::default());
         };
+        let (pad_id, pad_progress) = s.pads.status();
         Ok(Status {
             peaks: std::array::from_fn(|b| {
                 if !meters {
@@ -901,7 +961,9 @@ impl Engine {
                     .collect()
             }),
 
-            playing: s.pads.playing(),
+            playing: pad_progress < 1.,
+            pad_id,
+            pad_progress,
 
             failed: s.failed.load(Relaxed),
             drops: s.drops.load(Relaxed),
@@ -923,6 +985,8 @@ mod tests {
             echo_reference: true,
 
             pads: Default::default(),
+            monitor_rate: 48000.into(),
+            has_stream: true,
 
             failed: Arc::new(false.into()),
             drops: 0.into(),
@@ -1032,12 +1096,13 @@ mod tests {
             i: 4,
             tx: vec![tx, tx2]
                 .into_iter()
-                .map(|queue| Sink {
+                .enumerate()
+                .map(|(index, queue)| Sink {
                     stats: Default::default(),
                     missed: 0,
                     queue,
                     on_demand: false,
-                    broadcast: false,
+                    broadcast: index == 1,
                 })
                 .collect(),
             shared: shared.clone(),
@@ -1049,15 +1114,47 @@ mod tests {
             phase: 0.,
             last: [0.; 8],
         };
-        shared.pads.load(&0.25f32.to_le_bytes()).unwrap();
+        shared
+            .pads
+            .load(&pads::packet(6, &0.25f32.to_le_bytes()), 48000, 7)
+            .unwrap();
         input.feed(&[0.], 1);
         assert_eq!(rx.pop().unwrap(), [0.25; 2]);
         assert_eq!(rx2.pop().unwrap(), [0.25; 2]);
         assert_eq!(f32::from_bits(shared.peaks[0][8].load(Relaxed)), 0.25);
+        // Local-only playback must never be copied into either uplink.
+        for mask in 1..=7 {
+            shared
+                .pads
+                .load(&pads::packet(mask, &0.25f32.to_le_bytes()), 48000, 7)
+                .unwrap();
+            let mut monitor = [0.; 2];
+            let mut other = [0.; 2];
+            output_mixer(2, 0, vec![], shared.clone(), None, 0)(&mut other);
+            output_mixer(2, 0, vec![], shared.clone(), None, 48000)(&mut monitor);
+            input.feed(&[0.], 1);
+            assert_eq!(other, [0.; 2]);
+            assert_eq!(
+                monitor,
+                [if mask & pads::LOCAL != 0 { 0.25 } else { 0. }; 2]
+            );
+            assert_eq!(
+                rx.pop().unwrap(),
+                [if mask & pads::CHAT != 0 { 0.25 } else { 0. }; 2]
+            );
+            assert_eq!(
+                rx2.pop().unwrap(),
+                [if mask & pads::STREAM != 0 { 0.25 } else { 0. }; 2]
+            );
+        }
         let mut m = crate::dsp::tests::mix();
         m.mic_off = true;
         shared.mix.store(Arc::new(Compiled::new(&m)));
-        shared.pads.load(&0.25f32.to_le_bytes()).unwrap();
+        assert_eq!(shared.pad_routes(&shared.mix.load()), pads::LOCAL);
+        shared
+            .pads
+            .load(&pads::packet(6, &0.25f32.to_le_bytes()), 48000, 7)
+            .unwrap();
         input.feed(&[1.], 1);
         assert_eq!(rx.pop().unwrap(), [0.; 2]);
     }
@@ -1075,12 +1172,13 @@ mod tests {
             i: 4,
             tx: vec![mic, obs]
                 .into_iter()
-                .map(|queue| Sink {
+                .enumerate()
+                .map(|(i, queue)| Sink {
                     stats: Default::default(),
                     missed: 0,
                     queue,
                     on_demand: true,
-                    broadcast: false,
+                    broadcast: i == 1,
                 })
                 .collect(),
             proc: Processor::default(),
@@ -1107,7 +1205,10 @@ mod tests {
             None,
         );
         let samples: Vec<_> = (0..4800).flat_map(|_| 0.1f32.to_le_bytes()).collect();
-        shared.pads.load(&samples).unwrap();
+        shared
+            .pads
+            .load(&pads::packet(6, &samples), 48000, 7)
+            .unwrap();
         source.feed(&[0.3; 4800], 1);
         let mut out = [0.; 4096];
         direct(&mut out);
