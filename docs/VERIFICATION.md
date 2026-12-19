@@ -1,6 +1,6 @@
-# Verification · 0.12.20-alpha.42
+# Verification · 0.12.21-alpha.43
 
-Versions 0.9 to 0.12 are cumulative. Alpha 42 adds three soundboard layouts and independent clip destinations. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 43 adds drag-and-drop folder moves and removal of built-in sounds. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -10,6 +10,8 @@ Versions 0.9 to 0.12 are cumulative. Alpha 42 adds three soundboard layouts and 
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
 
 ## Soundboard
+
+[Sound management tests](../tests/sound-management.cjs) cover drag cancellation, scrolling to additional folders, absence of playback during a move, persistence across reloads, deletion during playback, empty collections and recovery of built-ins in both languages.
 
 [Browser tests](../tests/soundboard.cjs) exercise all layouts, persistence, search, folders, favorites, playback controls and the private queue using simulated devices. [Audio tests](../src/audio.rs) inject a signal into each destination combination and check the monitor and both microphone queues. [Pad tests](../src/pads.rs) cover resampling, gain, pause, invalid payloads and mute. Verify timing, acoustic pickup and the virtual recording devices with a physical Windows machine before relying on them for live broadcasts.
 

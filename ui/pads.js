@@ -41,7 +41,8 @@ const soundboard = (() => {
  <svg class="app-sample" viewBox="0 0 124 51" aria-hidden="true">${previews[i]}</svg><span>${names[i]}</span></label>`,
    )
    .join("")}</div>
- <p id="sd-hint" class="hint" aria-live="polite">${hint()}</p></div>`;
+ <p id="sd-hint" class="hint" aria-live="polite">${hint()}</p>
+ ${removed.size ? `<button type="button" id="sd-restore">${tr("sdRestore")}</button>` : ""}</div>`;
   }
   function hint() {
     return [tr("sdSideHint"), tr("sdLibHint"), tr("sdDeckHint")][
@@ -49,6 +50,11 @@ const soundboard = (() => {
     ];
   }
   function bindSettings() {
+    const restore = $("#sd-restore");
+    if (restore)
+      restore.onclick = () => {
+        if (restoreDefaults()) restore.remove();
+      };
     for (const input of $$("input[name=sound-layout]"))
       input.onchange = () => {
         if (!input.checked) return;
@@ -90,6 +96,33 @@ const soundboard = (() => {
     token = 0,
     loading = false;
   const metaKey = "fadewire.padLibrary";
+  // Negative IDs are shipped sounds, not records in the user's IndexedDB.
+  const removedKey = "fadewire.removedPads";
+  const removed = new Set();
+  try {
+    for (const id of JSON.parse(localStorage.getItem(removedKey) || "[]"))
+      if (Number.isInteger(id) && id < 0) removed.add(id);
+  } catch {}
+  function restoreDefaults() {
+    try {
+      localStorage.removeItem(removedKey);
+    } catch {
+      notify(tr("couldNotSaveYourProfileCheck"));
+      return false;
+    }
+    removed.clear();
+    if (ready)
+      ready.then(() => {
+        for (const s of sounds())
+          if (!record(s.id))
+            addRecord(s.id, s.name, s.duration, peaksOf(synth(s)));
+        db.sort((a, b) => (a.id < 0 && b.id < 0 ? b.id - a.id : a.id - b.id));
+        if (!record(current)) current = db[0].id;
+        saveBank();
+        chooseCat("all");
+      });
+    return true;
+  }
   function saveBank() {
     const clips = db.map(({ id, star, folder, peaks, name, len }) => ({
       id,
@@ -102,8 +135,10 @@ const soundboard = (() => {
         metaKey,
         JSON.stringify({ clips, groups, last, gain, remote }),
       );
+      return true;
     } catch {
       notify(tr("couldNotSaveYourProfileCheck"));
+      return false;
     }
   }
   function peaksOf(pcm) {
@@ -127,7 +162,7 @@ const soundboard = (() => {
       name,
       len,
       peaks,
-      tone: db.length % 8,
+      tone: id < 0 ? (-id - 1) % 8 : id % 8,
       folder: groups[old?.folder] ? old.folder : 0,
       star: !!old?.star,
     });
@@ -150,7 +185,14 @@ const soundboard = (() => {
     if (Number.isFinite(data.remote)) remote = clamp(data.remote, 0, 1);
     db = [];
     for (const s of sounds())
-      addRecord(s.id, s.name, s.duration, peaksOf(synth(s)), cached.get(s.id));
+      if (!removed.has(s.id))
+        addRecord(
+          s.id,
+          s.name,
+          s.duration,
+          peaksOf(synth(s)),
+          cached.get(s.id),
+        );
     const ids = await padsTransaction("readonly", (s) => s.getAllKeys());
     for (const id of ids) {
       const old = cached.get(id);
@@ -161,6 +203,7 @@ const soundboard = (() => {
         if (row) addRecord(id, row.name, row.duration, peaksOf(row.pcm), old);
       }
     }
+    current = db[0]?.id ?? null;
     last = (Array.isArray(data.last) ? data.last : [])
       .filter((id) => record(id))
       .slice(0, 30);
@@ -265,6 +308,7 @@ const soundboard = (() => {
     if (t) t.textContent = time(elapsed);
   }
   function hide() {
+    cancelDrag();
     if (!root.isConnected) return;
     stop(false);
     closeMenu();
@@ -543,6 +587,7 @@ const soundboard = (() => {
     return `<div class="sd-switches"><span>${tr("sdWhoHearsIt")}</span>${[tr("sdMe"), tr("sdChat"), tr("sdStream")].map((t, i) => HTML("bus-" + i, ic(["headphones", "chat", "stream"][i], 17) + t + (out[i] ? ic("check", 13) : ""), out[i] ? "lit" : "", `aria-pressed="${out[i]}"`)).join("")}<span class="sd-caption">${types()[mode]}</span></div>`;
   }
   function player() {
+    if (!db.length) return "";
     const s = record(current) || db[0],
       m = playing ? playingMode : view === 2 ? 0 : mode;
     return `<div class="sd-player" style="--tone:var(--pad${s.tone})">
@@ -557,7 +602,7 @@ const soundboard = (() => {
       chosen = s.id === current;
     return `<div class="sd-pad ${chosen ? "selected" : ""}" data-id="${s.id}" style="--tone:var(--pad${s.tone})">
  ${HTML("sound-" + s.id, `<div class="sd-padtop"><kbd>${i + 1}</kbd>${ic(hot ? "stop" : "play", 14, hot)}</div>${wave(s, view === 1 ? 30 : 37)}<span class="sd-padname">${esc(s.name)}</span><small>${sec(s.len)}</small>`, "sd-trigger", `data-sound="${s.id}" title="${esc(s.name)} · ${types()[mode]}"`)}
- ${star(s)}${tag("move-" + s.id, "dots", "sd-more", tr("sdMoveToFolder"))}</div>`;
+ ${star(s)}${tag("move-" + s.id, "dots", "sd-more", tr("sdManageClip"))}</div>`;
   }
   function row(s) {
     const hot = playing && s.id === current;
@@ -578,7 +623,7 @@ const soundboard = (() => {
      ),
    )
    .join("")}
- ${tag("move-" + s.id, "dots", "sd-more", tr("sdMoveToFolder"))}</div>`;
+ ${tag("move-" + s.id, "dots", "sd-more", tr("sdManageClip"))}</div>`;
   }
   function sidebar() {
     return `<aside class="sd-side">${categories.map((x, i) => HTML("cat-" + x, ic(glyphs[i], 17, i === 1 && category === "fav") + (i ? labels()[i] : tr("sdAllSounds")) + `<b>${[db.length, total(), last.length][i]}</b>`, category === x ? "picked" : "")).join("")}
@@ -613,7 +658,7 @@ const soundboard = (() => {
         : "";
     const body =
       part.map(view === 2 ? row : tile).join("") ||
-      `<div class="sd-empty">${tr("sdEmpty")}</div>`;
+      `<div class="sd-empty">${tr("sdEmpty")}${!db.length && removed.size ? HTML("restore", tr("sdRestore"), "listen") : ""}</div>`;
     if (view === 2)
       return `<div class="sd-table"><div class="sd-columns"><span>${tr("sdName")}</span><span>${tr("sdLength")}</span><span>${tr("sdOnlyMe")}</span><span>${tr("sdMeOthers")}</span><span>${tr("sdOthersOnly")}</span></div><div class="sd-list">${body}</div></div>`;
     return `<div class="sd-grid">${body}</div>${pager}`;
@@ -631,7 +676,8 @@ const soundboard = (() => {
       );
   }
   function draw(keep = false) {
-    if (!root.isConnected || !db.length) return;
+    cancelDrag();
+    if (!root.isConnected) return;
     const gridScroll = q(".sd-grid")?.scrollLeft || 0;
     const wallScroll = q(".sd-content")?.scrollTop || 0;
     const sideScroll = q(".sd-side")?.scrollLeft || 0;
@@ -665,14 +711,189 @@ const soundboard = (() => {
     }
     if (q(".sd-side")) q(".sd-side").scrollLeft = sideScroll;
     q('[data-act="close"]').id = "pad-close";
-    q('[data-act="stop"]').id = "pad-stop";
     q('[data-act="import"]').id = "pad-add";
+    if (!db.length) return;
+    if (!record(current)) current = db[0].id;
+    q('[data-act="stop"]').id = "pad-stop";
     const bar = q(".sd-progress");
     bar.style.setProperty(
       "--pos",
       (elapsed / (record(current) || db[0]).len) * 100 + "%",
     );
   }
+
+  function moveSound(id, index) {
+    const clip = record(id);
+    if (!clip || !groups[index]) return;
+    if (clip.folder !== index) {
+      const previous = clip.folder;
+      clip.folder = index;
+      if (!saveBank()) {
+        clip.folder = previous;
+        return;
+      }
+    }
+    draw(true);
+    toast(tr("sdFolder") + " · " + groups[index]);
+  }
+
+  // Capture on the original control so a short click still plays normally.
+  // After the threshold, the release belongs to the drag, even on cancellation.
+  let drag = null,
+    blockClick = false;
+  root.addEventListener("pointerdown", (e) => {
+    const source = e.target.closest("[data-id]");
+    if (
+      !source ||
+      drag ||
+      !e.isPrimary ||
+      e.button !== 0 ||
+      e.target.closest(".sd-star,.sd-more")
+    )
+      return;
+    const handle = e.target.closest("button") || source;
+    handle.setPointerCapture(e.pointerId);
+    drag = {
+      source,
+      handle,
+      pointer: e.pointerId,
+      id: Number(source.dataset.id),
+      x: e.clientX,
+      y: e.clientY,
+    };
+  });
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!blockClick || !e.detail) return;
+      blockClick = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      blockClick = false;
+    },
+    true,
+  );
+  function beginDrag(d) {
+    blockClick = true;
+    closeMenu();
+    d.source.classList.add("sd-lifted");
+    root.classList.add("sd-dragging");
+    d.ghost = document.createElement("div");
+    d.ghost.className = "sd-ghost";
+    d.ghost.setAttribute("aria-hidden", "true");
+    d.ghost.innerHTML =
+      ic("aux", 17) + "<span>" + esc(record(d.id).name) + "</span>";
+    d.ghost.style.setProperty(
+      "--tone",
+      d.source.style.getPropertyValue("--tone"),
+    );
+    document.body.append(d.ghost);
+    if (groups.length === 1) {
+      toast(tr("sdNewFirst"));
+      return;
+    }
+    if (view === 2) {
+      d.rack = q(".sd-side");
+      // In compact windows the folder list follows the collection tabs.
+      if (d.rack.scrollWidth > d.rack.clientWidth)
+        d.rack
+          .querySelector('[data-act="group-0"]')
+          ?.scrollIntoView({ block: "nearest", inline: "start" });
+    } else {
+      const tray = document.createElement("div");
+      tray.className = "sd-droptray";
+      tray.innerHTML = `<strong>${tr("sdDropHere")}</strong><div>${groups.map((g, i) => HTML("group-" + i, ic("folder") + `<span>${esc(g)}</span>`)).join("")}</div>`;
+      root.append(tray);
+      const r = root.getBoundingClientRect();
+      // Keep the drop area over the toolbar and away from the original pad.
+      tray.style.top = root.scrollTop + (view === 1 ? 52 : 5) + "px";
+      tray.style.maxHeight =
+        Math.min(r.height - 63, view === 1 ? 170 : 98) + "px";
+      d.tray = tray;
+      d.rack = tray.lastElementChild;
+    }
+    d.rack
+      .querySelector(`[data-act="group-${record(d.id).folder}"]`)
+      ?.classList.add("sd-origin");
+  }
+  function dragTarget(d) {
+    const target = document
+      .elementFromPoint(d.x, d.y)
+      ?.closest('[data-act^="group-"]');
+    return target && d.rack?.contains(target) ? target : null;
+  }
+  function hoverFolder(d) {
+    cancelAnimationFrame(d.frame);
+    if (d !== drag || !d.rack) return;
+    const target = dragTarget(d);
+    if (target !== d.target) {
+      d.target?.classList.remove("sd-hover");
+      d.target = target;
+      target?.classList.add("sd-hover");
+    }
+    const r = d.rack.getBoundingClientRect();
+    if (d.x < r.left || d.x > r.right || d.y < r.top || d.y > r.bottom) return;
+    const horizontal = d.rack.scrollWidth > d.rack.clientWidth;
+    const offset = horizontal ? d.x - r.left : d.y - r.top;
+    const size = horizontal ? r.width : r.height;
+    const speed = offset < 16 ? -6 : offset > size - 16 ? 6 : 0;
+    const axis = horizontal ? "scrollLeft" : "scrollTop";
+    const before = d.rack[axis];
+    if (speed) d.rack[axis] += speed;
+    if (before !== d.rack[axis])
+      d.frame = requestAnimationFrame(() => hoverFolder(d));
+  }
+  root.addEventListener("pointermove", (e) => {
+    const d = drag;
+    if (!d || d.pointer !== e.pointerId) return;
+    if (!d.ghost) {
+      if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+      beginDrag(d);
+    }
+    d.x = e.clientX;
+    d.y = e.clientY;
+    const left =
+      d.x + 12 + d.ghost.offsetWidth < innerWidth
+        ? d.x + 12
+        : d.x - d.ghost.offsetWidth - 12;
+    d.ghost.style.transform = `translate3d(${left}px,${Math.min(d.y + 10, innerHeight - 42)}px,0)`;
+    hoverFolder(d);
+  });
+  function cancelDrag() {
+    const d = drag;
+    if (!d) return;
+    drag = null;
+    cancelAnimationFrame(d.frame);
+    d.ghost?.remove();
+    d.tray?.remove();
+    d.target?.classList.remove("sd-hover");
+    q(".sd-origin")?.classList.remove("sd-origin");
+    d.source.classList.remove("sd-lifted");
+    root.classList.remove("sd-dragging");
+    if (d.handle.hasPointerCapture(d.pointer))
+      d.handle.releasePointerCapture(d.pointer);
+  }
+  root.addEventListener("pointerup", (e) => {
+    const d = drag;
+    if (!d || d.pointer !== e.pointerId) return;
+    d.x = e.clientX;
+    d.y = e.clientY;
+    const destination = d.ghost && dragTarget(d);
+    cancelDrag();
+    if (destination) moveSound(d.id, Number(destination.dataset.act.slice(6)));
+  });
+  for (const name of ["pointercancel", "lostpointercapture"])
+    root.addEventListener(name, (e) => {
+      if (drag?.pointer === e.pointerId) cancelDrag();
+    });
+  window.addEventListener("blur", cancelDrag);
+  window.addEventListener("resize", cancelDrag);
 
   function closeMenu() {
     menu?.remove();
@@ -732,13 +953,10 @@ const soundboard = (() => {
     place();
     function set(i) {
       if (move) {
-        record(moveId).folder = i;
-        saveBank();
-        draw(true);
-        toast(tr("sdFolder") + " · " + groups[i]);
+        moveSound(moveId, i);
       } else chooseCat(i);
     }
-    if (move && moveId > 0)
+    if (move)
       menu.insertAdjacentHTML(
         "beforeend",
         HTML("delete", ic("trash") + tr("deleteSound"), "danger"),
@@ -765,16 +983,24 @@ const soundboard = (() => {
           return;
         }
         if (a === "delete") {
-          if (current === moveId || queue.includes(moveId)) stop(false);
+          if (loading || current === moveId || queue.includes(moveId))
+            stop(false);
+          item.disabled = true;
           try {
-            await padsTransaction("readwrite", (s) => s.delete(moveId));
+            if (moveId < 0) {
+              localStorage.setItem(
+                removedKey,
+                JSON.stringify([...removed, moveId]),
+              );
+              removed.add(moveId);
+            } else await padsTransaction("readwrite", (s) => s.delete(moveId));
           } catch (err) {
             reportError(err);
             return;
           }
           db = db.filter((s) => s.id !== moveId);
           last = last.filter((id) => id !== moveId);
-          if (current === moveId) current = -1;
+          if (current === moveId) current = db[0]?.id ?? null;
         } else {
           const index = category;
           groups.splice(index, 1);
@@ -841,6 +1067,7 @@ const soundboard = (() => {
     const [, action, v, k] =
       button.dataset.act.match(/^([a-z]+)(?:-(-?\d+|[a-z]+))?(?:-(\d+))?$/) ||
       [];
+    if (action === "restore") return restoreDefaults();
     if (action === "folders") return folderMenu(button);
     if (action === "new") return folderMenu(button);
     if (action === "move") return folderMenu(button, +v);
@@ -969,7 +1196,6 @@ const soundboard = (() => {
       if (
         !padsOpen ||
         !root.isConnected ||
-        !db.length ||
         $("dialog[open]:not(#sound-library)") ||
         e.ctrlKey ||
         e.metaKey ||
@@ -977,6 +1203,14 @@ const soundboard = (() => {
         e.repeat
       )
         return;
+      if (drag) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          cancelDrag();
+        }
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();

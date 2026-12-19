@@ -793,6 +793,13 @@ const messages = {
   ],
   sdRemoveFromFavorites: ["Убрать из избранного", "Remove from favorites"],
   sdFolderAlreadyExists: ["Такая папка уже есть", "Folder already exists"],
+  sdRestore: ["Вернуть встроенные звуки", "Restore built-in sounds"],
+  sdManageClip: ["Переместить или удалить звук", "Move or delete sound"],
+  sdDropHere: ["Перетащите звук в папку", "Drop sound into a folder"],
+  sdNewFirst: [
+    "Сначала создайте папку кнопкой с плюсом",
+    "Create a folder with the plus button first",
+  ],
   sdMoveToFolder: ["Переместить в папку", "Move to folder"],
   sdCloseSoundboard: ["Закрыть саундпад", "Close soundboard"],
   sdListenToAll: ["Прослушать все", "Listen to all"],
