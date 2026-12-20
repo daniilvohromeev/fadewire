@@ -21,6 +21,12 @@ Adjust a level by clicking or dragging its slider, or scroll over a channel. No 
 
 The controls are clickable inside the window. Use a borderless window if exclusive fullscreen hides the overlay. Games that capture the cursor may require opening an in-game menu. Me and Live select the faders. The top channel button controls personal playback or mic to chat. The antenna sends that channel to the audience independently of the selected fader bank. A colored antenna means enabled. An outlined muted antenna means the send is enabled but suppressed. Hover for details. Masters exclude the microphone.
 
+### Fullscreen games
+
+If the overlay is only visible after Alt+Tab, invoke its shortcut during a match. Check Settings → Appearance → Overlay for the last fullscreen application. Game properties opens the Windows properties dialog for that executable when available. Under Compatibility, check whether “Disable fullscreen optimizations” is selected. If so, try clearing it, apply and restart the game. Fadewire does not change Windows compatibility settings itself.
+
+For League of Legends, selecting LeagueClientUx.exe for automatic display also matches the game process League of Legends.exe. Check compatibility on the actual match executable under Game. True exclusive presentation can bypass desktop windows. Use borderless mode if the game still hides the panel.
+
 ## Audio controls
 
 Settings → Audio → App assignments remembers successful moves per profile on this PC. Fadewire attempts to restore each active executable once when it appears or when switching profiles. An explicit unrelated Windows route takes precedence. Forget removes the rule without changing the current Windows output. Rules are excluded from profile exports.

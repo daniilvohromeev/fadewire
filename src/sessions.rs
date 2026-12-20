@@ -30,7 +30,7 @@ fn executable_identity(path: &str) -> (String, String) {
     )
 }
 #[cfg(windows)]
-pub(crate) fn identity(pid: u32) -> Option<(String, String)> {
+pub(crate) fn image_path(pid: u32) -> Option<String> {
     use windows::{
         Win32::{Foundation::CloseHandle, System::Threading::*},
         core::PWSTR,
@@ -49,8 +49,11 @@ pub(crate) fn identity(pid: u32) -> Option<(String, String)> {
         let _ = CloseHandle(proc);
         result.ok()?;
     }
-    let path = String::from_utf16_lossy(&path[..len as usize]);
-    Some(executable_identity(&path))
+    String::from_utf16(&path[..len as usize]).ok()
+}
+#[cfg(windows)]
+fn identity(pid: u32) -> Option<(String, String)> {
+    image_path(pid).map(|path| executable_identity(&path))
 }
 #[cfg(not(windows))]
 pub fn sessions() -> Result<Vec<Session>, String> {

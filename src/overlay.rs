@@ -1,92 +1,85 @@
 //! A desktop tool window. Automatic display never takes focus from a game.
 #[cfg(windows)]
+mod fullscreen;
+#[cfg(windows)]
 mod native_frame;
 
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
-#[derive(Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 pub struct Target {
     name: String,
     id: String,
     origin: [i32; 2],
+    extent: [i32; 2],
+    exclusive: bool,
+    optimization_disabled: bool,
+    properties: bool,
 }
 
 #[cfg(any(windows, test))]
 fn covers_display(client: [i32; 4], monitor: [i32; 4]) -> bool {
-    client.iter().zip(monitor).all(|(a, b)| a.abs_diff(b) <= 2)
+    // A scaled or oversized game surface may extend past the monitor edges.
+    // Do not mistake maximized desktop windows with a title bar for fullscreen.
+    let margin = (((monitor[2] - monitor[0]).min(monitor[3] - monitor[1])) / 200).clamp(2, 12);
+    client[0] <= monitor[0] + margin
+        && client[1] <= monitor[1] + margin
+        && client[2] >= monitor[2] - margin
+        && client[3] >= monitor[3] - margin
+}
+
+#[derive(Default)]
+pub struct Watch {
+    #[cfg(windows)]
+    cancel: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
 }
 
 #[tauri::command]
 pub fn overlay_target() -> Option<Target> {
+    #[cfg(windows)]
+    {
+        fullscreen::foreground(None).map(|f| f.target)
+    }
     #[cfg(not(windows))]
     {
         None
     }
+}
+
+#[tauri::command]
+pub fn watch_overlay(
+    app: tauri::AppHandle,
+    watch: tauri::State<'_, Watch>,
+    enabled: bool,
+) -> Result<bool, String> {
     #[cfg(windows)]
     {
-        use windows::Win32::{
-            Foundation::{POINT, RECT},
-            Graphics::Gdi::{
-                ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-                MonitorFromWindow,
-            },
-            UI::WindowsAndMessaging::*,
-        };
-        // SAFETY: all handles are borrowed, the rectangles and monitor info
-        // live through the synchronous calls. Never inspect another process's memory.
-        unsafe {
-            let hwnd = GetForegroundWindow();
-            if hwnd.is_invalid()
-                || hwnd == GetShellWindow()
-                || hwnd == GetDesktopWindow()
-                || !IsWindowVisible(hwnd).as_bool()
-                || IsIconic(hwnd).as_bool()
-            {
-                return None;
-            }
-            let mut pid = 0;
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            if pid == 0 || pid == std::process::id() {
-                return None;
-            }
-            let mut rect = RECT::default();
-            let mut origin = POINT::default();
-            let mut info = MONITORINFO {
-                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-                ..Default::default()
-            };
-            GetClientRect(hwnd, &mut rect).ok()?;
-            if !ClientToScreen(hwnd, &mut origin).as_bool()
-                || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info)
-                    .as_bool()
-            {
-                return None;
-            }
-            let m = info.rcMonitor;
-            if !covers_display(
-                [
-                    origin.x,
-                    origin.y,
-                    origin.x + rect.right,
-                    origin.y + rect.bottom,
-                ],
-                [m.left, m.top, m.right, m.bottom],
-            ) {
-                return None;
-            }
-            let name = crate::sessions::identity(pid)
-                .map(|p| p.1)
-                .unwrap_or_default();
-            if name.eq_ignore_ascii_case("explorer.exe") {
-                return None;
-            }
-            Some(Target {
-                name,
-                id: format!("{}-{}", pid, hwnd.0 as usize),
-                origin: [m.left, m.top],
-            })
+        fullscreen::watch(app, &watch, enabled)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, watch, enabled);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+pub async fn overlay_properties(window: tauri::Window, id: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if window.label() != "main" {
+            return Err("fw.err_gameProperties".into());
         }
+        let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        tauri::async_runtime::spawn_blocking(move || fullscreen::properties(owner, &id))
+            .await
+            .map_err(|e| e.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, id);
+        Err("fw.err_gameProperties".into())
     }
 }
 
@@ -214,10 +207,10 @@ pub async fn overlay_window(
         [monitor.size().width, monitor.size().height],
         monitor.scale_factor(),
     );
+    let in_game = panel.automatic || panel.origin.is_some();
     let window = match existing {
         Some(w) => {
-            w.set_focusable(!panel.automatic)
-                .map_err(|e| e.to_string())?;
+            w.set_focusable(!in_game).map_err(|e| e.to_string())?;
             w
         }
         None => {
@@ -227,7 +220,7 @@ pub async fn overlay_window(
                 .always_on_top(true)
                 .skip_taskbar(true)
                 .focused(false)
-                .focusable(!panel.automatic)
+                .focusable(!in_game)
                 .visible(false)
                 .resizable(false)
                 .minimizable(false)
@@ -252,7 +245,12 @@ pub async fn overlay_window(
         .set_size(PhysicalSize::new(size[0], size[1]))
         .map_err(|e| e.to_string())?;
     window.set_zoom(zoom).map_err(|e| e.to_string())?;
-    window.show().map_err(|e| e.to_string())
+    window.show().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if in_game {
+        fullscreen::raise(&window, None)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -329,6 +327,9 @@ mod tests {
         assert!(covers_display([-1920, 0, 0, 1080], [-1920, 0, 0, 1080]));
         assert!(!covers_display([0, 31, 1920, 1040], [0, 0, 1920, 1080]));
         assert!(!covers_display([10, 10, 1010, 570], [0, 0, 1920, 1080]));
+        assert!(covers_display([-8, -8, 1928, 1088], [0, 0, 1920, 1080]));
+        assert!(covers_display([1924, 4, 3836, 1076], [1920, 0, 3840, 1080]));
+        assert!(!covers_display([0, 0, 1920, 1040], [0, 0, 1920, 1080]));
     }
     #[test]
     fn fits_each_corner_on_scaled_secondary_display() {

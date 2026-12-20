@@ -764,3 +764,15 @@ span.empty-tile {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+#mini-game {
+  border-top: 1px solid var(--line);
+  padding-top: 3px;
+  margin-top: 10px;
+}
+#mini-game strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#mini-game button {
+  flex: none;
+}

@@ -1,4 +1,4 @@
-# Verification · 0.13.2-alpha.47
+# Verification · 0.13.3-alpha.48
 
 Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
@@ -10,6 +10,8 @@ Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
 
 ## Overlay and live controls
+
+Alpha 48 adds a [Win32 window ordering test](../src/overlay/fullscreen.rs) with two hidden topmost popups, a geometry test for scaled windows and a [simulated match](../tests/overlay.cjs) on a secondary display. The browser test checks native foreground events with the mixer in the tray, manual display, resolution changes, launcher-to-game matching, dismissal, the compatibility hint and the properties command. The executable path stays in native memory. These tests do not establish visibility in a real exclusive swap chain. Check League of Legends in practice mode with fullscreen optimizations on and off, Alt+Tab, manual and automatic display, focus and hotkeys. Repeat with a borderless game.
 
 Alpha 47 adds a [Win32 frame regression](../src/overlay/native_frame.rs). It starts with a hidden top-level window that has a standard title bar, reapplies caption and system button styles, changes the no-activation flag, applies the rounded region and sends frame activation and paint messages. It checks the resulting native styles and client area. On a physical Windows desktop, set overlay transparency to 65%, switch between apps, reopen the panel manually and automatically, and drag it between monitors. Check for title bar flashes and verify the main window retains its system menu.
 

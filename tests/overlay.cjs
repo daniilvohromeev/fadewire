@@ -126,6 +126,14 @@ async function dragLevel(main, panel, layout, scale, target) {
         const invoke = window.__TAURI__.core.invoke;
         window.__TAURI__.core.invoke = async (key, args) => {
           if (key === "overlay_target") return window.fullscreenGame || null;
+          if (key === "watch_overlay") {
+            window.watching = args.enabled;
+            return window.mockNativeWatch ?? false;
+          }
+          if (key === "overlay_properties") {
+            window.propertyId = args.id;
+            return;
+          }
           if (key === "overlay_window") {
             window.panel = args.panel;
             return;
@@ -386,7 +394,64 @@ async function dragLevel(main, panel, layout, scale, target) {
       await q.waitForFunction(() => state.running && state.mute && !state.busy);
       await q.click('[data-act="hide"]');
       await p.waitForFunction(() => !window.panel);
+      // Enter a match with the main window in the tray. Native foreground
+      // notifications must also follow a manually opened overlay with auto off.
+      await p.evaluate(() => {
+        window.mockNativeWatch = true;
+        window.handlers["tray-hidden"]({ payload: true });
+        handlers.shortcut({ payload: 8 + maps.length });
+      });
+      await p.waitForFunction(() => window.watching && !!window.panel);
+      await p.evaluate(() => {
+        window.matchTarget = {
+          name: "League of Legends.exe",
+          id: "match",
+          origin: [-1920, 0],
+          extent: [1920, 1080],
+          properties: true,
+          optimization_disabled: true,
+          exclusive: true,
+        };
+        handlers["overlay-foreground"]({ payload: matchTarget });
+      });
+      await p.waitForFunction(() => window.panel?.origin?.[0] === -1920);
+      assert.equal(await p.evaluate(() => window.panel.automatic), false);
+      await p.evaluate(() => {
+        window.matchTarget.extent = [1600, 900];
+        handlers["overlay-foreground"]({
+          payload: structuredClone(matchTarget),
+        });
+      });
+      await p.waitForFunction(() => window.panel?.extent?.[0] === 1600);
+      await q.click('[data-act="hide"]');
+      await p.waitForFunction(() => !window.panel && !window.watching);
+      await p.evaluate(() => handlers["tray-hidden"]({ payload: false }));
       await p.selectOption("#mini-position", "3");
+      await p.selectOption("#mini-auto", "2");
+      await p.fill("#mini-name", "LeagueClientUx.exe");
+      await click("#mini-add");
+      await p.evaluate(() =>
+        handlers["overlay-foreground"]({ payload: window.matchTarget }),
+      );
+      await p.waitForFunction(() => window.panel?.automatic);
+      assert.equal(
+        await p.textContent("#mini-game strong"),
+        "League of Legends.exe",
+      );
+      assert.match(await p.textContent("#mini-game p"), /отключена|disabled/);
+      await q.click('[data-act="hide"]');
+      await p.waitForFunction(() => !window.panel);
+      await p.evaluate(() =>
+        handlers["overlay-foreground"]({ payload: window.matchTarget }),
+      );
+      assert.equal(await p.evaluate(() => mini.visible), false);
+      await p.evaluate(() => handlers["overlay-foreground"]({ payload: null }));
+      await click("#mini-properties");
+      assert.equal(await p.evaluate(() => window.propertyId), "match");
+      await shot("game");
+      await p.selectOption("#mini-auto", "0");
+      await p.waitForFunction(() => !window.watching);
+      await p.evaluate(() => (window.mockNativeWatch = false));
       await p.selectOption("#mini-auto", "2");
       await p.fill("#mini-name", "Demo");
       await click("#mini-add");

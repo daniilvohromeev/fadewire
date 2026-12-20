@@ -8,6 +8,10 @@ const mini = (() => {
     autoId = "",
     suppressed = "",
     target = null,
+    lastGame = null,
+    nativeWatch = false,
+    watching = false,
+    watchVersion = 0,
     geometry = "",
     timer,
     serial = Promise.resolve(),
@@ -70,6 +74,9 @@ const mini = (() => {
       corner: cfg.corner,
       scale: cfg.scale || 100,
       origin: target?.origin ?? null,
+      // Recompute physical placement after the game changes display mode
+      // even when the new resolution has the same monitor origin.
+      extent: target?.extent ?? null,
       automatic: !!autoId,
     };
   }
@@ -149,6 +156,7 @@ const mini = (() => {
           geometry = "";
           if (target) suppressed = target.id;
           paint();
+          schedule();
           notify(e);
         }
       }
@@ -167,53 +175,108 @@ const mini = (() => {
     suppressed = "";
     paint();
     sync();
+    schedule();
   }
   function hide(release = false) {
     suppressed = target?.id || "";
     shown = false;
     autoId = "";
     paint();
+    schedule();
     return place(null, release);
+  }
+  function matches(t) {
+    if (!t || !cfg.auto) return false;
+    const name = t.name.toLowerCase();
+    // The launcher and the actual match are separate Windows processes.
+    return (
+      cfg.auto === 1 ||
+      cfg.apps.includes(name) ||
+      (name === "league of legends.exe" &&
+        cfg.apps.some((x) =>
+          [
+            "leagueclient.exe",
+            "leagueclientux.exe",
+            "leagueclientuxrender.exe",
+          ].includes(x),
+        ))
+    );
+  }
+  function status() {
+    const area = $("#mini-game");
+    if (!area) return;
+    const g = lastGame;
+    area.hidden = !g;
+    if (!g) return;
+    area.querySelector("strong").textContent = g.name || tr("miniUnknownGame");
+    area.querySelector("button").hidden = !g.properties;
+    area.querySelector("p").textContent = tr(
+      g.optimization_disabled
+        ? "miniDisabledFSO"
+        : g.exclusive
+          ? "miniExclusive"
+          : "miniCompatibility",
+    );
+  }
+  function observe(t) {
+    if (!cfg.enabled || (!cfg.auto && !shown)) return;
+    target = t;
+    if (t) {
+      lastGame = t;
+      status();
+    }
+    if (suppressed && suppressed !== t?.id) suppressed = "";
+    if (autoId && (autoId !== t?.id || !matches(t))) {
+      hide();
+      suppressed = "";
+    }
+    if (!shown && matches(t) && suppressed !== t.id) show(true);
+    else if (shown && JSON.stringify(size()) !== geometry) sync();
   }
   async function toggle() {
     if (!cfg.enabled) return notify(tr("miniDisabled"));
     if (shown) return hide();
     target = await invoke("overlay_target").catch(() => null);
+    if (target) {
+      lastGame = target;
+      status();
+    }
     if (cfg.enabled) show(false);
   }
-  async function detect() {
-    if (!cfg.enabled || !cfg.auto) return;
-    const t = await invoke("overlay_target").catch(() => null);
-    if (!cfg.enabled || !cfg.auto) return;
-    target = t;
-    if (suppressed && suppressed !== t?.id) suppressed = "";
-    if (autoId && autoId !== t?.id) {
-      hide();
-      suppressed = "";
-    }
-    const matches =
-      t && (cfg.auto === 1 || cfg.apps.includes(t.name.toLowerCase()));
-    if (!shown && matches && suppressed !== t.id) show(true);
-    else if (shown && autoId && matches && JSON.stringify(size()) !== geometry)
-      sync();
+  // Old/unsupported hosts use the timer. On Windows only the native watcher
+  // polls, and only while auto-show is enabled or the overlay is open.
+  function fallback(id) {
+    if (id !== watchVersion || !watching) return;
+    timer = setTimeout(async () => {
+      const next = await invoke("overlay_target").catch(() => null);
+      if (id === watchVersion) observe(next);
+      fallback(id);
+    }, 850);
   }
   function schedule() {
+    const enabled = cfg.enabled && (!!cfg.auto || shown);
+    if (watching === enabled) return;
+    watching = enabled;
+    if (!enabled) {
+      // A paused watcher will miss the exit from the current match.
+      // Keep the diagnostic, but start the next watch with a fresh target.
+      target = null;
+      suppressed = "";
+    }
     clearTimeout(timer);
-    if (cfg.enabled && cfg.auto)
-      timer = setTimeout(async () => {
-        await detect();
-        schedule();
-      }, 850);
+    const id = ++watchVersion;
+    if (!nativeWatch) return fallback(id);
+    invoke("watch_overlay", { enabled })
+      .then((ok) => {
+        if (!ok) fallback(id);
+      })
+      .catch(() => fallback(id));
   }
   function change() {
     storePreference("mini", JSON.stringify(cfg));
     if (!cfg.enabled) hide(true);
-    else if (
-      autoId &&
-      (!cfg.auto ||
-        (cfg.auto === 2 && !cfg.apps.includes(target?.name?.toLowerCase())))
-    )
-      hide();
+    else if (autoId && !matches(target)) hide();
+    else if (!shown && matches(target) && suppressed !== target.id) show(true);
     else sync();
     paint();
     schedule();
@@ -245,13 +308,21 @@ const mini = (() => {
       update();
     }
   }
-  function start() {
+  async function start() {
     bus = new BroadcastChannel("fadewire-mini");
     bus.onmessage = command;
     new MutationObserver(sync).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme", "data-palette", "lang"],
     });
+    try {
+      await native.event.listen("overlay-foreground", ({ payload }) =>
+        observe(payload),
+      );
+      nativeWatch = true;
+    } catch {
+      /* The browser timer can still detect foreground changes. */
+    }
     schedule();
   }
   function sample(type, k = 1) {
@@ -305,6 +376,10 @@ const mini = (() => {
     <label class="field">${tr("miniAuto")}<select id="mini-auto">${options([tr("off"), tr("miniEvery"), tr("miniOnly")], cfg.auto)}</select></label>
     <div id="mini-filter"><div class="mini-line"><input id="mini-name" type="text" list="mini-names" maxlength="160" placeholder="${tr("miniApp")}" aria-label="${tr("miniApp")}"><button id="mini-add">${tr("miniAdd")}</button></div>
     <datalist id="mini-names">${(devices.programs || []).map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist><div id="mini-list"></div></div>
+    <div id="mini-game" hidden>
+      <div class="mini-line"><strong></strong><button id="mini-properties">${tr("miniProperties")}</button></div>
+      <p class="hint"></p>
+    </div>
     <p class="hint">${tr("miniNote")}</p></details>`;
   }
   function bind() {
@@ -315,6 +390,19 @@ const mini = (() => {
       change();
     };
     $("#mini-show").onclick = toggle;
+    status();
+    $("#mini-properties").onclick = async (e) => {
+      const button = e.currentTarget;
+      if (!lastGame?.properties) return;
+      button.disabled = true;
+      try {
+        await invoke("overlay_properties", { id: lastGame.id });
+      } catch (e) {
+        notify(e);
+      } finally {
+        button.disabled = false;
+      }
+    };
     $("#mini-key").onclick = () => {
       showPage("keys");
       $("#find-key").value = "";

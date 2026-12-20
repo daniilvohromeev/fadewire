@@ -335,6 +335,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(overlay::Watch::default())
         .manage(Engine::default())
         .manage(updates::Updater::default())
         .manage(Bindings::default())
@@ -350,6 +351,8 @@ fn main() {
             devices,
             frame::system_menu,
             overlay::overlay_target,
+            overlay::watch_overlay,
+            overlay::overlay_properties,
             overlay::overlay_window,
             overlay::overlay_corners,
             listen_stream,

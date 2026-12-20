@@ -53,6 +53,24 @@ const messages = {
   miniBR: ["Справа внизу", "Bottom right"],
   miniOpacity: ["Прозрачность", "Transparency"],
   miniEnable: ["Разрешить оверлей", "Enable overlay"],
+  miniProperties: ["Свойства игры", "Game properties"],
+  miniUnknownGame: ["Полноэкранное приложение", "Fullscreen application"],
+  miniDisabledFSO: [
+    "Для этого файла отключена полноэкранная оптимизация. В свойствах откройте «Совместимость», снимите «Отключить оптимизацию во весь экран» и перезапустите игру.",
+    "Fullscreen optimizations are disabled for this file. In Properties → Compatibility, clear “Disable fullscreen optimizations” and restart the game.",
+  ],
+  miniExclusive: [
+    "Windows сообщает об эксклюзивном режиме Direct3D. Попробуйте разрешить полноэкранную оптимизацию в свойствах игры. Если панель не видна, используйте режим без рамки.",
+    "Windows reports exclusive Direct3D. Check that fullscreen optimizations are allowed in the game’s compatibility settings. If the panel remains hidden, try borderless mode.",
+  ],
+  miniCompatibility: [
+    "Последнее полноэкранное приложение. Если оверлей не виден, проверьте, что в свойствах игры на вкладке «Совместимость» разрешена полноэкранная оптимизация.",
+    "Last fullscreen app. If the overlay is hidden, check that fullscreen optimizations are allowed in Properties → Compatibility.",
+  ],
+  err_gameProperties: [
+    "Не удалось открыть свойства. Вызовите оверлей в игре и повторите попытку.",
+    "Could not open properties. Show the overlay in the game and try again.",
+  ],
   miniNote: [
     "Оверлей работает поверх окон и игр без рамки. В эксклюзивном полноэкранном режиме он может быть не виден.",
     "The overlay works over windows and borderless games. Exclusive fullscreen may hide it.",
