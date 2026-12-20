@@ -18,6 +18,7 @@
   overflow: hidden;
 }
 body {
+  --button: 29px;
   margin: 0;
   display: flex;
   flex-direction: column;
@@ -166,11 +167,16 @@ section {
   color: var(--quiet);
 }
 .send {
-  font-size: 11px;
-  padding: 4px 5px;
-  gap: 4px;
   background: var(--raised);
-  min-width: 71px;
+}
+.lane :is(.toggle, .send) {
+  width: var(--button);
+  height: var(--button);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  justify-self: center;
+  flex: none;
 }
 .name {
   white-space: nowrap;
@@ -179,6 +185,7 @@ section {
   font-weight: 560;
 }
 output {
+  font-variant-numeric: tabular-nums;
   font-weight: 620;
   letter-spacing: -0.3px;
   cursor: ns-resize;
@@ -245,11 +252,14 @@ input::-webkit-slider-thumb {
   font-size: 12px;
 }
 .console output {
+  width: 56px;
+  line-height: 22px;
+  text-align: center;
   font-size: 17px;
 }
 .console .rail {
   height: 126px;
-  width: 33px;
+  width: 24px;
 }
 .console input {
   writing-mode: vertical-lr;
@@ -271,7 +281,7 @@ input::-webkit-slider-thumb {
   );
 }
 .console .rail i {
-  right: 0;
+  right: -9px;
   top: 0;
   width: 4px;
   height: 100%;
@@ -283,24 +293,24 @@ input::-webkit-slider-thumb {
   align-items: stretch;
   padding-block: 6px;
 }
+/* Shared tracks anchor both icons and the readout regardless of text length. */
 .rows .lane {
+  display: grid;
+  grid-template-columns: var(--button) 80px minmax(0, 1fr) 44px;
+  grid-auto-columns: var(--button);
+  grid-auto-flow: column;
   flex: 1 0 46px;
   gap: 9px;
 }
 .rows .name {
-  width: 78px;
   font-size: 13px;
 }
-.rows .rail {
-  flex: 1;
-}
 .rows output {
-  width: 40px;
   text-align: right;
 }
 .bar .lane {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 40px;
+  grid-template-columns: var(--button) minmax(0, 1fr) 42px;
   flex-basis: 144px;
   gap: 4px 6px;
   font-size: 13px;
@@ -313,19 +323,21 @@ input::-webkit-slider-thumb {
   grid-row: 2;
 }
 .bar output {
-  text-align: right;
+  text-align: center;
 }
-.bar .send {
-  grid-column: 1/-1;
-  justify-self: center;
-  min-height: 22px;
-  width: 100%;
+.bar:not(.small).streaming .rail {
+  grid-column: 1/3;
+}
+.bar:not(.small) .send {
+  grid-column: 3;
+  grid-row: 2;
 }
 .send.quiet[aria-pressed="true"] {
   color: var(--quiet);
   box-shadow: inset 0 0 0 1px var(--live);
 }
 body.small {
+  --button: 24px;
   padding: 0 7px;
   border-radius: 10px;
   font-size: 12px;
@@ -363,11 +375,15 @@ body.small {
   text-align: center;
 }
 .small.rows .lane {
+  grid-template-columns: var(--button) minmax(0, 1fr) 27px;
   flex-basis: 28px;
   gap: 5px;
 }
 .small.console .lane {
   flex-basis: 31px;
+}
+.small.console output {
+  line-height: 16px;
 }
 .small.console .rail {
   height: 68px;
@@ -383,26 +399,41 @@ body.small {
 }
 .small.bar section {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  --column-gap: 9px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
-  gap: 5px 9px;
+  gap: 5px var(--column-gap);
   padding-block: 7px;
 }
 .small.bar .lane {
-  display: flex;
-  justify-content: space-between;
+  grid-template-columns: var(--button) 1fr;
+  grid-auto-columns: var(--button);
+  grid-auto-flow: column;
 }
+.small.bar output,
+.small.rows output {
+  width: 100%;
+  text-align: center;
+}
+/* Let the master rail span the first column and the right channel icon.
+   Its readout and antenna then align with the controls underneath. */
 .small.bar .lane:first-child {
   grid-column: 1/-1;
+  grid-template-columns: var(--button) calc(
+      (100% + var(--column-gap)) / 2 - 3px
+    ) minmax(0, 1fr);
+}
+.small.bar.streaming .lane:first-child {
+  grid-template-columns: var(--button) calc(
+      (100% + var(--column-gap)) / 2 - 3px
+    ) minmax(0, 1fr) var(--button);
+}
+.small.bar .lane:first-child .rail {
+  grid-row: auto;
+  grid-column: auto;
 }
 .small.bar .lane:not(:first-child) .rail {
   display: none;
-}
-.small.bar .rail {
-  flex: 1;
-}
-.small.bar .send {
-  width: 23px;
 }
 .stopped:not(.small) .logo:after {
   content: attr(data-stopped);
@@ -410,8 +441,5 @@ body.small {
   color: var(--quiet);
 }
 .stopped .wordmark {
-  display: none;
-}
-.small.stopped:not(.small) .logo:after {
   display: none;
 }

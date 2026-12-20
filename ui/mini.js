@@ -57,7 +57,9 @@ function setup() {
       level = item.querySelector("output");
     input.oninput = () => change(c.slot, +input.value);
     item.querySelector(".toggle").onclick = () => send("send", c.slot, 0);
-    item.querySelector(".send").onclick = () => send("send", c.slot, 1);
+    const antenna = item.querySelector(".send");
+    antenna.innerHTML = icon("stream", state.small ? 15 : 17);
+    antenna.onclick = () => send("send", c.slot, 1);
     item.onwheel = (e) => {
       if (!state.running || state.busy || e.shiftKey) return;
       e.preventDefault();
@@ -183,8 +185,7 @@ function show(next) {
     }
     l.send.hidden = !state.stream;
     const on = !c.muted[1];
-    l.send.title = c.name + " · " + tr("miniSend");
-    l.send.setAttribute("aria-label", l.send.title);
+    l.send.setAttribute("aria-label", c.name + " · " + tr("miniSend"));
     l.send.setAttribute("aria-pressed", on);
     const caption = !on
       ? "miniOff"
@@ -194,9 +195,7 @@ function show(next) {
     if (l.caption !== caption) {
       l.caption = caption;
       l.send.classList.toggle("quiet", caption === "miniSilent");
-      l.send.innerHTML =
-        icon("stream", state.small ? 14 : 15) +
-        (state.small ? "" : "<span>" + tr(caption) + "</span>");
+      l.send.title = c.name + " · " + tr(caption);
     }
   }
   draw();

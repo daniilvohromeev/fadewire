@@ -17,7 +17,7 @@ Use the gear → App → Updates to check GitHub, choose stable or preview relea
 
 Choose Settings → Appearance → Overlay → Show. Pick Panel, Console or Bar, a scale, a corner and background transparency. Mini keeps only the essential controls. Scroll or drag numbers vertically in the Mini bar. Drag the logo to move the window. Assign Show / hide overlay under Shortcuts. Automatic display is off by default. Choose all fullscreen apps or list executable names. Closing the overlay suppresses automatic reopening for that fullscreen session. The shortcut can still reopen it.
 
-The controls are clickable inside the window. Use a borderless window if exclusive fullscreen hides the overlay. Games that capture the cursor may require opening an in-game menu. Me and Live select the faders. The top channel button controls personal playback or mic to chat. The antenna sends that channel to the audience independently of the selected fader bank. Silent means the send is enabled but suppressed. Masters exclude the microphone.
+The controls are clickable inside the window. Use a borderless window if exclusive fullscreen hides the overlay. Games that capture the cursor may require opening an in-game menu. Me and Live select the faders. The top channel button controls personal playback or mic to chat. The antenna sends that channel to the audience independently of the selected fader bank. A colored antenna means enabled. An outlined muted antenna means the send is enabled but suppressed. Hover for details. Masters exclude the microphone.
 
 ## Audio controls
 

@@ -60,7 +60,7 @@ const mini = (() => {
             Math.max(431, 30 + 84 * Math.min(n, 8)),
             stream ? 382 : 346,
           ],
-          bar: [Math.max(660, 36 + 168 * Math.min(n, 5)), stream ? 162 : 136],
+          bar: [Math.max(660, 36 + 168 * Math.min(n, 5)), 136],
         }[cfg.layout];
     return {
       width,

@@ -138,6 +138,61 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
                 e.clientHeight,
               ]),
           );
+          const alignment = await q.evaluate(() => {
+            const initial = state;
+            const metrics = () =>
+              [...document.querySelectorAll(".lane")].map((row) => {
+                const rect = (s) =>
+                  row.querySelector(s).getBoundingClientRect();
+                const a = rect(".send"),
+                  t = rect(".toggle"),
+                  i = rect(".send svg"),
+                  f = rect("input"),
+                  o = rect("output");
+                const center = (r) => [r.x + r.width / 2, r.y + r.height / 2];
+                if (
+                  row.querySelector(".send").textContent.trim() ||
+                  !row.querySelector(".send").title ||
+                  a.width !== a.height ||
+                  a.width !== t.width ||
+                  o.width + 1 < row.querySelector("output").scrollWidth ||
+                  center(a).some((v, j) => Math.abs(v - center(i)[j]) > 0.6)
+                )
+                  throw Error("Misaligned channel controls");
+                return [...center(a), ...center(t), f.x, f.width, o.x, o.width];
+              });
+            const baseline = metrics();
+            for (const v of [0, 9, 10, 99, 100]) {
+              const frame = structuredClone(initial);
+              frame.channels.forEach((c) => {
+                c.levels = [v, v];
+                c.muted[1] = !c.muted[1];
+              });
+              show(frame);
+              if (JSON.stringify(metrics()) !== JSON.stringify(baseline))
+                throw Error("Channel moved at " + v);
+            }
+            show(initial);
+            return baseline;
+          });
+          if (layout === "rows")
+            assert.equal(new Set(alignment.map((a) => a[0])).size, 1);
+          if (layout === "console" || (layout === "bar" && scale))
+            assert.equal(new Set(alignment.map((a) => a[1])).size, 1);
+          if (layout === "console")
+            assert.ok(
+              alignment.every(
+                ([sx, , tx, , x, w]) =>
+                  Math.abs(sx - tx) < 0.6 && Math.abs(x + w / 2 - sx) < 0.6,
+              ),
+            );
+          if (layout === "bar" && !scale) {
+            for (const i of [2, 4]) {
+              assert.equal(alignment[0][0], alignment[i][0]);
+              assert.equal(alignment[0][6], alignment[i][6]);
+              assert.equal(alignment[0][7], alignment[i][7]);
+            }
+          }
           console.log(locale, scale, layout, issues);
           await q.screenshot({
             path: dir + "/" + locale + "-" + layout + scale + ".png",
