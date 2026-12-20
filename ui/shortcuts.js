@@ -70,6 +70,8 @@ async function assignKey(index, key) {
   try {
     await invoke("shortcuts", { keys });
     data.keys = keys;
+    data.overlayKey = keys[8 + maps.length];
+    mini.keyLabel();
     for (const [i, map] of maps.entries()) data.bindings[map.key] = keys[8 + i];
     save();
     footer();

@@ -124,13 +124,14 @@ function settingsBody(keepDraft = false) {
     tr("none"),
   )}</select></label>
   ${backupActive ? `<p class="hint">${tr("usingBackup")} ${esc(display(backupActive))}</p>` : ""}
+  ${liveSettings()}
   <div id="advanced"></div>
   <div class="device-tools"><button id="sound-settings">${tr("windowsSound")}</button><button id="refresh">${icon("reset", 15)}${tr("refreshDevices")}</button></div>
   </section>
   <section id="prefs-stream" role="tabpanel" aria-labelledby="tab-stream">
   ${
     streaming()
-      ? `${streamProbe()}<label class="field">${tr("streamSource")}<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>${tr("fadewireStreamObsUrl")}</option></select></label>
+      ? `<label class="field">${tr("listenStream")}<input id="listen-stream" type="checkbox" class="toggle" ${audition ? "checked" : ""} ${!running || busy ? "disabled" : ""}></label><p class="hint">${tr("listenHint")}</p>${streamProbe()}<label class="field">${tr("streamSource")}<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>${tr("fadewireStreamObsUrl")}</option></select></label>
   <details id="stream-format"><summary>${tr("fadewireStreamFormat")} ${esc(cableText(6))}</summary>
   ${formatFields(6)}<button class="primary" id="apply-stream-format">${tr("applyFormat")}</button></details>
   ${mix().chat !== null ? `<label class="field">${tr("gameAndChatOnStream")}<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}
@@ -146,6 +147,7 @@ function settingsBody(keepDraft = false) {
  <label class="field">${tr("interfaceScale")}<select id="ui-scale">${[90, 100, 110, 125, 150].map((v) => `<option value="${v}">${v}%</option>`).join("")}</select></label>
  <label class="field">${tr("reduceMotion")}<input type="checkbox" class="toggle" id="reduce-motion"></label>
  <label class="field">${tr("rowsChoice")}<input type="checkbox" class="toggle" id="prefer-rows"></label>
+ ${mini.settings()}
  ${appVolume.settings()}
  ${soundboard.settings()}
  <div class="field theme-field">
@@ -221,6 +223,8 @@ function settingsBody(keepDraft = false) {
     };
   }
   refreshSelection();
+  bindLive();
+  mini.bind();
   bindDiagnostics();
   bindAppearance();
   appVolume.bindSettings();

@@ -8,6 +8,7 @@ mod endpoints;
 mod frame;
 #[cfg(windows)]
 mod notifications;
+mod overlay;
 mod pads;
 #[cfg(windows)]
 mod policy;
@@ -62,6 +63,10 @@ fn levels(engine: State<'_, Engine>, changes: Vec<(usize, usize, u32, f32)>) -> 
     engine.levels(&changes)
 }
 #[tauri::command]
+fn listen_stream(engine: State<'_, Engine>, enabled: bool) -> Result<(), String> {
+    engine.listen_stream(enabled)
+}
+#[tauri::command]
 fn diagnostics(engine: State<'_, Engine>) -> Result<audio::health::Diagnostics, String> {
     engine.diagnostics()
 }
@@ -91,19 +96,20 @@ async fn route_app(
     name: String,
     device: String,
     legacy: Option<Vec<String>>,
+    remembered: Option<Vec<String>>,
 ) -> Result<routing::Receipt, String> {
     #[cfg(windows)]
     {
         let hub = engine.hub.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            policy::route(app_id, name, device, hub, legacy)
+            policy::route(app_id, name, device, hub, legacy, remembered)
         })
         .await
         .map_err(|e| e.to_string())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (app_id, name, device, engine, legacy);
+        let _ = (app_id, name, device, engine, legacy, remembered);
         Err("fw.err_windows11".into())
     }
 }
@@ -343,6 +349,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             devices,
             frame::system_menu,
+            overlay::overlay_target,
+            overlay::overlay_window,
+            listen_stream,
             frame::ribbon_icon,
             connect_channels,
             retune_channel,

@@ -17,7 +17,7 @@ module.exports = async function checkPreferences({ page, click, snap }) {
   assert.ok((await page.locator("#keys .key-row:visible").count()) > 0);
   await click("#tab-look");
   const validateSwitches = async () => {
-    const switches = page.locator("#prefs-look input.toggle");
+    const switches = page.locator("#prefs-look input.toggle:visible");
     const sizes = await switches.evaluateAll((els) =>
       els.map((el) => [el.offsetWidth, el.offsetHeight]),
     );

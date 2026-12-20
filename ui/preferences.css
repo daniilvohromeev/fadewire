@@ -673,3 +673,94 @@ span.empty-tile {
 #queue-report tbody th {
   color: var(--text);
 }
+.fx-adjust,
+.remember-rule {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(90px, 1fr) minmax(100px, 1.4fr) 68px;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.fx-adjust output {
+  text-align: right;
+}
+.fx-adjust input {
+  width: 100%;
+  min-width: 0;
+}
+.remember-rule span,
+.remember-rule b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.duck-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0;
+}
+.duck-targets label {
+  background: var(--raised);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 6px 9px;
+}
+.duck-targets input {
+  accent-color: var(--brand);
+  margin: 0;
+}
+#listen-now[aria-pressed="true"] {
+  color: var(--live);
+  background: var(--raised);
+}
+#listen-now {
+  flex: none;
+  padding: 0 6px;
+}
+@media (max-width: 850px) {
+  #listen-now span {
+    display: none;
+  }
+}
+#mini-settings {
+  border-block: 1px solid var(--line);
+  margin-block: 10px;
+  font-size: 13px;
+}
+#mini-settings .app-layout {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+#mini-settings .app-options:has([name="miniSize"]) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mini-line,
+.mini-line label,
+#mini-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mini-line {
+  justify-content: space-between;
+  margin: 9px 0;
+}
+#mini-name {
+  flex: 1;
+  min-width: 0;
+}
+#mini-list {
+  flex-wrap: wrap;
+}
+#mini-list button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

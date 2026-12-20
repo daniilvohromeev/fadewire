@@ -13,7 +13,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 use serde::Serialize;
 use std::sync::{
     Arc, Mutex,
-    atomic::{AtomicBool, AtomicU32, Ordering::Relaxed},
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed},
 };
 
 pub use crate::{
@@ -31,6 +31,9 @@ pub struct Engine {
     active: Mutex<Option<Arc<Shared>>>,
 }
 struct Shared {
+    listening: AtomicBool,
+    epoch: std::time::Instant,
+    hold_until: AtomicU64,
     health: health::Health,
     mix: ArcSwap<Compiled>,
     clip: bridge::TestClip,
@@ -106,16 +109,37 @@ impl Processing {
 }
 #[derive(Clone)]
 struct Compiled {
+    duck: Option<Arc<DuckCurve>>,
     processing: Arc<Processing>,
     filters: Arc<[Filter]>,
     weights: Arc<[Vec<f32>; 2]>,
     gain: [Vec<f32>; 2],
     mic_off: bool,
 }
+struct DuckCurve {
+    threshold: f32,
+    gain: f32,
+    release_ms: u32,
+    slots: Vec<u32>,
+    buses: [bool; 2],
+}
 impl Compiled {
     fn new(m: &Mix) -> Self {
         let weights = Arc::new(std::array::from_fn(|b| m.gain_weights(b)));
         Self {
+            duck: m
+                .duck
+                .as_ref()
+                .filter(|d| d.enabled && !m.mic_off)
+                .map(|d| {
+                    Arc::new(DuckCurve {
+                        threshold: 10f32.powf(d.threshold / 20.),
+                        gain: 10f32.powf(-d.depth / 20.),
+                        release_ms: d.release,
+                        slots: d.slots.clone(),
+                        buses: d.buses,
+                    })
+                }),
             mic_off: m.mic_off,
             processing: Arc::default(),
             filters: m.strips.iter().map(|s| Filter::new(*s, 48000.)).collect(),
@@ -132,6 +156,7 @@ impl Compiled {
 }
 #[derive(Serialize, Default)]
 pub struct Status {
+    ducking: bool,
     peaks: [Vec<f32>; 2],
 
     playing: bool,
@@ -190,6 +215,8 @@ const MAX_EXTRA: usize = 3 * RESERVE;
 const TAIL: usize = 96;
 const STALE_FRAMES: usize = 48000 / 10;
 struct Tap {
+    preview: bool,
+    duck_gain: f32,
     index: usize,
     rx: Consumer<Frame>,
     ratio: f64,
@@ -211,6 +238,8 @@ struct Tap {
 impl Tap {
     fn new(index: usize, rx: Consumer<Frame>, ratio: f64, target: usize) -> Self {
         Self {
+            preview: false,
+            duck_gain: 1.,
             index,
             rx,
             ratio,
@@ -334,7 +363,13 @@ fn output_mixer(
     let mut previous = None::<std::time::Instant>;
     move |data: &mut [f32]| {
         let control = shared.mix.load();
-        let levels = &control.gain[if bus == 2 { 0 } else { bus }];
+        // Preview is another consumer of the broadcast sources, not a second
+        // read from the USB client. It replaces personal playback temporarily.
+        let listening = bus == 0 && shared.listening.load(Relaxed);
+        let side = usize::from(bus == 1 || listening);
+        let levels = &control.gain[side];
+        let speaking = control.duck.is_some()
+            && shared.epoch.elapsed().as_millis() < shared.hold_until.load(Relaxed) as u128;
         // USB capture only pulls when a client is listening. Discard history
         // after a gap so a new call cannot hear buffered speech from a previous one.
         if bus == 2 || bus == 1 {
@@ -360,7 +395,44 @@ fn output_mixer(
         let frames = data.len() / channels;
         for t in &mut taps {
             let n = t.index;
-            let target = levels[n];
+            if t.preview && !listening {
+                if t.ready || t.rx.slots() > 0 {
+                    if let Ok(stale) = t.rx.read_chunk(t.rx.slots()) {
+                        stale.commit_all();
+                    }
+                    t.reset();
+                    t.primed = false;
+                }
+                continue;
+            }
+            // Continue draining personal queues while monitoring. A return to
+            // the personal mix must not play stale audio.
+            let target = if listening && !t.preview {
+                0.
+            } else {
+                levels[n]
+            };
+            let duck = control.duck.as_ref().filter(|d| {
+                n != shared.mic
+                    && d.buses[side]
+                    && control
+                        .processing
+                        .channels
+                        .get(n)
+                        .is_some_and(|c| d.slots.contains(&c.slot))
+            });
+            let reduction = if speaking {
+                duck.map_or(1., |d| d.gain)
+            } else {
+                1.
+            };
+            let ramp_ms = if reduction < t.duck_gain {
+                16.
+            } else {
+                duck.map_or(16., |d| d.release_ms as f32)
+            };
+            let span = duck.map_or(1., |d| 1. - d.gain);
+            let step = (span * t.ratio as f32 / (48. * ramp_ms)).min(1.);
             // Protect both Mic and the voice sent to Stream/OBS before
             // the first late callback. Program strips keep their fast start.
             let voice = n == shared.mic;
@@ -383,6 +455,9 @@ fn output_mixer(
             let fade = (TAIL as f64 / ratio).ceil() as usize;
             for (j, frame) in data.chunks_exact_mut(channels).take(available).enumerate() {
                 let x = t.next(ratio);
+                if t.duck_gain != reduction {
+                    t.duck_gain += (reduction - t.duck_gain).clamp(-step, step);
+                }
                 t.gain = if target == 0. {
                     0.
                 } else {
@@ -395,7 +470,7 @@ fn output_mixer(
                     t.gain = t.gain.min(target * left as f32 / fade as f32);
                 }
                 for k in 0..2 {
-                    let sample = x[k] * t.gain;
+                    let sample = x[k] * t.gain * t.duck_gain;
                     peaks[2 * n + k] = peaks[2 * n + k].max(sample.abs());
                     if channels == 1 {
                         frame[0] += sample * 0.5;
@@ -424,7 +499,7 @@ fn output_mixer(
             }
         }
         if monitor_rate != 0 && bus == 0 {
-            shared.pads.monitor(data, channels, monitor_rate);
+            shared.pads.monitor(data, channels, monitor_rate, listening);
         }
         for frame in data.chunks_exact_mut(channels) {
             // The UI scales the individual gains. Never multiply a second time.
@@ -440,7 +515,7 @@ fn output_mixer(
         if bus == 2 {
             return;
         }
-        for (meter, val) in shared.peaks[bus].iter().zip(peaks.iter().copied()) {
+        for (meter, val) in shared.peaks[side].iter().zip(peaks.iter().copied()) {
             meter.fetch_max(val.to_bits(), Relaxed);
         }
     }
@@ -450,6 +525,7 @@ struct Sink {
     stats: Arc<health::Queue>,
     missed: u32,
     on_demand: bool,
+    preview: bool,
     broadcast: bool,
 }
 impl Sink {
@@ -512,6 +588,8 @@ impl ChannelInput {
                 **filter = crate::voice::Echo::default();
             }
         }
+        let preview = self.shared.listening.load(Relaxed);
+        let mut voice_peak = 0f32;
         let mut mic_peaks = [0.0f32; 2];
         let mut pad = self.shared.pads.reader();
         for frame in data.chunks_exact(channels) {
@@ -537,6 +615,8 @@ impl ChannelInput {
                 let mut y = self.proc.run(x, &control.filters[self.i]);
                 let mut stream_frame = y;
                 if is_mic {
+                    // Detect the processed mic before the soundboard and faders.
+                    voice_peak = voice_peak.max(y[0].abs()).max(y[1].abs());
                     let [chat, stream] = pad();
                     stream_frame = y.map(|sample| {
                         if control.mic_off {
@@ -563,6 +643,9 @@ impl ChannelInput {
                     });
                 }
                 for sink in &mut self.tx {
+                    if sink.preview && !preview {
+                        continue;
+                    }
                     // Also gate at ingestion. Unmuting must never reveal samples
                     // captured while this channel was excluded from the stream.
                     let frame = if sink.broadcast && control.gain[1][self.i] == 0. {
@@ -583,6 +666,16 @@ impl ChannelInput {
         }
         // Mic metering is independent of sidetone and of the stream destination.
         if is_mic {
+            if control
+                .duck
+                .as_ref()
+                .is_some_and(|d| voice_peak >= d.threshold)
+            {
+                self.shared.hold_until.store(
+                    self.shared.epoch.elapsed().as_millis() as u64 + 240,
+                    Relaxed,
+                );
+            }
             for (k, value) in mic_peaks.into_iter().enumerate() {
                 self.shared.peaks[0][self.i * 2 + k].fetch_max(value.to_bits(), Relaxed);
             }
@@ -705,6 +798,9 @@ impl Engine {
             }
         }
         let shared = Arc::new(Shared {
+            listening: false.into(),
+            epoch: std::time::Instant::now(),
+            hold_until: 0.into(),
             health: health::Health {
                 mic_rate: sources
                     .iter()
@@ -750,15 +846,25 @@ impl Engine {
                 .unwrap_or((2, 48000));
             let mut taps = vec![];
             for (j, (i, _, _, _)) in sources.iter().enumerate() {
-                if indices.contains(i) {
+                for preview in [false, true] {
+                    let connected = if preview {
+                        bus == 0 && name == r.monitor && shared.has_stream
+                    } else {
+                        indices.contains(i)
+                    };
+                    if !connected {
+                        continue;
+                    }
                     let (tx, rx) = RingBuffer::new(QUEUE_FRAMES);
-                    let tap = Tap::new(*i, rx, 48000. / rate as f64, RESERVE);
+                    let mut tap = Tap::new(*i, rx, 48000. / rate as f64, RESERVE);
+                    tap.preview = preview;
                     sinks[j].push(Sink {
                         queue: tx,
                         stats: tap.stats.clone(),
                         missed: 0,
                         on_demand: bus != 0 && name != bridge::ENDPOINT,
-                        broadcast: bus == 1,
+                        preview,
+                        broadcast: preview || bus == 1,
                     });
                     taps.push(tap);
                 }
@@ -783,7 +889,11 @@ impl Engine {
                 name: name.clone(),
                 rate,
                 channels,
-                taps: taps.iter().map(|t| (t.index, t.stats.clone())).collect(),
+                taps: taps
+                    .iter()
+                    .filter(|t| !t.preview)
+                    .map(|t| (t.index, t.stats.clone()))
+                    .collect(),
                 max_us: 0.into(),
                 blocks: 0.into(),
             });
@@ -910,6 +1020,15 @@ impl Engine {
         s.mix.store(Arc::new(next));
         Ok(())
     }
+    pub fn listen_stream(&self, enabled: bool) -> Response<()> {
+        let active = self.active.lock().map_err(err)?;
+        let s = active.as_ref().ok_or("fw.err_startMixer")?;
+        if enabled && (!s.has_stream || s.monitor_rate.load(Relaxed) == 0) {
+            return Err("fw.err_listenOutput".into());
+        }
+        s.listening.store(enabled, Relaxed);
+        Ok(())
+    }
     pub fn sound(&self, pcm: &[u8]) -> Response<()> {
         let active = self.active.lock().map_err(err)?;
         let s = active.as_ref().ok_or("fw.err_startMixer")?;
@@ -948,6 +1067,8 @@ impl Engine {
         };
         let (pad_id, pad_progress) = s.pads.status();
         Ok(Status {
+            ducking: s.mix.load().duck.is_some()
+                && s.epoch.elapsed().as_millis() < s.hold_until.load(Relaxed) as u128,
             peaks: std::array::from_fn(|b| {
                 if !meters {
                     for peak in &s.peaks[b] {
@@ -975,6 +1096,9 @@ mod tests {
     use super::*;
     fn state() -> Arc<Shared> {
         Arc::new(Shared {
+            listening: false.into(),
+            epoch: std::time::Instant::now(),
+            hold_until: 0.into(),
             health: Default::default(),
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
@@ -1030,6 +1154,7 @@ mod tests {
                     missed: 0,
                     queue: personal,
                     on_demand: false,
+                    preview: false,
                     broadcast: false,
                 },
                 Sink {
@@ -1037,6 +1162,7 @@ mod tests {
                     missed: 0,
                     queue: stream,
                     on_demand: true,
+                    preview: false,
                     broadcast: true,
                 },
             ],
@@ -1072,6 +1198,7 @@ mod tests {
                     missed: 0,
                     queue: tx,
                     on_demand: false,
+                    preview: false,
                     broadcast: false,
                 }],
                 shared: state(),
@@ -1102,6 +1229,7 @@ mod tests {
                     missed: 0,
                     queue,
                     on_demand: false,
+                    preview: false,
                     broadcast: index == 1,
                 })
                 .collect(),
@@ -1178,6 +1306,7 @@ mod tests {
                     missed: 0,
                     queue,
                     on_demand: true,
+                    preview: false,
                     broadcast: i == 1,
                 })
                 .collect(),
@@ -1231,6 +1360,7 @@ mod tests {
             missed: 0,
             queue,
             on_demand: true,
+            preview: false,
             broadcast: false,
         };
         for _ in 0..9600 {
@@ -1407,6 +1537,7 @@ mod tests {
                     stats: tap.stats.clone(),
                     missed: 0,
                     on_demand: true,
+                    preview: false,
                     broadcast: bus == 1,
                 });
                 outputs.push(mixer(2, bus, vec![tap], shared.clone(), None));
@@ -1494,6 +1625,7 @@ mod tests {
             stats: stats.clone(),
             missed: 0,
             on_demand: true,
+            preview: false,
             broadcast: false,
         };
         for _ in 0..2200 {
@@ -1540,6 +1672,7 @@ mod tests {
                     missed: 0,
                     queue,
                     on_demand: false,
+                    preview: false,
                     broadcast: false,
                 }],
                 shared: shared.clone(),
@@ -1678,11 +1811,120 @@ mod tests {
                 missed: 0,
                 queue,
                 on_demand: false,
+                preview: false,
                 broadcast: false,
             }],
         };
         (engine, source, rx)
     }
+    #[test]
+    fn ducking_only_reduces_selected_sources_and_releases() {
+        let (engine, mut mic, _) = live_channel(4);
+        let shared = mic.shared.clone();
+        let mut m = crate::dsp::tests::mix();
+        m.duck = Some(Duck {
+            enabled: true,
+            threshold: -30.,
+            depth: 12.,
+            release: 100,
+            slots: vec![1],
+            buses: [true, false],
+        });
+        engine.apply(m.clone(), fx(false, 0., 30)).unwrap();
+        let mut senders = vec![];
+        let mut renderers = vec![];
+        for (bus, n) in [(0, 0), (0, 1), (1, 0), (2, 4)] {
+            let (tx, rx) = RingBuffer::new(32768);
+            senders.push(tx);
+            renderers.push(mixer(
+                2,
+                bus,
+                vec![Tap::new(n, rx, 1., RESERVE)],
+                shared.clone(),
+                None,
+            ));
+        }
+        let block = |v: f32| [v; 960];
+        let mut run = || {
+            let mut end = vec![];
+            for (tx, render) in senders.iter_mut().zip(renderers.iter_mut()) {
+                let mut out = block(0.);
+                for _ in 0..480 {
+                    tx.push([0.25; 2]).unwrap();
+                }
+                render(&mut out);
+                end.push(out[959]);
+            }
+            end
+        };
+        mic.feed(&block(0.001), 2);
+        assert!(!engine.status(false).unwrap().ducking);
+        for _ in 0..8 {
+            run();
+        }
+        let before = run();
+        mic.feed(&block(0.1), 2);
+        assert!(engine.status(false).unwrap().ducking);
+        for _ in 0..3 {
+            run();
+        }
+        let after = run();
+        assert!((after[0] - 0.063).abs() < 0.003);
+        for i in 1..4 {
+            assert!((before[i] - after[i]).abs() < 0.001);
+        }
+        shared.hold_until.store(0, Relaxed);
+        for _ in 0..12 {
+            run();
+        }
+        assert!((run()[0] - before[0]).abs() < 0.001);
+        m.mic_off = true;
+        engine.apply(m.clone(), fx(false, 0., 30)).unwrap();
+        mic.feed(&block(0.4), 2);
+        assert!(!engine.status(false).unwrap().ducking);
+        m.duck.as_mut().unwrap().slots = vec![5];
+        assert!(m.validate().is_err());
+    }
+    #[test]
+    fn stream_preview_replaces_personal_without_altering_capture() {
+        let engine = Engine::default();
+        let shared = state();
+        *engine.active.lock().unwrap() = Some(shared.clone());
+        let mut m = crate::dsp::tests::mix();
+        m.buses[1].levels[0] = 0.5;
+        shared.mix.store(Arc::new(Compiled::new(&m)));
+        let mut senders = vec![];
+        let mut taps = vec![];
+        for preview in [false, true, false] {
+            let (tx, rx) = RingBuffer::new(8192);
+            let mut tap = Tap::new(0, rx, 1., RESERVE);
+            tap.preview = preview;
+            taps.push(tap);
+            senders.push(tx);
+        }
+        let mut stream = mixer(2, 1, vec![taps.pop().unwrap()], shared.clone(), None);
+        let mut monitor = output_mixer(2, 0, taps, shared.clone(), None, 48000);
+        for listen in [false, true, false] {
+            engine.listen_stream(listen).unwrap();
+            let mut a = [0.; 960];
+            let mut b = [0.; 960];
+            for _ in 0..8 {
+                for (i, tx) in senders.iter_mut().enumerate() {
+                    if i == 1 && !listen {
+                        continue;
+                    }
+                    for _ in 0..480 {
+                        tx.push([if i == 0 { 0.4 } else { 0.2 }; 2]).unwrap();
+                    }
+                }
+                monitor(&mut a);
+                stream(&mut b);
+            }
+            assert!((a[959] - if listen { 0.1 } else { 0.4 }).abs() < 0.001);
+            assert!((b[959] - 0.1).abs() < 0.001);
+        }
+    }
+
     #[test]
     fn reports_shortage_and_reprime_independently_of_overflow() {
         let engine = Engine::default();

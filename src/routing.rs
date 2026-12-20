@@ -96,6 +96,27 @@ pub fn legacy_selected(
     Ok(true)
 }
 
+#[cfg(any(windows, test))]
+pub fn can_resume(
+    policy: &impl Preferences,
+    pids: &[u32],
+    target: &str,
+    previous: &[String],
+) -> Result<bool, String> {
+    for &pid in pids {
+        for role in [0, 1] {
+            let current = policy.get(pid, role)?;
+            if !current.is_empty()
+                && !same(&current, target)
+                && !previous.iter().any(|id| same(id, &current))
+            {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(!pids.is_empty())
+}
+
 // Snapshot both roles for *all* PIDs before writing. Multiple Chrome
 // processes may share one Windows application preference.
 #[cfg(any(windows, test))]
@@ -228,6 +249,18 @@ mod tests {
             console: name.to_owned(),
             multimedia: name.to_owned(),
         }
+    }
+    #[test]
+    fn auto_resume_respects_a_new_manual_output_on_either_role() {
+        let m = Mock::default();
+        let allowed = ["old-game".to_owned()];
+        assert!(can_resume(&m, &[1, 2], "game", &allowed).unwrap());
+        m.set(1, 0, "old-game").unwrap();
+        m.set(2, 0, "Game").unwrap();
+        assert!(can_resume(&m, &[1, 2], "game", &allowed).unwrap());
+        m.set(2, 1, "other").unwrap();
+        assert!(!can_resume(&m, &[1, 2], "game", &allowed).unwrap());
+        assert!(!can_resume(&m, &[], "game", &allowed).unwrap());
     }
     #[test]
     fn migration_requires_both_roles_and_every_process_to_still_use_the_retired_port() {

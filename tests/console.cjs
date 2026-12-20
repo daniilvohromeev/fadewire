@@ -670,7 +670,7 @@ const { chromium } = require("playwright"),
     );
     await page.waitForSelector("#preferences[open]");
 
-    assert.equal(await page.locator("[data-keymap]").count(), 32);
+    assert.equal(await page.locator("[data-keymap]").count(), 33);
     await click("#tab-keys");
     const bindKey = async (index, key) => {
       await click('[data-keymap="' + index + '"]');

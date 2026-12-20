@@ -1,6 +1,6 @@
 # Release status
 
-**0.12.22 alpha 44** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**0.13.0 alpha 45** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |
@@ -17,7 +17,9 @@
 - 0.11 · Fader deltas, shared filter coefficients, efficient resampling and suspended hidden meters.
 - 0.12 · Local audio diagnostics, backup switching, disconnected microphone handling and virtual port repair.
 
-[Automated evidence and measurements](VERIFICATION.md) cover the preview. Advanced routing and streaming features proposed for 0.13 remain future work.
+- 0.13 · Remembered app routes, microphone-driven ducking, stream monitoring and a fullscreen companion window.
+
+[Automated evidence and measurements](VERIFICATION.md) cover the preview.
 
 ## Known limits
 

@@ -180,6 +180,7 @@ pub fn route(
     device: String,
     hub: std::sync::Arc<crate::usb::Hub>,
     legacy: Option<Vec<String>>,
+    remembered: Option<Vec<String>>,
 ) -> Result<Receipt, String> {
     let (raw, slot) = crate::endpoints::playback_target(&device)?;
     let target = render_path(&raw);
@@ -190,7 +191,7 @@ pub fn route(
         let defaults = current_defaults()?;
         let system_default = defaults.follows(0, &target);
         if let Some(ids) = legacy {
-            // An upgrade or format change can replace a stale Chrome route. Leave
+            // An upgrade or format change can replace a stale app route. Leave
             // hardware, system defaults and newer manual choices untouched.
             let previous: Vec<_> = ids
                 .into_iter()
@@ -198,9 +199,7 @@ pub fn route(
                 .filter(|id| id.0 == cpal::platform::HostId::Wasapi)
                 .map(|id| render_path(&id.1))
                 .collect();
-            if !name.eq_ignore_ascii_case("chrome.exe")
-                || !routing::legacy_selected(factory, &pids, &previous)?
-            {
+            if !routing::legacy_selected(factory, &pids, &previous)? {
                 return Err("fw.err_routeChanged".into());
             }
         }
@@ -226,6 +225,18 @@ pub fn route(
             packets_before: before,
             packets_after: packets(),
         });
+        if let Some(known) = remembered {
+            let previous: Vec<_> = known
+                .into_iter()
+                .filter_map(|s| s.parse::<cpal::DeviceId>().ok())
+                .filter(|id| id.0 == cpal::platform::HostId::Wasapi)
+                .map(|id| render_path(&id.1))
+                .collect();
+            // An explicit Windows choice outside our previous assignments wins.
+            if !routing::can_resume(factory, &pids, &target, &previous)? {
+                return Err("fw.err_routeChanged".into());
+            }
+        }
         let changes = routing::assign(factory, &pids, &target, &defaults)?;
         drop(warm);
         history.retain(|entry| entry.time.elapsed() < Duration::from_secs(90));

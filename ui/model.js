@@ -213,6 +213,19 @@ function validProfile(p) {
     range(r.echo_delay, 0, 200) &&
     m &&
     typeof m.mic_off === "boolean" &&
+    (m.duck == null ||
+      (typeof m.duck.enabled === "boolean" &&
+        bools(m.duck.buses, 2) &&
+        range(m.duck.depth, 1, 30) &&
+        range(m.duck.threshold, -60, -10) &&
+        Number.isInteger(m.duck.release) &&
+        range(m.duck.release, 100, 2000) &&
+        Array.isArray(m.duck.slots) &&
+        m.duck.slots.length <= 255 &&
+        m.duck.slots.every(
+          (id) =>
+            Number.isInteger(id) && range(id, 1, 255) && ![5, 6].includes(id),
+        ))) &&
     m.buses.length === 2 &&
     m.buses.every(
       (b) =>
@@ -252,6 +265,7 @@ function baseActions() {
   ];
 }
 function syncLayout() {
+  duckOptions();
   const p = profile();
   names = p.channels.map((c) => esc(c.name));
   symbols = p.channels.map((c) => c.symbol);
@@ -278,7 +292,7 @@ function syncLayout() {
           key: [side, p.channels[i]?.slot || 0, action].join("-"),
         });
       }
-  actions = [...baseActions(), ...maps.map((m) => m.label)];
+  actions = [...baseActions(), ...maps.map((m) => m.label), tr("miniKey")];
   data.bindings ??= {};
   if (!data.mapped) {
     const old = [1, 2, 3, 4, 5, 0];
@@ -298,6 +312,7 @@ function syncLayout() {
   data.keys = [
     ...baseActions().map((_, i) => data.keys?.[i] || ""),
     ...maps.map((m) => data.bindings[m.key] || ""),
+    data.overlayKey || "",
   ];
   const ids = [...p.channels.map((c) => c.slot), 0, -1];
   data.midiMap ??= Object.fromEntries(
@@ -339,6 +354,10 @@ function insertChannel(c) {
 function eraseChannel(i) {
   if (i === 0 || i >= mic()) throw Error(tr("thisChannelCannotBeRemoved"));
   const p = profile();
+  const slot = p.channels[i].slot;
+  p.remembered = savedRoutes().filter((r) => r.slot !== slot);
+  if (p.mix.duck)
+    p.mix.duck.slots = p.mix.duck.slots.filter((id) => id !== slot);
   p.channels.splice(i, 1);
   p.linked.splice(i, 1);
   p.mix.strips.splice(i, 1);

@@ -109,7 +109,7 @@ impl Pads {
         (c.id, progress)
     }
     // Called on exactly one physical output, before the limiter and echo reference.
-    pub fn monitor(&self, data: &mut [f32], channels: usize, rate: u32) {
+    pub fn monitor(&self, data: &mut [f32], channels: usize, rate: u32, preview: bool) {
         let current = self.0.load();
         let Some(c) = current.as_ref() else { return };
         if c.routes & LOCAL == 0 || c.paused.load(Relaxed) {
@@ -117,6 +117,13 @@ impl Pads {
         }
         let mut pos = c.monitor.load(Relaxed);
         if pos >= c.monitor_frames {
+            return;
+        }
+        if preview {
+            // The audience copy already includes the stream send. Advance the
+            // private cursor without adding it a second time on the monitor.
+            c.monitor
+                .store((pos + data.len() / channels).min(c.monitor_frames), Relaxed);
             return;
         }
         let gain = (c.gains.load(Relaxed) & 255) as f32 / 100.;
@@ -176,7 +183,7 @@ mod tests {
             p.load(&packet(mask, &0.5f32.to_le_bytes()), 48000, 7)
                 .unwrap();
             let mut out = [0.; 2];
-            p.monitor(&mut out, 2, 48000);
+            p.monitor(&mut out, 2, 48000, false);
             assert_eq!(out, [if mask & LOCAL != 0 { 0.5 } else { 0. }; 2]);
             let sent = p.reader()();
             assert_eq!(
@@ -196,11 +203,11 @@ mod tests {
         p.load(&packet(7, &pcm), 44100, 7).unwrap();
         p.adjust(1, 50, 25, true).unwrap();
         let mut out = [0.; 441];
-        p.monitor(&mut out, 1, 44100);
+        p.monitor(&mut out, 1, 44100, false);
         assert_eq!(p.reader()(), [0.; 2]);
         assert_eq!(p.status(), (1, 0.));
         p.adjust(1, 50, 25, false).unwrap();
-        p.monitor(&mut out, 1, 44100);
+        p.monitor(&mut out, 1, 44100, false);
         assert_eq!(out, [0.25; 441]);
         assert_eq!(p.reader()(), [0.125; 2]);
         p.restrict(LOCAL);

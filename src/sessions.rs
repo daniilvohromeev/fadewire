@@ -18,7 +18,7 @@ pub struct Session {
 }
 
 // Group helper processes of the same executable without sending local paths
-// to the webview. This opaque ID is used only for the current app session.
+// to the webview. Persist only this opaque ID with the name, never a PID or full path.
 #[cfg(any(windows, test))]
 fn executable_identity(path: &str) -> (String, String) {
     use std::hash::{DefaultHasher, Hash, Hasher};
@@ -30,7 +30,7 @@ fn executable_identity(path: &str) -> (String, String) {
     )
 }
 #[cfg(windows)]
-fn identity(pid: u32) -> Option<(String, String)> {
+pub(crate) fn identity(pid: u32) -> Option<(String, String)> {
     use windows::{
         Win32::{Foundation::CloseHandle, System::Threading::*},
         core::PWSTR,

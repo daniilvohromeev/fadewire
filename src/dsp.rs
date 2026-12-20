@@ -40,7 +40,17 @@ pub struct Bus {
     pub balance: f32,
 }
 #[derive(Clone, Deserialize, Serialize, Debug)]
+pub struct Duck {
+    pub enabled: bool,
+    pub threshold: f32,
+    pub depth: f32,
+    pub release: u32,
+    pub slots: Vec<u32>,
+    pub buses: [bool; 2],
+}
+#[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct Mix {
+    pub duck: Option<Duck>,
     pub chat: Option<usize>,
     pub strips: Vec<Strip>,
     pub buses: [Bus; 2],
@@ -54,6 +64,18 @@ impl Mix {
                 Ok(())
             } else {
                 Err("fw.err_range".into())
+            }
+        }
+        if let Some(d) = &self.duck {
+            check(d.threshold, -60., -10.)?;
+            check(d.depth, 1., 30.)?;
+            if !(100..=2000).contains(&d.release)
+                || d.slots.len() > 255
+                || d.slots
+                    .iter()
+                    .any(|id| !(1..=255).contains(id) || matches!(id, 5 | 6))
+            {
+                return Err("fw.err_range".into());
             }
         }
         let n = self.strips.len();
@@ -352,6 +374,7 @@ pub(crate) mod tests {
             chat: Some(1),
             strips: vec![strip(); 5],
             mic_off: false,
+            duck: None,
             buses: std::array::from_fn(|_| Bus {
                 levels: vec![1.; 5],
                 muted: vec![false; 5],

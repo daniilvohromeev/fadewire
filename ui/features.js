@@ -369,7 +369,14 @@ function connectControls() {
     })
     .catch(notify);
   setInterval(() => {
-    if (!backgrounded() || sessionsBusy || busy || pendingMoves.size) return;
+    if (
+      !backgrounded() ||
+      sessionsBusy ||
+      busy ||
+      pendingMoves.size ||
+      (running && savedRoutes().length && profile().rememberRoutes !== false)
+    )
+      return;
     autoCheck();
   }, 3500);
 }

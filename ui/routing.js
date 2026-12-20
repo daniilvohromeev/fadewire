@@ -4,7 +4,64 @@
 // A saved preference, an idle session and an audible session are different.
 // A preference write can precede playback by minutes. Hold the last
 // explicit destination per executable in this profile, not a transient PID.
-// Windows is responsible for persisting the preference across app restarts.
+// Durable rules live only in local profiles. Runtime pins never fabricate
+// a live Windows session. Try a rule once per app appearance or profile.
+let seenProfile;
+const seenRoutes = new Set();
+function savedRoutes(p = profile()) {
+  return Array.isArray(p.remembered) ? p.remembered : [];
+}
+function rememberRoute(app, slot, device) {
+  const key = app.app_id;
+  if (!key?.startsWith("exe-") || profile().rememberRoutes === false) return;
+  const rows = savedRoutes().filter((x) => x.key !== key);
+  if (slot) rows.push({ key, name: app.name, slot, device });
+  profile().remembered = rows;
+  seenRoutes.add(key);
+  save();
+}
+async function resumeRoutes(snapshot) {
+  const p = profile();
+  if (p !== seenProfile) {
+    seenProfile = p;
+    seenRoutes.clear();
+  }
+  if (
+    !running ||
+    busy ||
+    switching ||
+    pendingMoves.size ||
+    dragging ||
+    p.rememberRoutes === false ||
+    !snapshot
+  )
+    return;
+  const live = new Set(snapshot.map((a) => a.app_id));
+  for (const key of seenRoutes) if (!live.has(key)) seenRoutes.delete(key);
+  for (const rule of savedRoutes(p)) {
+    if (profile() !== p || busy || pendingMoves.size || !running || dragging)
+      break;
+    const { key, slot, name } = rule;
+    if (!key?.startsWith("exe-") || seenRoutes.has(key) || !readySlot(slot))
+      continue;
+    const i = p.channels.findIndex((c) => c.slot === slot);
+    const app = apps.find((a) => a.app_id === key && a.name === name);
+    if (!app?.active || i < 0 || i === mic()) continue;
+    seenRoutes.add(key);
+    // Keep distinct voice/notification sessions intact.
+    if (
+      snapshot.some(
+        (a) => a.app_id === key && a.endpoint === endpoint(slot) && a.active,
+      )
+    )
+      continue;
+    const allowed = data.profiles
+      .flatMap((p) => savedRoutes(p))
+      .filter((r) => r.key === key && r.name === name)
+      .map((r) => r.device);
+    await moveSession(app, i, allowed);
+  }
+}
 const profileRoutes = new WeakMap();
 function pins() {
   const p = profile();
@@ -52,16 +109,17 @@ async function migrateRetiredOutput() {
   }
 }
 // A format change may give the very same strip a new MMDevice ID.
-// Only repair an explicit Chrome drop from this session, and only while
+// Only repair an explicit app assignment while
 // Windows still reports the exact former preference for both roles.
 function beforeFormatMove(slot) {
   const previous = endpoint(slot);
   const owners = apps.filter(
     (a) =>
-      /^chrome\.exe$/i.test(a.name) &&
       a.active &&
       a.endpoint === previous &&
-      pins().get(appKey(a))?.slot === slot,
+      (pins().get(appKey(a))?.slot === slot ||
+        (profile().rememberRoutes !== false &&
+          savedRoutes().some((r) => r.key === a.app_id && r.slot === slot))),
   );
   return async () => {
     const device = endpoint(slot);
@@ -75,6 +133,7 @@ function beforeFormatMove(slot) {
           device,
           legacy: [previous],
         });
+        rememberRoute(app, slot, device);
       } catch {
         // Windows or the user may have picked a different output already.
         logAudio("err_routeChanged", app.name);
@@ -186,10 +245,12 @@ function routeFeedback(app, slot, reason, receipt, detail = "") {
 }
 async function undoLastOutput() {
   if (feedback?.ticket == null || pendingMoves.size || busy) return;
-  const { ticket, app, slot } = feedback;
+  const { ticket, app, slot, priorRule, owner } = feedback;
   clearFeedback();
   try {
     await invoke("undo_route", { ticket });
+    if (owner === profile())
+      rememberRoute(app, priorRule?.slot, priorRule?.device);
     pins().delete(appKey(app));
     requestedOutputs.delete(appKey(app));
     await refreshApps();
@@ -233,12 +294,17 @@ let lastMoveTrace = null;
 const portNumber = (id) =>
   Number(Object.keys(devices.sockets || {}).find((k) => endpoint(k) === id)) ||
   0;
-async function handoff({ app, key, source, slot, current, trace }) {
+async function handoff({ app, key, source, slot, current, trace, remembered }) {
   const target = endpoint(slot);
   const step = { port: slot, stage: "request" };
   trace.attempts.push(step);
   const write = () =>
-    invoke("route_app", { appId: key, name: app.name, device: target });
+    invoke("route_app", {
+      appId: key,
+      name: app.name,
+      device: target,
+      remembered,
+    });
   let receipt,
     state,
     usb,
@@ -350,10 +416,10 @@ async function handoff({ app, key, source, slot, current, trace }) {
   }
 }
 
-// Only user gestures can change the Windows preference. Serialize the entire
+// Serialize manual moves and guarded profile restores through the same
 // transaction (including any guarded restore) for each executable.
 const pendingMoves = new Map();
-async function moveSession(app, i) {
+async function moveSession(app, i, remembered = null) {
   const c = profile().channels[i],
     device = endpoint(c.slot);
   if (busy || skeleton) return;
@@ -361,7 +427,7 @@ async function moveSession(app, i) {
     return routeFeedback(app, c.slot, "restartTheMixerToConnectThis");
   if (!device || i === mic())
     return routeFeedback(app, c.slot, "connectTheVirtualChannelFirst");
-  clearFeedback();
+  if (!remembered) clearFeedback();
   const key = appKey(app),
     previous = pendingMoves.get(key);
   const job = { app, device },
@@ -386,7 +452,7 @@ async function moveSession(app, i) {
       destination: c.slot,
       attempts: [],
     };
-    lastMoveTrace = trace;
+    if (!remembered) lastMoveTrace = trace;
     const source = apps.find((a) => appKey(a) === key) || app;
     const result = await handoff({
       app,
@@ -394,6 +460,7 @@ async function moveSession(app, i) {
       source,
       current,
       trace,
+      remembered,
       slot: c.slot,
     });
     if (!current() || !result) return;
@@ -402,18 +469,25 @@ async function moveSession(app, i) {
       const reason = restored
         ? "routeRestored"
         : routeIssue(source, i, state, usb) || "routeUnknown";
+      if (remembered) return logAudio(reason, app.name);
       return routeFeedback(app, c.slot, reason);
     }
+    const priorRule = savedRoutes().find((r) => r.key === key);
+    rememberRoute(app, c.slot, device);
     pins().set(key, { slot: c.slot });
     const reason = idle ? null : routeIssue(source, i, state, usb);
-    routeFeedback(app, c.slot, reason, receipt);
+    if (!remembered) {
+      routeFeedback(app, c.slot, reason, receipt);
+      if (feedback) Object.assign(feedback, { priorRule, owner: profile() });
+    }
     if (!reason) logAudio("pinSaved", app.name + " → " + channelBadge(c));
   };
   job.write = (previous?.write || Promise.resolve()).catch(() => {}).then(run);
   try {
     await job.write;
   } catch (error) {
-    if (current()) routeFeedback(app, c.slot, "routeFailed", null, error);
+    if (remembered) logAudio("routeFailed", app.name);
+    else if (current()) routeFeedback(app, c.slot, "routeFailed", null, error);
   } finally {
     if (pendingMoves.get(key) === job) {
       pendingMoves.delete(key);

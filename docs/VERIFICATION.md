@@ -1,6 +1,6 @@
-# Verification · 0.12.22-alpha.44
+# Verification · 0.13.0-alpha.45
 
-Versions 0.9 to 0.12 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
@@ -8,6 +8,12 @@ Versions 0.9 to 0.12 are cumulative. Alpha 44 replaces the application mark with
 | 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
 | 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+
+## Overlay and live controls
+
+[Two-window browser tests](../tests/overlay.cjs) exercise real document messaging, both languages, all layout families, compact mode, palette changes, independent sends and faders, shortcut registration, automatic display, dismissal and preference persistence. The fullscreen foreground window and OS window manager are simulated. [App assignment tests](../tests/remember.cjs) cover changed PID and endpoint, single restore, undo, removal and opt-out. Rust tests check policy conflicts, placement on secondary displays, ducking depth and release, mute and preview isolation.
+
+On Windows, try a borderless game on a second screen. Confirm the shortcut while the main window is in the tray, pointer interaction, focus, monitor DPI and automatic hiding after leaving fullscreen. Compare the monitor with a Fadewire Stream recording before OBS processing. Check for feedback with headphones, alternate outputs, microphone mute and sound pads. Repeat routing after Windows sign-in. These physical checks are outstanding.
 
 ## Soundboard
 

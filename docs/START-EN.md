@@ -13,6 +13,20 @@ Use the gear → App → Updates to check GitHub, choose stable or preview relea
 3. Add a mix and move Discord to Chat. If an app overrides Windows routing, select the Fadewire playback device in the app. Gray tiles under Master play outside the mixer. Drop a tile directly on its destination. Alt plus an arrow key moves a focused tile. No confirmation dialog is needed.
 4. Choose Fadewire Mic as the recording device for chat. The two master faders scale programs only. The footer microphone switch cuts both voice feeds. Use headphones for test recordings and echo cancellation.
 
+## Overlay
+
+Choose Settings → Appearance → Overlay → Show. Pick Panel, Console or Bar, a scale, a corner and background transparency. Mini keeps only the essential controls. Scroll or drag numbers vertically in the Mini bar. Drag the logo to move the window. Assign Show / hide overlay under Shortcuts. Automatic display is off by default. Choose all fullscreen apps or list executable names. Closing the overlay suppresses automatic reopening for that fullscreen session. The shortcut can still reopen it.
+
+The controls are clickable inside the window. Use a borderless window if exclusive fullscreen hides the overlay. Games that capture the cursor may require opening an in-game menu. Me and Live select the faders. The top channel button controls personal playback or mic to chat. The antenna sends that channel to the audience independently of the selected fader bank. Silent means the send is enabled but suppressed. Masters exclude the microphone.
+
+## Audio controls
+
+Settings → Audio → App assignments remembers successful moves per profile on this PC. Fadewire attempts to restore each active executable once when it appears or when switching profiles. An explicit unrelated Windows route takes precedence. Forget removes the rule without changing the current Windows output. Rules are excluded from profile exports.
+
+Under Audio → Auto ducking, select program channels and mixes, threshold, reduction and release. A processed mic signal over the threshold lowers the selected audio. There is a 240 ms hold before release. Global mic mute disables the trigger. Soundboard clips do not trigger it.
+
+With Stream running, choose Monitor stream in the footer, overlay or Stream settings. Use headphones to avoid feedback. At least one channel must use the main output. The main output plays a local copy of the audience mix, including the mic and pads if sent. Other personal outputs go quiet. This does not include downstream OBS filters or sources. Click again to return to personal playback. Restarting audio resets monitoring.
+
 ## Master output
 
 Choose the device under Master to send all personal playback channels to one output. This replaces individual and additional output assignments in the current profile. The microphone, stream destination, levels, effects and Windows default stay unchanged. Audio may pause briefly during the switch.

@@ -3,7 +3,7 @@
   <h3>One desk for your headphones and your stream.</h3>
   <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.12.22-alpha.44"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.0-alpha.45"><strong>Download for Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -13,7 +13,13 @@
   <sub>Actual desktop interface with simulated devices and levels. The interface supports English and Russian.</sub>
 </div>
 
-## 0.12 preview
+## 0.13 preview
+
+- **Settings → Appearance → Overlay** opens a clickable panel, console or bar above a game. Select Mini, 85%, 100% or 125%, adjust transparency and choose a corner. Assign a shortcut and optionally show it for selected fullscreen executables. Use borderless mode if exclusive fullscreen hides the window.
+- **Settings → Audio** manages remembered app assignments per local profile and microphone-driven ducking by channel and mix.
+- **Monitor stream** replaces personal playback with a local copy of the audience mix on the main output. Use headphones to avoid feedback. The broadcast is unaffected.
+
+![Fadewire mini console with independent audience sends](docs/overlay.png)
 
 - Open **Sounds** for favorites, folders, recent clips and search. Drag clips into folders or use their menu to remove any sound, including built-ins. Pick one of three soundboard layouts in **Settings → Appearance**. Preview locally or send to chat and stream with or without monitoring.
 
@@ -103,7 +109,7 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.12.22-alpha.44/Fadewire-0.12.22-alpha.44-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.13.0-alpha.45/Fadewire-0.13.0-alpha.45-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
 
 > **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -147,7 +153,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.12.22-alpha.44-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.13.0-alpha.45-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

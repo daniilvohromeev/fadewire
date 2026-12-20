@@ -53,13 +53,19 @@ These are synthetic Rust mixer measurements. USB/IP loopback tests check packet 
 
 ## Level model
 
-Each bus stores a reference level per channel and one scale in profile version 3. Moving the master computes `min(1, reference × scale)` for each program fader on its own bus. The microphone is excluded, even at zero and even when its two faders are linked. Moving an individual fader updates its reference. Pulling the master to zero keeps the references. The engine receives the resulting levels and applies no additional master gain. Solo considers only program indices before the microphone. The engine ignores legacy solo flags on the mic. Per-bus microphone sends and global mic mute still apply. The physical microphone has no path to the personal speakers. The global microphone switch silences both feeds.
+Each bus stores a reference level per channel and one scale in profile version 3. Moving the master computes `min(1, reference × scale)` for each program fader on its own bus. The microphone is excluded, even at zero and even when its two faders are linked. Moving an individual fader updates its reference. Pulling the master to zero keeps the references. The engine receives the resulting levels and applies no additional master gain. Solo considers only program indices before the microphone. The engine ignores legacy solo flags on the mic. Per-bus microphone sends and global mic mute still apply. The personal mix excludes the physical microphone. Explicit audience monitoring can play the broadcast microphone on the main output. The global microphone switch silences both feeds.
 
 Stream mode always includes virtual recording slot 6. The optional OBS bridge receives its own queue. Selecting a source twice in the recording application would duplicate the mix. Mode changes attach the extra port before stopping a live personal graph, then reopen the engine. A brief interruption during graph replacement is possible. Disabling stream mode releases slot 6.
 
 The first time a profile enables streaming, audience sends start off. An existing enabled profile keeps its previous selection. The last stream target and per-channel levels, mute and solo flags survive toggling. The source callback writes silence to a disabled broadcast feed, and the renderer applies its own gain and mute to queued frames. Real-time level and send changes use the existing graph.
 
 Earlier profiles migrate by folding the previous master level into the displayed levels once. The migration discards old process capture choices and resets unsupported stream targets. Review the selected physical devices after upgrading.
+
+## Local audience monitoring and ducking
+
+While streaming, the main physical output owns an independent set of broadcast taps. These receive samples only while the user is monitoring. They follow the stream sends, gain, mute, solo, balance, pad destination and limiter. Personal queues continue draining at zero gain and local pad playback advances silently. Monitoring does not open a fake USB capture client or consume OBS frames. Different destination clocks and resampling can change timing. It is an audition of the mix inside Fadewire.
+
+The detector measures the processed microphone peak before pad injection. It holds for 240 ms using the engine clock. Per-output ramps approach the configured attenuation over 16 ms and recover over the selected interval. Rules address program slots and mix sides, leaving both microphone paths independent.
 
 ## Live processing
 
