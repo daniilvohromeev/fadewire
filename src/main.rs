@@ -351,6 +351,7 @@ fn main() {
             frame::system_menu,
             overlay::overlay_target,
             overlay::overlay_window,
+            overlay::overlay_corners,
             listen_stream,
             frame::ribbon_icon,
             connect_channels,

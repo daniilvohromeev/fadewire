@@ -4,7 +4,10 @@
 [hidden] {
   display: none !important;
 }
-:root {
+/* Keep the WebView canvas transparent even when the palette is dark.
+   Without paint containment the body fill propagates to the entire canvas. */
+:root[data-theme] {
+  color-scheme: normal;
   background: transparent;
   font:
     14px/1.3 "Segoe UI Variable",
@@ -18,6 +21,7 @@
   overflow: hidden;
 }
 body {
+  contain: paint;
   --button: 29px;
   margin: 0;
   display: flex;
@@ -202,6 +206,7 @@ output small {
   min-width: 0;
 }
 input {
+  touch-action: none;
   appearance: none;
   display: block;
   margin: 0;
@@ -419,14 +424,14 @@ body.small {
    Its readout and antenna then align with the controls underneath. */
 .small.bar .lane:first-child {
   grid-column: 1/-1;
-  grid-template-columns: var(--button) calc(
-      (100% + var(--column-gap)) / 2 - 3px
-    ) minmax(0, 1fr);
+  grid-template-columns:
+    var(--button) calc((100% + var(--column-gap)) / 2 - 3px)
+    minmax(0, 1fr);
 }
 .small.bar.streaming .lane:first-child {
-  grid-template-columns: var(--button) calc(
-      (100% + var(--column-gap)) / 2 - 3px
-    ) minmax(0, 1fr) var(--button);
+  grid-template-columns:
+    var(--button) calc((100% + var(--column-gap)) / 2 - 3px)
+    minmax(0, 1fr) var(--button);
 }
 .small.bar .lane:first-child .rail {
   grid-row: auto;

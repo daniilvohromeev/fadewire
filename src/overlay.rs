@@ -1,4 +1,4 @@
-//! A separate, non-activating desktop tool window. No hooks into games.
+//! A desktop tool window. Automatic display never takes focus from a game.
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
@@ -94,6 +94,7 @@ pub struct Panel {
     height: u32,
     scale: u32,
     corner: u8,
+    automatic: bool,
 }
 
 impl Panel {
@@ -116,6 +117,61 @@ impl Panel {
         });
         (pos, size, zoom)
     }
+}
+
+// A WebView can be transparent while its top-level HWND still has a
+// rectangular backing surface. Keep a one-pixel allowance for CSS antialiasing.
+#[cfg(windows)]
+fn mask_corners(hwnd: windows::Win32::Foundation::HWND, radius: u32) -> bool {
+    use windows::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{CreateRoundRectRgn, DeleteObject, SetWindowRgn},
+        UI::WindowsAndMessaging::GetWindowRect,
+    };
+    let mut bounds = RECT::default();
+    // SAFETY: the caller uses its own window on the UI thread. The OS owns
+    // the region only after a successful SetWindowRgn, including on replacement.
+    unsafe {
+        if GetWindowRect(hwnd, &mut bounds).is_err() {
+            return false;
+        }
+        let w = bounds.right - bounds.left;
+        let h = bounds.bottom - bounds.top;
+        if w < 2 || h < 2 {
+            return false;
+        }
+        let diameter = (2 * radius.clamp(2, 128) as i32 - 2).min(w).min(h);
+        let mask = CreateRoundRectRgn(0, 0, w + 1, h + 1, diameter, diameter);
+        if !mask.is_invalid() {
+            if SetWindowRgn(hwnd, Some(mask), true) != 0 {
+                return true;
+            }
+            let _ = DeleteObject(mask.into());
+        }
+        // Never keep a stale, smaller region if allocation failed on resize.
+        SetWindowRgn(hwnd, None, true);
+        false
+    }
+}
+
+#[tauri::command]
+pub fn overlay_corners(window: tauri::Window, radius: u32) -> Result<(), String> {
+    if window.label() != "mini" {
+        return Err("fw.err_overlay".into());
+    }
+    #[cfg(windows)]
+    {
+        let handle = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+        window
+            .run_on_main_thread(move || {
+                use windows::Win32::Foundation::HWND;
+                mask_corners(HWND(handle as _), radius);
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(windows))]
+    let _ = radius;
+    Ok(())
 }
 
 // Create lazily from an async command so WebView2 can process its UI messages.
@@ -156,14 +212,18 @@ pub async fn overlay_window(
         monitor.scale_factor(),
     );
     let window = match existing {
-        Some(w) => w,
+        Some(w) => {
+            w.set_focusable(!panel.automatic)
+                .map_err(|e| e.to_string())?;
+            w
+        }
         None => WebviewWindowBuilder::new(&app, "mini", WebviewUrl::App("mini.html".into()))
             .title("Fadewire Mini")
             .decorations(false)
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
-            .focusable(false)
+            .focusable(!panel.automatic)
             .visible(false)
             .resizable(false)
             .shadow(false)
@@ -186,6 +246,72 @@ pub async fn overlay_window(
 mod tests {
     use super::*;
     #[test]
+    #[cfg(windows)]
+    fn native_overlay_excludes_all_four_corners_after_resize() {
+        use windows::{
+            Win32::{Graphics::Gdi::*, UI::WindowsAndMessaging::*},
+            core::w,
+        };
+        // SAFETY: a hidden test-only popup on this thread, without a WebView
+        // or an audio device. The region returned by GetWindowRgn is a copy.
+        unsafe {
+            let hwnd = CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                w!("STATIC"),
+                w!("Overlay test"),
+                WS_POPUP,
+                0,
+                0,
+                450,
+                382,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let copy = windows_core::Owned::new(CreateRectRgn(0, 0, 0, 0));
+            for (width, height, radius) in [
+                (450, 382, 15),
+                (210, 204, 10),
+                (876, 136, 15),
+                (844, 716, 28),
+            ] {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    width,
+                    height,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+                .unwrap();
+                assert!(mask_corners(hwnd, radius));
+                assert_eq!(GetWindowRgn(hwnd, *copy), COMPLEXREGION);
+                for (x, y) in [
+                    (0, 0),
+                    (width - 1, 0),
+                    (0, height - 1),
+                    (width - 1, height - 1),
+                ] {
+                    assert!(!PtInRegion(*copy, x, y).as_bool());
+                }
+                for (x, y) in [
+                    (width / 2, 0),
+                    (0, height / 2),
+                    (width - 1, height / 2),
+                    (width / 2, height - 1),
+                    (width / 2, height / 2),
+                ] {
+                    assert!(PtInRegion(*copy, x, y).as_bool());
+                }
+            }
+            DestroyWindow(hwnd).unwrap();
+        }
+    }
+
+    #[test]
     fn fullscreen_uses_client_area_on_the_foreground_monitor() {
         assert!(covers_display([-1920, 0, 0, 1080], [-1920, 0, 0, 1080]));
         assert!(!covers_display([0, 31, 1920, 1040], [0, 0, 1920, 1080]));
@@ -200,6 +326,7 @@ mod tests {
                 height: 410,
                 scale: 125,
                 corner,
+                automatic: false,
             };
             let ([x, y], [w, h], z) = p.placement([-1280, 0], [1280, 720], 1.5);
             assert!(x >= -1280 && y >= 0 && x + w as i32 <= 0 && y + h as i32 <= 720 && z <= 1.25);

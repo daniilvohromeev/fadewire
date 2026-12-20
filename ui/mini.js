@@ -4,6 +4,35 @@ const $ = (s) => document.querySelector(s);
 const button = (a) => $('[data-act="' + a + '"]');
 const send = (kind, slot, side, value) =>
   bus.postMessage({ kind, slot, side, value });
+// Use the rendered CSS radius. devicePixelRatio includes both monitor
+// density and WebView zoom. Do not touch the native region on meter updates.
+let lastMask = "";
+function roundWindow() {
+  if (!window.__TAURI__?.core || document.body.hidden) return;
+  const radius = Math.round(
+    parseFloat(getComputedStyle(document.body).borderTopLeftRadius) *
+      devicePixelRatio,
+  );
+  const next = [innerWidth, innerHeight, devicePixelRatio, radius].join("/");
+  if (next === lastMask || !radius) return;
+  lastMask = next;
+  window.__TAURI__.core.invoke("overlay_corners", { radius }).catch(() => {
+    lastMask = "";
+  });
+}
+window.addEventListener("resize", roundWindow);
+function watchScale() {
+  matchMedia("(resolution: " + devicePixelRatio + "dppx)").addEventListener(
+    "change",
+    () => {
+      roundWindow();
+      watchScale();
+    },
+    { once: true },
+  );
+}
+watchScale();
+
 let state,
   side = 0,
   signature = "",
@@ -13,6 +42,44 @@ let state,
 const tr = (k) => messages[k][state.locale === "ru" ? 0 : 1];
 const pct = (x) => Math.max(0, Math.min(100, Math.round(x)));
 const lanes = new Map();
+// Use the same drag path in an interactive window and a non-activating
+// fullscreen overlay. The browser's native range drag can require focus.
+function bindDrag(el, slot, readout = false) {
+  function valueAt(e) {
+    if (readout) return drag.value + (drag.y - e.clientY) / 1.5;
+    const rect = el.getBoundingClientRect();
+    const vertical = state.layout === "console";
+    const length = vertical ? rect.height : rect.width;
+    const offset = vertical ? rect.bottom - e.clientY : e.clientX - rect.left;
+    const handle = vertical ? (state.small ? 7 : 12) : 12;
+    return ((offset - handle / 2) * 100) / Math.max(1, length - handle);
+  }
+  el.onpointerdown = (e) => {
+    if (e.button !== 0 || !e.isPrimary || state.busy || drag) return;
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    drag = {
+      slot,
+      el,
+      id: e.pointerId,
+      y: e.clientY,
+      value: +lanes.get(slot).input.value,
+    };
+    if (!readout) change(slot, valueAt(e));
+  };
+  el.onpointermove = (e) => {
+    if (drag?.el === el && drag.id === e.pointerId) change(slot, valueAt(e));
+  };
+  el.onpointerup = (e) => {
+    if (drag?.el !== el || drag.id !== e.pointerId) return;
+    const value = valueAt(e);
+    drag = null;
+    change(slot, value);
+  };
+  el.onlostpointercapture = el.onpointercancel = () => {
+    if (drag?.el === el) drag = null;
+  };
+}
 function setup() {
   document.body.hidden = false;
   document.documentElement.lang = state.locale;
@@ -43,6 +110,8 @@ function setup() {
         : "<span>" + tr(text) + "</span>");
     b.hidden = !state.stream && ["live", "listen"].includes(a);
   }
+  roundWindow();
+  drag = null;
   $("section").replaceChildren();
   lanes.clear();
   for (const c of state.channels) {
@@ -56,26 +125,16 @@ function setup() {
     const input = item.querySelector("input"),
       level = item.querySelector("output");
     input.oninput = () => change(c.slot, +input.value);
-    item.querySelector(".toggle").onclick = () => send("send", c.slot, 0);
+    bindDrag(input, c.slot);
+    bindDrag(level, c.slot, true);
+    item.querySelector(".toggle").onclick = () => toggleChannel(c.slot, 0);
     const antenna = item.querySelector(".send");
     antenna.innerHTML = icon("stream", state.small ? 15 : 17);
-    antenna.onclick = () => send("send", c.slot, 1);
+    antenna.onclick = () => toggleChannel(c.slot, 1);
     item.onwheel = (e) => {
-      if (!state.running || state.busy || e.shiftKey) return;
+      if (state.busy || e.shiftKey) return;
       e.preventDefault();
       change(c.slot, +input.value - 2 * Math.sign(e.deltaY));
-    };
-    level.onpointerdown = (e) => {
-      if (e.button || !state.running || state.busy) return;
-      level.setPointerCapture(e.pointerId);
-      drag = { slot: c.slot, y: e.clientY, value: +input.value };
-    };
-    level.onpointermove = (e) => {
-      if (drag?.slot === c.slot)
-        change(c.slot, drag.value + (drag.y - e.clientY) / 1.5);
-    };
-    level.onlostpointercapture = () => {
-      drag = null;
     };
     lanes.set(c.slot, {
       item,
@@ -89,15 +148,27 @@ function setup() {
   }
 }
 function paintLevel(lane, x) {
-  if (lane.painted === x) return;
+  if (lane.painted === x && +lane.input.value === x) return;
   lane.painted = x;
   lane.input.value = x;
   lane.level.innerHTML = x + (state.small ? "" : "<small>%</small>");
   lane.item.style.setProperty("--v", x + "%");
 }
+// Show a gesture immediately, then reconcile the authoritative mix. Keep
+// relative master scaling, linked channels and audio commands in main only.
+function toggleChannel(slot, mixSide) {
+  const c = state.channels.find((c) => c.slot === slot);
+  if (!c || state.busy) return;
+  c.muted[mixSide] = !c.muted[mixSide];
+  show(state);
+  send("send", slot, mixSide);
+}
 function change(slot, value) {
   const n = pct(value);
-  paintLevel(lanes.get(slot), n);
+  const lane = lanes.get(slot);
+  if (!lane || state.busy) return;
+  state.channels.find((c) => c.slot === slot).levels[side] = n;
+  paintLevel(lane, n);
   send("level", slot, side, n);
 }
 function show(next) {
@@ -141,7 +212,9 @@ function show(next) {
               ? state.mute
               : state.duck,
     );
-    b.disabled = (!state.running || state.busy) && a !== "me" && a !== "live";
+    b.disabled =
+      (state.busy && !["me", "live"].includes(a)) ||
+      (a === "listen" && !state.running);
   }
   button("mic").title = tr(state.mute ? "unmuteMicrophone" : "muteMicrophone");
   button("mic").setAttribute("aria-label", button("mic").title);
@@ -158,16 +231,12 @@ function show(next) {
     const l = lanes.get(c.slot);
     const off = c.muted[side] || (c.slot === 5 && state.mute);
     l.item.classList.toggle("muted", off);
-    l.input.disabled =
-      l.toggle.disabled =
-      l.send.disabled =
-        state.busy || !state.running;
+    l.input.disabled = l.toggle.disabled = l.send.disabled = state.busy;
     l.input.setAttribute(
       "aria-label",
       c.name + " · " + tr(side ? "live" : "miniMe"),
     );
-    if (!l.input.matches(":active") && drag?.slot !== c.slot)
-      paintLevel(l, c.levels[side]);
+    if (drag?.slot !== c.slot) paintLevel(l, c.levels[side]);
     l.toggle.title =
       c.name +
       " · " +
@@ -220,10 +289,23 @@ document.addEventListener("click", (e) => {
   if (k === "me" || k === "live") {
     side = +(k === "live");
     show(state);
-  } else send(k);
+  } else {
+    if (k === "duck" || k === "mic") {
+      const prop = k === "mic" ? "mute" : "duck";
+      state[prop] = !state[prop];
+      show(state);
+    }
+    send(k);
+  }
 });
+let lastRevision = 0;
+function receive(data) {
+  if (data.revision <= lastRevision) return;
+  lastRevision = data.revision;
+  show(data);
+}
 bus.onmessage = ({ data }) => {
-  if (data.kind === "state") show(data);
+  if (data.kind === "state") receive(data);
   if (data.kind === "peaks" && state) {
     peaks = data.peaks || [];
     draw();
@@ -233,4 +315,11 @@ bus.onmessage = ({ data }) => {
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") send("hide");
 });
-send("ready");
+// Do not request the initial state before the reply listener is installed.
+const events = window.__TAURI__?.event;
+if (events)
+  events
+    .listen("mini-state", ({ payload }) => receive(payload))
+    .then(() => send("ready", undefined, undefined, true))
+    .catch(() => send("ready"));
+else send("ready");

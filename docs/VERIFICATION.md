@@ -1,4 +1,4 @@
-# Verification · 0.13.0-alpha.45
+# Verification · 0.13.1-alpha.46
 
 Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
@@ -10,6 +10,8 @@ Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with
 | 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
 
 ## Overlay and live controls
+
+Alpha 46 tests drag the actual controls with a mouse, compare the overlay readout and track against the main mix, then change the volume from the main window. The fixture includes a desktop without active program sessions, tray mode, stopped audio and simulated automatic display. It checks the alpha channel in all four corners and a background pixel in each layout, plus every palette in both themes. The Windows-only test in [overlay.rs](../src/overlay.rs) verifies a hidden native popup excludes the corner pixels after resizing and retains the center of each edge. Check WebView2 repainting on a physical desktop and across monitors with different DPI settings.
 
 [Two-window browser tests](../tests/overlay.cjs) exercise real document messaging, both languages, all layout families, compact mode, palette changes, independent sends and faders, shortcut registration, automatic display, dismissal and preference persistence. The fullscreen foreground window and OS window manager are simulated. [App assignment tests](../tests/remember.cjs) cover changed PID and endpoint, single restore, undo, removal and opt-out. Rust tests check policy conflicts, placement on secondary displays, ducking depth and release, mute and preview isolation.
 

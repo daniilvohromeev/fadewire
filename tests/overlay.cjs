@@ -6,6 +6,75 @@ const { chromium } = require("playwright"),
 const dir = ".impeccable/overlay";
 fs.mkdirSync(dir, { recursive: true });
 const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
+// Read the actual screenshot pixels, not just computed border-radius.
+// A body background propagated to the canvas can still leave square corners.
+async function assertCorners(page, png) {
+  const values = await page.evaluate(
+    async (url) => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const w = (canvas.width = image.width),
+        h = (canvas.height = image.height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(image, 0, 0);
+      const alpha = (x, y) => ctx.getImageData(x, y, 1, 1).data[3];
+      return [
+        alpha(0, 0),
+        alpha(w - 1, 0),
+        alpha(w - 1, h - 1),
+        alpha(0, h - 1),
+        alpha(w / 2, 4),
+      ];
+    },
+    "data:image/png;base64," + png.toString("base64"),
+  );
+  assert.deepEqual(values.slice(0, 4), [0, 0, 0, 0]);
+  assert.ok(Math.abs(values[4] - 217) <= 1, "15% transparency was lost");
+}
+async function dragLevel(main, panel, layout, scale, target) {
+  const numeric = !scale && layout === "bar",
+    vertical = layout === "console";
+  const selector = '[data-slot="1"] ' + (numeric ? "output" : "input");
+  const box = await panel.locator(selector).boundingBox();
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  const previous = await panel.locator('[data-slot="1"] input').inputValue();
+  const point = (value) =>
+    numeric
+      ? [x, y - (value - Number(previous)) * 1.5]
+      : vertical
+        ? [x, box.y + box.height * (1 - value / 100)]
+        : [box.x + (box.width * value) / 100, y];
+  await panel.mouse.move(...point(Number(previous)));
+  await panel.mouse.down();
+  await panel.mouse.move(...point(target), { steps: 8 });
+  const during = await panel.locator('[data-slot="1"] output').innerText();
+  await panel.mouse.up();
+  const expected = parseInt(during, 10);
+  assert.ok(
+    Math.abs(expected - target) < 6,
+    "Thumb did not follow drag: " + during,
+  );
+  await main.waitForFunction(
+    (v) => Math.round(mix().buses[0].levels[0] * 100) === v,
+    expected,
+  );
+  await panel.waitForFunction(
+    (v) =>
+      parseInt(
+        document.querySelector('[data-slot="1"] output').textContent,
+        10,
+      ) === v &&
+      document
+        .querySelector('[data-slot="1"]')
+        .style.getPropertyValue("--v") ===
+        v + "%" &&
+      Number(document.querySelector('[data-slot="1"] input').value) === v,
+    expected,
+  );
+}
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
@@ -25,6 +94,34 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
         });
       }
       await require("./bridge.cjs")(p);
+      // Exercise the Tauri state path as well as the browser fallback.
+      if (locale === "ru-RU") {
+        await p.exposeFunction(
+          "deliverMini",
+          async (target, event, payload) => {
+            assert.equal(target, "mini");
+            assert.equal(event, "mini-state");
+            await q.evaluate((payload) => window.onState({ payload }), payload);
+          },
+        );
+        await p.addInitScript(() => {
+          window.__TAURI__.event.emitTo = window.deliverMini;
+        });
+        await q.addInitScript(() => {
+          window.__TAURI__ = {
+            event: {
+              listen: async (name, cb) => {
+                if (name === "mini-state") window.onState = cb;
+              },
+            },
+            core: {
+              invoke: async (key, args) => {
+                if (key === "overlay_corners") window.maskRadius = args.radius;
+              },
+            },
+          };
+        });
+      }
       await p.addInitScript(() => {
         const invoke = window.__TAURI__.core.invoke;
         window.__TAURI__.core.invoke = async (key, args) => {
@@ -85,8 +182,26 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
         await q.setViewportSize({ width, height });
       };
       await fit();
+      assert.equal(await p.evaluate(() => window.panel.automatic), false);
+      // The desktop overlay must be interactive even without a game,
+      // application sessions, meter activity or foreground changes.
+      await p.evaluate(async () => {
+        window.sessions = [];
+        await refreshApps();
+      });
+      await dragLevel(p, q, "console", 100, 36);
+      await p.evaluate(() => moveFader(0, 0, 0.82));
+      await q.waitForFunction(
+        () => document.querySelector('[data-slot="1"] input').value === "82",
+      );
       const send = '[data-slot="1"] .send';
       await q.click(send);
+      await q.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-slot="1"] .send')
+            .getAttribute("aria-pressed") === "true",
+      );
       await p.waitForFunction(() => !mix().buses[1].muted[0]);
       await q.click('[data-act="live"]');
       await q.fill('[data-slot="1"] input', "32");
@@ -101,9 +216,21 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
       await p.waitForFunction(() => !window.listenEnabled && !audition);
       await q.click('[data-act="duck"]');
       await p.waitForFunction(() => !mix().duck.enabled);
+      await q.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-act="duck"]')
+            .getAttribute("aria-pressed") === "false",
+      );
       await q.click('[data-act="duck"]');
       await q.click('[data-act="mic"]');
       await p.waitForFunction(() => mix().mic_off);
+      await q.waitForFunction(
+        () =>
+          document
+            .querySelector('[data-act="mic"]')
+            .getAttribute("aria-pressed") === "true",
+      );
       await q.click('[data-act="mic"]');
       await q.click('[data-slot="2"] .send');
       await q.click('[data-slot="5"] .send');
@@ -194,11 +321,25 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
             }
           }
           console.log(locale, scale, layout, issues);
-          await q.screenshot({
+          const png = await q.screenshot({
             path: dir + "/" + locale + "-" + layout + scale + ".png",
             omitBackground: true,
           });
+          await assertCorners(q, png);
+          if (locale === "ru-RU")
+            assert.equal(
+              await q.evaluate(() => window.maskRadius),
+              scale ? 15 : 10,
+            );
           assert.deepEqual(issues, []);
+          await p.evaluate(() => handlers["tray-hidden"]({ payload: true }));
+          await dragLevel(p, q, layout, scale, 28);
+          await p.evaluate(() => moveFader(0, 0, 0.76));
+          await q.waitForFunction(
+            () =>
+              document.querySelector('[data-slot="1"] input').value === "76",
+          );
+          await p.evaluate(() => handlers["tray-hidden"]({ payload: false }));
         }
       }
       await click('[name="miniLayout"][value="console"]');
@@ -228,11 +369,21 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
             [theme, palette],
           );
           if (locale === "ru-RU")
-            await q.screenshot({
-              path: dir + "/" + theme + "-" + palette + ".png",
-              omitBackground: true,
-            });
+            await assertCorners(
+              q,
+              await q.screenshot({
+                path: dir + "/" + theme + "-" + palette + ".png",
+                omitBackground: true,
+              }),
+            );
         }
+      await p.evaluate(() => power());
+      await q.waitForFunction(() => !state.running && !state.busy);
+      await dragLevel(p, q, "console", 100, 52);
+      await q.click('[data-act="mic"]');
+      await p.waitForFunction(() => mix().mic_off);
+      await p.evaluate(() => power());
+      await q.waitForFunction(() => state.running && state.mute && !state.busy);
       await q.click('[data-act="hide"]');
       await p.waitForFunction(() => !window.panel);
       await p.selectOption("#mini-position", "3");
@@ -251,6 +402,8 @@ const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
       assert(!(await p.evaluate(() => mini.visible)));
       await p.evaluate(() => (window.fullscreenGame.name = "Demo.exe"));
       await p.waitForFunction(() => !!window.panel);
+      assert.equal(await p.evaluate(() => window.panel.automatic), true);
+      await dragLevel(p, q, "console", 100, 22);
       await q.click('[data-act="hide"]');
       await p.waitForTimeout(1200);
       assert(!(await p.evaluate(() => mini.visible)));

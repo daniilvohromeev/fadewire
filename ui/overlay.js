@@ -11,7 +11,9 @@ const mini = (() => {
     geometry = "",
     timer,
     serial = Promise.resolve(),
-    revision = 0;
+    revision = 0,
+    stateRevision = 0,
+    direct = false;
   const cfg = {
     enabled: true,
     layout: "console",
@@ -68,6 +70,7 @@ const mini = (() => {
       corner: cfg.corner,
       scale: cfg.scale || 100,
       origin: target?.origin ?? null,
+      automatic: !!autoId,
     };
   }
   function keyLabel() {
@@ -79,8 +82,9 @@ const mini = (() => {
     const rect = size();
     if (JSON.stringify(rect) !== geometry) place(rect);
     const root = document.documentElement;
-    bus.postMessage({
+    const snapshot = {
       kind: "state",
+      revision: ++stateRevision,
       locale: language(),
       theme: root.dataset.theme,
       palette: root.dataset.palette,
@@ -114,7 +118,14 @@ const mini = (() => {
         ),
         muted: mix().buses.map((b) => (k ? b.muted[k - 1] : !b.scale)),
       })),
-    });
+    };
+    // Control feedback is addressed to the tool window even when the main
+    // WebView is in the tray. Meters stay on the lossy browser channel.
+    if (direct && native?.event?.emitTo) {
+      native.event
+        .emitTo("mini", "mini-state", snapshot)
+        .catch(() => bus.postMessage(snapshot));
+    } else bus.postMessage(snapshot);
   }
   function meters(status) {
     if (shown)
@@ -209,9 +220,12 @@ const mini = (() => {
   }
   function command({ data: a }) {
     if (!shown || !a) return;
-    if (a.kind === "ready") return sync();
+    if (a.kind === "ready") {
+      direct = a.value === true;
+      return sync();
+    }
     if (a.kind === "hide") return hide();
-    if (!running || busy || switching) return sync();
+    if (busy || switching || skeleton) return sync();
     if (a.kind === "listen") return toggleAudition();
     if (a.kind === "mic") return shortcut(0);
     if (a.kind === "duck") return enableDuck(!duckOptions().enabled);
