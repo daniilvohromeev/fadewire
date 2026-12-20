@@ -1,4 +1,7 @@
 //! A desktop tool window. Automatic display never takes focus from a game.
+#[cfg(windows)]
+mod native_frame;
+
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 
@@ -217,20 +220,30 @@ pub async fn overlay_window(
                 .map_err(|e| e.to_string())?;
             w
         }
-        None => WebviewWindowBuilder::new(&app, "mini", WebviewUrl::App("mini.html".into()))
-            .title("Fadewire Mini")
-            .decorations(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .focused(false)
-            .focusable(!panel.automatic)
-            .visible(false)
-            .resizable(false)
-            .shadow(false)
-            .transparent(true)
-            .disable_drag_drop_handler()
-            .build()
-            .map_err(|e| e.to_string())?,
+        None => {
+            let mini = WebviewWindowBuilder::new(&app, "mini", WebviewUrl::App("mini.html".into()))
+                .title("Fadewire Mini")
+                .decorations(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .focused(false)
+                .focusable(!panel.automatic)
+                .visible(false)
+                .resizable(false)
+                .minimizable(false)
+                .maximizable(false)
+                .shadow(false)
+                .transparent(true)
+                .disable_drag_drop_handler()
+                .build()
+                .map_err(|e| e.to_string())?;
+            #[cfg(windows)]
+            if let Err(e) = native_frame::prepare(&mini).await {
+                let _ = mini.destroy();
+                return Err(e);
+            }
+            mini
+        }
     };
     window
         .set_position(PhysicalPosition::new(pos[0], pos[1]))
