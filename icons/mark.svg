@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
-<rect width="64" height="64" rx="15" fill="#b9a2ff"/>
-<g fill="none" stroke="#181328" stroke-width="6.5" stroke-linecap="round">
-<path d="M12 32v7m10-17v26m10-34v26m10-24v16m10-16v5"/>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 100 100">
+<linearGradient id="stem" x1="0.5" y1="0.15" x2="0.4" y2="1">
+  <stop offset="0" stop-color="#3c16ab"/>
+  <stop offset="0.5" stop-color="#7244ff"/>
+  <stop offset="1" stop-color="#956dff"/>
+</linearGradient>
+<linearGradient id="flag" x1="0" y1="0" x2="0.96" y2="0.54">
+  <stop offset="0" stop-color="#e4caff"/>
+  <stop offset="0.5" stop-color="#b392ff"/>
+  <stop offset="1" stop-color="#7857ff"/>
+</linearGradient>
+<linearGradient id="arm" x1="0" y1="0.56" x2="0.87" y2="0.43">
+  <stop offset="0" stop-color="#6e42f3"/>
+  <stop offset="0.5" stop-color="#a689ff"/>
+  <stop offset="1" stop-color="#d8caff"/>
+</linearGradient>
+<path d="M25 24Q29 7 47 7H74L63 31H48L36.25 78Q32.25 94 16 94H7.5Z" fill="url(#stem)"/>
+<path d="M10.5 82L16 60Q20 44 38 44H75Q71 66 54 66H33Q14.5 66 10.5 82Z" fill="url(#arm)"/>
+<path d="M19.5 46L25 24Q29 7 47 7H95Q91 31 72 31H43Q24 31 19.5 46Z" fill="url(#flag)"/>
+</svg>

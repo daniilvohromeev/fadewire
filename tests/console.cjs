@@ -63,6 +63,7 @@ const { chromium } = require("playwright"),
         await page.screenshot({
           path: path.join(dir, name + ".png"),
           fullPage: true,
+          animations: "disabled",
         });
         console.log(
           name,
@@ -1330,6 +1331,25 @@ const { chromium } = require("playwright"),
         probe.remove();
         return checks;
       });
+    const ribbonColors = new Set();
+    const checkRibbon = async () => {
+      await page.waitForFunction(
+        () => window.ribbonUrl === document.querySelector("#win-menu img").src,
+      );
+      return page.evaluate(() => {
+        const pixels = window.ribbonPixels;
+        if (
+          !(pixels instanceof Uint8Array) ||
+          pixels.length !== 64 * 64 * 4 ||
+          pixels[3] !== 0 ||
+          document.querySelector('link[rel="icon"]').href !== window.ribbonUrl
+        )
+          throw Error("Invalid ribbon pixels or stale icon");
+        const start = (64 * 13 + 36) * 4;
+        if (pixels[start + 3] !== 255) throw Error("Empty ribbon");
+        return pixels.slice(start, start + 3).join();
+      });
+    };
     const allChecks = [];
     for (const id of [
       "cobalt",
@@ -1341,6 +1361,7 @@ const { chromium } = require("playwright"),
     ]) {
       await page.evaluate((id) => choosePalette(id), id);
       await page.waitForTimeout(175);
+      ribbonColors.add(await checkRibbon());
       const checks = await contrast();
       console.log(
         "Contrast",
@@ -1353,6 +1374,8 @@ const { chromium } = require("playwright"),
     }
     await page.evaluate(() => choosePalette("cobalt"));
     await page.waitForTimeout(190);
+    assert.equal(ribbonColors.size, 6);
+    const cobalt = await checkRibbon();
     const violations = allChecks.filter((x) => x.ratio < x.minimum);
     console.log(
       "Contrast pairs",
@@ -1393,6 +1416,7 @@ const { chromium } = require("playwright"),
     await click("#tab-look");
     await click("input[name=theme][value=" + inverse + "]");
     await checkTheme(inverse);
+    assert.notEqual(await checkRibbon(), cobalt);
     assert.equal(
       await page.evaluate(() => localStorage.getItem("fadewire.theme")),
       inverse,
@@ -1458,7 +1482,9 @@ const { chromium } = require("playwright"),
         if (
           bounds("#titlebar").height !== (innerHeight <= 610 ? 36 : 40) ||
           bounds(".drag-space").width < 24 ||
-          bounds("#win-menu svg").width > 26 ||
+          bounds("#win-menu").width !== 26 ||
+          bounds("#win-menu img").width !== 24 ||
+          !document.querySelector("#win-menu img").naturalWidth ||
           bounds(".wordmark").width > 78 ||
           bounds(".wordmark").width < 60
         )

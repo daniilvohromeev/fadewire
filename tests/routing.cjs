@@ -225,8 +225,11 @@ const path = require("node:path"),
       });
       const move = async (slot) => {
         const id = await page.evaluate((n) => endpoint(n), slot);
+        // The middle of AUX sits in the bottom auto-scroll zone at 920 × 660.
+        // Drop inside the assignment before the list scrolls to the mic.
         await tile.dragTo(
           page.locator('[data-slot="' + slot + '"] .assignment'),
+          { targetPosition: { x: 24, y: 8 } },
         );
         await page.waitForFunction(
           (dest) => !pendingMoves.size && window.sessions[0].endpoint === dest,
@@ -378,6 +381,7 @@ const path = require("node:path"),
       const drag = async (slot) => {
         await tile.dragTo(
           page.locator('[data-slot="' + slot + '"] .assignment'),
+          { targetPosition: { x: 24, y: 8 } },
         );
         await page.waitForFunction(() => !pendingMoves.size);
         await inSlot(slot);

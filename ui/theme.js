@@ -49,6 +49,7 @@ try {
 function applyPalette() {
   const root = document.documentElement;
   root.dataset.palette = choicesByTheme[root.dataset.theme];
+  updateRibbon();
 }
 function choosePalette(name, linked = choicesByTheme.linked) {
   if (!Object.hasOwn(palettes(), name)) return false;
@@ -63,4 +64,34 @@ function choosePalette(name, linked = choicesByTheme.linked) {
     return false;
   }
 }
+
+// Render once per palette change, including a start minimized to the tray.
+let ribbonRevision = 0;
+async function updateRibbon() {
+  const image = document.querySelector("#win-menu img");
+  if (!image) return;
+  const { palette, theme } = document.documentElement.dataset;
+  const url =
+    "data:image/svg+xml," + encodeURIComponent(ribbonSvg(palette, theme));
+  if (image.src === url) return;
+  const revision = ++ribbonRevision;
+  document.querySelector('link[rel="icon"]').href = image.src = url;
+  if (!window.__TAURI__) return;
+  try {
+    await image.decode();
+    if (revision !== ribbonRevision) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0, 64, 64);
+    const pixels = ctx.getImageData(0, 0, 64, 64).data;
+    await window.__TAURI__.core.invoke(
+      "ribbon_icon",
+      new Uint8Array(pixels.buffer),
+    );
+  } catch (error) {
+    if (revision === ribbonRevision) console.warn("Fadewire icon", error);
+  }
+}
 applyPalette();
+document.addEventListener("DOMContentLoaded", updateRibbon, { once: true });

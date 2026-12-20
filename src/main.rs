@@ -343,6 +343,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             devices,
             frame::system_menu,
+            frame::ribbon_icon,
             connect_channels,
             retune_channel,
             clip,

@@ -1,6 +1,6 @@
-# Verification · 0.12.21-alpha.43
+# Verification · 0.12.22-alpha.44
 
-Versions 0.9 to 0.12 are cumulative. Alpha 43 adds drag-and-drop folder moves and removal of built-in sounds. The installed USB/IP package is unchanged.
+Versions 0.9 to 0.12 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |

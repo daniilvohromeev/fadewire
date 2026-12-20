@@ -35,17 +35,19 @@ body {
   pointer-events: none;
 }
 #win-menu {
-  color: var(--brand);
+  width: 26px;
   background: transparent;
   padding: 0;
   cursor: default;
   border: 0;
 }
-#win-menu svg {
-  margin: 0;
+#win-menu img {
+  display: block;
+  margin: auto;
+  pointer-events: none;
 }
-#win-menu:hover {
-  color: var(--brand-hover);
+#win-menu:hover img {
+  filter: brightness(1.12);
 }
 .drag-space {
   height: 100%;

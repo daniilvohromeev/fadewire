@@ -69,6 +69,11 @@ module.exports = async (page) => {
       window: { getCurrentWindow: () => desktop },
       core: {
         invoke: async (key, args) => {
+          if (key === "ribbon_icon") {
+            window.ribbonPixels = args;
+            window.ribbonUrl = document.querySelector("#win-menu img").src;
+            return;
+          }
           if (key === "tray_language") window.englishTray = args.english;
           if (key === "interface_zoom") window.appliedZoom = args.percent;
           if (key === "update_policy") {
