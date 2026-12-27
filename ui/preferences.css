@@ -470,6 +470,12 @@ select:focus-visible {
   font-size: 12px;
 }
 @media (max-width: 900px) {
+  .desk #transport {
+    gap: 6px;
+  }
+  #transport .chat {
+    gap: 6px;
+  }
   #transport .stream-status span {
     display: none;
   }

@@ -107,11 +107,15 @@ jobs:
       - name: Run browser fixtures
         shell: bash
         run: |
-          THEME=dark node tests/console.cjs
-          THEME=light node tests/console.cjs
+          status=0
+          THEME=dark node tests/console.cjs || status=1
+          THEME=light node tests/console.cjs || status=1
           for test in layout routing remember overlay app-volume outputs balance soundboard sound-management performance; do
-            node "tests/$test.cjs"
+            echo "::group::$test"
+            node "tests/$test.cjs" || status=1
+            echo "::endgroup::"
           done
+          exit "$status"
 
   sign:
     needs: [build, browser]
