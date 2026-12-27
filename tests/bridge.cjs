@@ -1,6 +1,7 @@
 // Isolated Tauri test bridge. No access to real Windows sessions or devices.
-module.exports = async (page) => {
-  await page.addInitScript((current) => {
+module.exports = async (page, options = {}) => {
+  const fixture = { current: require("../tauri.conf.json").version, options };
+  await page.addInitScript(({ current, options }) => {
     const devices = {
       default_output: "Studio Headphones",
       default_input: "In · USB Microphone",
@@ -35,6 +36,22 @@ module.exports = async (page) => {
       endpoint: "Speakers",
       active: true,
     });
+    // Set reload-dependent fixtures in the same init script as the bridge.
+    // Playwright does not guarantee ordering between separate init scripts.
+    if (options.remember) {
+      const fresh = localStorage.getItem("test.remember.fresh") === "yes";
+      window.sessions = [
+        {
+          pid: fresh ? 999 : 222,
+          app_id: "exe-test",
+          name: "Player.exe",
+          endpoint: "Speakers",
+          active: true,
+          has_signal: true,
+        },
+      ];
+      if (fresh) devices.sockets[1] = "game-new";
+    }
     window.handlers = {};
     window.captionLog = [];
     window.maximized = false;
@@ -69,6 +86,25 @@ module.exports = async (page) => {
       window: { getCurrentWindow: () => desktop },
       core: {
         invoke: async (key, args) => {
+          if (options.overlay) {
+            if (key === "overlay_target") return window.fullscreenGame || null;
+            if (key === "watch_overlay") {
+              window.watching = args.enabled;
+              return window.mockNativeWatch ?? false;
+            }
+            if (key === "overlay_properties") {
+              window.propertyId = args.id;
+              return;
+            }
+            if (key === "overlay_window") {
+              window.panel = args.panel;
+              return;
+            }
+            if (key === "listen_stream") {
+              window.listenEnabled = args.enabled;
+              return;
+            }
+          }
           if (key === "ribbon_icon") {
             window.ribbonPixels = args;
             window.ribbonUrl = document.querySelector("#win-menu img").src;
@@ -275,7 +311,11 @@ module.exports = async (page) => {
           }
           if (key === "apps")
             return structuredClone(
-              window.sessions.map((a) => ({ volume: 100, muted: false, ...a })),
+              window.sessions.map((a) => ({
+                volume: 100,
+                muted: false,
+                ...a,
+              })),
             );
           if (key === "shortcuts") {
             if (args.keys.includes("Ctrl+F10")) throw Error("Занято Windows");
@@ -402,10 +442,13 @@ module.exports = async (page) => {
         },
       },
       event: {
+        emitTo: options.directMini
+          ? (...args) => window.deliverMini(...args)
+          : undefined,
         listen: async (name, fn) => {
           window.handlers[name] = fn;
         },
       },
     };
-  }, require("../tauri.conf.json").version);
+  }, fixture);
 };

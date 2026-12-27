@@ -6,34 +6,22 @@ const { chromium } = require("playwright"),
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
     const p = await browser.newPage({ locale: "ru-RU" });
-    await require("./bridge.cjs")(p);
+    await require("./bridge.cjs")(p, { remember: true });
     p.setDefaultTimeout(6000);
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
-    await p.addInitScript(() => {
-      window.sessions = [
-        {
-          pid: sessionStorage.fresh ? 999 : 222,
-          app_id: "exe-test",
-          name: "Player.exe",
-          endpoint: "Speakers",
-          active: true,
-          has_signal: true,
-        },
-      ];
-      if (sessionStorage.fresh) window.devicesFixture.sockets[1] = "game-new";
-    });
     await p.goto(pathToFileURL(path.resolve("ui/index.html")).href);
     const ready = () =>
       p.waitForFunction(() => running && !busy && !skeleton && apps.length);
     await ready();
     await p.evaluate(async () => {
       await moveSession(apps[0], 0);
-      sessionStorage.fresh = "yes";
+      localStorage.setItem("test.remember.fresh", "yes");
     });
     assert.equal(await p.evaluate(() => savedRoutes()[0]?.slot), 1);
     await p.reload();
     await ready();
+    assert.equal(await p.evaluate(() => sessions[0].pid), 999);
     await p.waitForFunction(
       () => window.routeCalls === 1 && !pendingMoves.size,
     );

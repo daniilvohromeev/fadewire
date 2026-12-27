@@ -93,7 +93,6 @@ async function dragLevel(main, panel, layout, scale, target) {
           console.error(e);
         });
       }
-      await require("./bridge.cjs")(p);
       // Exercise the Tauri state path as well as the browser fallback.
       if (locale === "ru-RU") {
         await p.exposeFunction(
@@ -104,9 +103,6 @@ async function dragLevel(main, panel, layout, scale, target) {
             await q.evaluate((payload) => window.onState({ payload }), payload);
           },
         );
-        await p.addInitScript(() => {
-          window.__TAURI__.event.emitTo = window.deliverMini;
-        });
         await q.addInitScript(() => {
           window.__TAURI__ = {
             event: {
@@ -122,28 +118,9 @@ async function dragLevel(main, panel, layout, scale, target) {
           };
         });
       }
-      await p.addInitScript(() => {
-        const invoke = window.__TAURI__.core.invoke;
-        window.__TAURI__.core.invoke = async (key, args) => {
-          if (key === "overlay_target") return window.fullscreenGame || null;
-          if (key === "watch_overlay") {
-            window.watching = args.enabled;
-            return window.mockNativeWatch ?? false;
-          }
-          if (key === "overlay_properties") {
-            window.propertyId = args.id;
-            return;
-          }
-          if (key === "overlay_window") {
-            window.panel = args.panel;
-            return;
-          }
-          if (key === "listen_stream") {
-            window.listenEnabled = args.enabled;
-            return;
-          }
-          return invoke(key, args);
-        };
+      await require("./bridge.cjs")(p, {
+        overlay: true,
+        directMini: locale === "ru-RU",
       });
       await p.goto(url("index"));
       await p.waitForFunction(() => running && !busy && !skeleton);
