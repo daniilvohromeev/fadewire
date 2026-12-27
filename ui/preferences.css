@@ -469,7 +469,7 @@ select:focus-visible {
   margin: 8px 0 0;
   font-size: 12px;
 }
-@media (max-width: 845px) {
+@media (max-width: 900px) {
   #transport .stream-status span {
     display: none;
   }
@@ -490,7 +490,7 @@ select:focus-visible {
   }
 }
 
-@media (max-width: 845px) {
+@media (max-width: 900px) {
   #transport .stream-status:before {
     content: "OBS";
     order: 1;
