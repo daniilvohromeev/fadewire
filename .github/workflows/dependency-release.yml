@@ -98,6 +98,10 @@ jobs:
     if: github.repository == 'daniilvohromeev/fadewire' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [console-dark, console-light, routing, controls]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -106,11 +110,18 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Run browser fixtures
         shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
+          case "$SUITE" in
+            console-dark) THEME=dark node tests/console.cjs; exit ;;
+            console-light) THEME=light node tests/console.cjs; exit ;;
+            routing) tests="layout routing remember overlay" ;;
+            controls) tests="app-volume outputs balance soundboard sound-management performance" ;;
+            *) exit 1 ;;
+          esac
           status=0
-          THEME=dark node tests/console.cjs || status=1
-          THEME=light node tests/console.cjs || status=1
-          for test in layout routing remember overlay app-volume outputs balance soundboard sound-management performance; do
+          for test in $tests; do
             echo "::group::$test"
             node "tests/$test.cjs" || status=1
             echo "::endgroup::"

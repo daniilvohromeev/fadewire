@@ -45,6 +45,10 @@ const { chromium } = require("playwright"),
         }
       });
     const checkTheme = async (expected) => {
+      await page.waitForFunction(
+        (value) => document.documentElement.dataset.theme === value,
+        expected,
+      );
       assert.equal(
         await page.evaluate(() => document.documentElement.dataset.theme),
         expected,
@@ -232,7 +236,11 @@ const { chromium } = require("playwright"),
     await click("#preferences-btn");
     await click("#tab-look");
     const alt = theme === "light" ? "dark" : "light";
-    await click("input[name=theme][value=" + alt + "]");
+    await page.locator("input[name=theme][value=" + alt + "]").check();
+    await page.waitForFunction(
+      (value) => localStorage.getItem("fadewire.theme") === value,
+      alt,
+    );
     await page.reload();
     await checkTheme(alt);
     await page.waitForSelector(".tile");
