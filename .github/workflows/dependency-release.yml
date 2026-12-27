@@ -1,0 +1,241 @@
+name: Dependency updates and signed release
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'daniilvohromeev/fadewire' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: '1.95.0'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+    outputs:
+      release: ${{ steps.candidate.outputs.release }}
+      version: ${{ steps.candidate.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.95.0 --profile minimal --component clippy,rustfmt
+      - name: Resolve compatible dependency updates
+        id: candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $candidate = Join-Path $env:RUNNER_TEMP 'candidate'
+          $current = (Get-Content tauri.conf.json -Raw | ConvertFrom-Json).version
+          $subject = git log -1 --format=%s
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read source commit' }
+          $pending = $false
+          if ($subject -eq "chore(deps): automated update to $current") {
+            $published = gh release list --repo $env:GITHUB_REPOSITORY --limit 100 --exclude-drafts --json tagName --jq '.[].tagName'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not check existing releases' }
+            $pending = $published -notcontains "v$current"
+          }
+          if ($pending) {
+            python -B scripts/dependency_release.py prepare $candidate --pending
+          } else {
+            cargo update
+            if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed' }
+            python -B scripts/dependency_release.py prepare $candidate
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare release version' }
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Check JavaScript and translations
+        shell: pwsh
+        run: |
+          Get-ChildItem ui -Filter *.js | ForEach-Object {
+            node --check $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node tests/translations.cjs
+      - name: Test release packaging
+        if: steps.candidate.outputs.release == 'true'
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.candidate.outputs.version }}
+        run: |
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installation failed' }
+          $env:Path += ";${env:ProgramFiles(x86)}\NSIS"
+          ./scripts/windows-release.ps1
+          if (!(Test-Path "target/dist/Fadewire-$env:VERSION-Setup-x64.exe")) {
+            throw 'Missing tested installer'
+          }
+          Copy-Item "target/dist/Fadewire-$env:VERSION-Setup-x64.exe" (Join-Path $env:RUNNER_TEMP 'candidate')
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.candidate.outputs.release == 'true'
+        with:
+          name: dependency-candidate
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 7
+
+  browser:
+    if: github.repository == 'daniilvohromeev/fadewire' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Run browser fixtures
+        shell: bash
+        run: |
+          THEME=dark node tests/console.cjs
+          THEME=light node tests/console.cjs
+          for test in layout routing remember overlay app-volume outputs balance soundboard sound-management performance; do
+            node "tests/$test.cjs"
+          done
+
+  sign:
+    needs: [build, browser]
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: dependency-release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dependency-candidate
+          path: ${{ runner.temp }}/candidate
+      - run: python3 -B scripts/dependency_release.py restore "$RUNNER_TEMP/candidate"
+      # This job never builds crates or executes the installer. Only this
+      # step has access to the environment secret, and the runner is ephemeral.
+      - name: Sign the tested installer
+        shell: bash
+        env:
+          FADEWIRE_UPDATE_KEY: ${{ secrets.FADEWIRE_UPDATE_KEY }}
+        run: |
+          test -n "$FADEWIRE_UPDATE_KEY"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/fadewire-signing.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$FADEWIRE_UPDATE_KEY" > "$key"
+          unset FADEWIRE_UPDATE_KEY
+          python3 -B scripts/sign_update.py "$RUNNER_TEMP/candidate" --key "$key"
+          python3 -B scripts/verify_release.py "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dependency-signed
+          path: |
+            ${{ runner.temp }}/candidate/update.json
+            ${{ runner.temp }}/candidate/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke:
+    needs: [build, sign]
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dependency-candidate
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dependency-signed
+          path: ${{ runner.temp }}/candidate
+      - name: Verify the signature and exercise the real installer
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'candidate'
+          python -B scripts/dependency_release.py restore $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid release candidate' }
+          python -B scripts/verify_release.py $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
+          ./scripts/smoke_update.ps1 -ReleaseDir $dir -Version $env:VERSION
+
+  publish:
+    needs: [build, sign, smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dependency-candidate
+          path: ${{ runner.temp }}/candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dependency-signed
+          path: ${{ runner.temp }}/candidate
+      - name: Commit and publish the verified alpha
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          dir="$RUNNER_TEMP/candidate"
+          tag="v$VERSION"
+          setup="Fadewire-$VERSION-Setup-x64.exe"
+          python3 -B scripts/dependency_release.py notes "$dir" "$RUNNER_TEMP/release.md"
+          python3 -B scripts/dependency_release.py restore "$dir"
+          python3 -B scripts/verify_release.py "$dir"
+          test "$VERSION" = "$(python3 -c 'import json; print(json.load(open("tauri.conf.json"))["version"])')"
+          # Never publish a stale candidate if a developer pushed while it built.
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if ! git diff --quiet && gh release view "$tag" --json isDraft >/dev/null 2>&1; then
+            echo "Release version already reserved: $tag" >&2
+            exit 1
+          fi
+          git add Cargo.toml Cargo.lock tauri.conf.json README.md docs/START-RU.md docs/ROADMAP.md docs/VERIFICATION.md tests/console.cjs
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore(deps): automated update to $VERSION"
+          fi
+          commit="$(git rev-parse HEAD)"
+          existing="$(git ls-remote origin "refs/tags/$tag" | cut -f1)"
+          if [ -n "$existing" ]; then
+            test "$existing" = "$commit"
+          fi
+          if ! git show-ref --verify --quiet "refs/tags/$tag"; then
+            git tag "$tag"
+          fi
+          test "$(git rev-parse "$tag^{commit}")" = "$commit"
+          # Push the tested version and its tag together. Neither is force-pushed.
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag:refs/tags/$tag"
+          if release="$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            # Recovery after a failed upload may reuse a draft for this same tag.
+            test "$release" = true
+            gh release upload "$tag" --clobber "$dir/$setup" "$dir/update.json" "$dir/SHA256SUMS"
+          else
+            gh release create "$tag" --verify-tag --draft --prerelease --title "Fadewire $VERSION · Dependency updates" --notes-file "$RUNNER_TEMP/release.md" "$dir/$setup" "$dir/update.json" "$dir/SHA256SUMS"
+          fi
+          mkdir -p "$RUNNER_TEMP/verified"
+          gh release download "$tag" --dir "$RUNNER_TEMP/verified"
+          python3 -B scripts/verify_release.py "$RUNNER_TEMP/verified"
+          for file in "$setup" update.json SHA256SUMS; do
+            cmp "$dir/$file" "$RUNNER_TEMP/verified/$file"
+          done
+          gh release edit "$tag" --draft=false --prerelease
+          gh release view "$tag" --json url,isDraft,isPrerelease

@@ -48,3 +48,11 @@ cargo test --locked updates::tests::public_github_release -- --ignored
 ```
 
 The last test requests a real signed release as a simulated older client and verifies the download without executing it. The release workflow tests the updater's NSIS mode in a disposable Windows runner. Native audio and physical USB device tests remain separate.
+
+## Scheduled dependency releases
+
+[Dependency updates and signed release](../.github/workflows/dependency-release.yml) runs on Monday at 03:17 UTC and can also be started in the Actions tab. Cargo resolves compatible versions within the manifest requirements, including transitively locked crates. Exact pins and the Rust toolchain remain in effect. The workflow runs Rust tests, Clippy, JavaScript checks, translations and simulated browser tests. If the lockfile changes, it increments the patch and alpha counter, builds the offline installer and verifies the actual installation on Windows before publishing.
+
+The signing job has its own fresh runner and uses the `dependency-release` environment secret `FADEWIRE_UPDATE_KEY`. The environment only permits deployment from the main branch. The signing job receives the tested installer and lockfile, validates the candidate and runs the existing signing script. It does not execute the installer or compile dependencies. The release job receives the signature and public key, then pushes the tested files and matching tag atomically before creating the signed prerelease. It checks the files uploaded to the draft before publishing. The next run can resume an unpublished automated version after a failed upload.
+
+An unchanged lockfile runs tests without producing a new version. If a check fails or main moves during the build, the candidate is not published. Review the failing workflow before running it again. Incompatible crate majors, the Rust compiler, action version pins and the bundled USB/IP driver are separate maintenance decisions.
