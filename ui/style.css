@@ -190,12 +190,13 @@ input[type="range"] {
   border-block: 9px solid transparent;
   border-radius: 3px;
   background: linear-gradient(
-    90deg,
-    var(--balance-game),
-    var(--balance-middle) 47%,
-    var(--balance-middle) 53%,
-    var(--balance-chat)
-  ) padding-box;
+      90deg,
+      var(--balance-game),
+      var(--balance-middle) 47%,
+      var(--balance-middle) 53%,
+      var(--balance-chat)
+    )
+    padding-box;
 }
 .chat input::-webkit-slider-thumb {
   appearance: none;
@@ -510,21 +511,19 @@ footer {
 footer .app-version {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  padding-left: 12px;
-  border-left: 1px solid var(--line);
+  padding-left: 6px;
 }
 footer .app-version:empty {
   display: none;
 }
-footer .led {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--led);
-  margin-right: -7px;
+footer .audio-state[data-running="true"] {
+  color: var(--live);
 }
-footer .live {
-  background: var(--live);
+footer .end kbd {
+  margin-inline-start: 10px;
+  color: var(--quiet);
+  font: inherit;
+  font-weight: 400;
 }
 footer button {
   font-size: 12px;

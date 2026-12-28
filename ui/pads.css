@@ -428,6 +428,8 @@
   font-size: 12px;
 }
 #sd .sd-pager {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1044,8 +1046,8 @@
   overscroll-behavior: contain;
 }
 #sd[data-kind="1"] .sd-grid {
-  grid-template-rows: repeat(3, minmax(94px, 1fr));
-  min-height: 298px;
+  grid-template-rows: repeat(3, minmax(95px, 1fr));
+  min-height: 301px;
 }
 #sd[data-kind="1"] .sd-player {
   grid-template-columns: 36px 94px minmax(0, 1fr) 98px;
@@ -1122,12 +1124,18 @@
   min-height: 425px;
 }
 @media (min-width: 1150px) and (min-height: 611px) {
+  /* Leave room for all three default strips beside the 418px drawer. */
+  [data-board="1"] .desk:not(.rows) {
+    --master-width: 128px;
+    --strip-width: 184px;
+  }
   [data-board="1"] .desk .stream-status {
     max-width: 160px;
     opacity: 1;
   }
 }
-@media (max-height: 740px) {
+/* Allow three full pad rows above the player at desktop heights. */
+@media (max-height: 830px) {
   #sd[data-kind="1"] .sd-head {
     height: 45px;
   }
@@ -1336,10 +1344,6 @@
   height: 23%;
   margin-block: 2px;
 }
-#sd[data-kind="1"] .sd-grid {
-  grid-template-rows: repeat(3, minmax(95px, 1fr));
-  min-height: 301px;
-}
 #sd .sd-row time {
   grid-column: 4;
   white-space: nowrap;
@@ -1368,7 +1372,7 @@
   padding-bottom: 5px;
 }
 #sd[data-kind="3"] .sd-pager {
-  min-width: 38px;
+  min-width: max-content;
 }
 #sd[data-kind="3"] .sd-player .sd-track {
   min-width: 0;
@@ -1391,13 +1395,6 @@
   bottom: 8px;
   max-height: 80%;
   overflow-wrap: anywhere;
-}
-.sd-setting {
-  border-top: none;
-  padding-top: 1px;
-}
-#preferences[open]:has(#prefs-look:not([hidden])) {
-  height: min(790px, calc(100vh - var(--frame-height) - 24px));
 }
 @media (min-height: 611px) and (max-height: 842px) {
   #sd[data-kind="3"] .sd-head {

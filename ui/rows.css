@@ -9,11 +9,28 @@
   border-left: 1px solid var(--line);
 }
 .desk:not(.rows) .bank {
+  --column: var(--strip-width);
   grid-template-columns: minmax(var(--master-width), 0.68fr) repeat(
       var(--count),
-      minmax(var(--strip-width), 1fr)
+      minmax(var(--column), 1fr)
     );
   grid-template-rows: 36px 48px minmax(190px, 1fr) 127px;
+}
+/* Let an edge drag scroll continuously, then settle on a whole channel. */
+.desk:not(.rows) .bank[data-scroll] {
+  --column: calc((100% - var(--master-width)) / var(--visible));
+  scroll-padding-inline-start: var(--master-width);
+}
+.desk:not(.rows) .bank[data-scroll]:not(:has(.moving)) {
+  scroll-snap-type: x mandatory;
+}
+.desk:not(.rows) .bank[data-scroll] .master {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.desk:not(.rows) .bank[data-scroll] .channel {
+  scroll-snap-align: start;
 }
 .desk:not(.rows) .assignment {
   height: 127px;
@@ -645,14 +662,7 @@
 .boot .stream-status {
   width: 88px;
 }
-.boot .programs .channel .bus-title i {
-  background: var(--offline);
-}
-.boot footer .led {
-  background: var(--brand);
-}
 @media (prefers-reduced-motion: no-preference) {
-  .boot footer .led,
   .boot .source:after,
   .boot .readout:after,
   .boot .tiles:after,

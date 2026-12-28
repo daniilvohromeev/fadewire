@@ -54,24 +54,23 @@ function channelSourceButton(i, state) {
   const targets = state.targets[i] || [];
   const separate = state.separate[i];
   const title = esc(
-    targets.length ? targets.map(display).join(" · ") : hardwareSummary(i),
+    targets.length ? targets.map(display).join(", ") : hardwareSummary(i),
   );
   const label =
     (i === mic() ? tr("input") : tr("outputName")) +
-    " · " +
+    " " +
     names[i] +
-    " · " +
+    " " +
     title +
-    (separate ? " · " + tr("outputSeparate") : "");
-  return `<button type="button" aria-haspopup="menu" aria-expanded="false" class="source${separate ? " separate" : ""}" aria-label="${label}" title="${title}">
-    ${icon(channelOutputIcon(i), 14)}<span>${esc(targets.length ? display(targets[0]) : hardwareSummary(i))}</span>
+    (separate ? " " + tr("outputSeparate") : "");
+  return `<button type="button" aria-haspopup="menu" aria-expanded="false" class="source${separate ? " separate" : ""}" aria-label="${label}" title="${separate ? label : title}">
+    ${icon(separate ? "split" : channelOutputIcon(i), 14)}<span>${esc(targets.length ? display(targets[0]) : hardwareSummary(i))}</span>
     ${targets.length > 1 ? `<b>+${targets.length - 1}</b>` : ""}
-    ${separate ? `<small>${tr("outputSeparate")}</small>` : ""}
     ${icon("down", 13)}</button>`;
 }
 
 function masterOutputButton(state) {
-  const title = esc(tr("outputForAll") + " · " + state.label);
+  const title = esc(tr("outputForAll") + " " + state.label);
   return `<button type="button" id="master-output" class="${state.mixed ? "mixed" : ""}"
     aria-haspopup="menu" aria-expanded="false" aria-label="${title}" title="${title}"
     ${busy || skeleton ? "disabled" : ""}>
@@ -180,7 +179,7 @@ function toggleOutputMenu(anchor, i = null) {
     ? tr("outputForAll")
     : input
       ? tr("microphoneInput")
-      : tr("outputName") + " · " + profile().channels[i].name;
+      : tr("outputName") + " " + profile().channels[i].name;
   const focusSelector = main
     ? "#master-output"
     : anchor.id === "drawer-device"
@@ -299,7 +298,7 @@ function toggleOutputMenu(anchor, i = null) {
           .channels.slice(0, mic())
           .filter((_, index) => state.targets[index].includes(id))
           .map((c) => c.name)
-          .join(" · ") || tr("outputUnused");
+          .join(", ") || tr("outputUnused");
     }
     row(
       input ? "mic" : outputIcon(id),

@@ -43,9 +43,9 @@ async function switchAudio(
       try {
         await restoreGraph();
       } catch (recovery) {
-        throw Error(`${tr("couldNotRestoreAudio")} ` + recovery);
+        throw Error(`${tr("couldNotRestoreAudio")}. ` + recovery);
       }
-      throw Error(`${tr("previousSettingsRestored")} ` + reason);
+      throw Error(`${tr("previousSettingsRestored")}. ` + reason);
     }
     if (profileChange) $("#profile-editor").close();
   } finally {

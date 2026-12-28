@@ -347,9 +347,6 @@ dialog[open] {
     min-height: 42px;
     gap: 5px;
   }
-  footer .led {
-    margin-right: 0;
-  }
   footer .end span {
     display: none;
   }

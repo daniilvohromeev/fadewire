@@ -1,4 +1,4 @@
-# Fadewire · Windows 11 x64
+# Fadewire for Windows 11 x64
 
 ## Install or update
 
@@ -53,7 +53,7 @@ Enable Stream, click the broadcast icon for each channel to send, then add Fadew
 
 ## Soundboard
 
-Choose Side panel, Library or Bottom under Settings → Appearance → Soundboard. Open Sounds with the mixer running. Only me plays on the active main physical output even with the microphone off. Me + others also sends to the selected destinations. Others only skips local playback. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
+In Settings → Appearance, expand Soundboard and choose Side panel, Library or Bottom. Open Sounds with the mixer running. Only me plays on the active main physical output even with the microphone off. Me + others also sends to the selected destinations. Others only skips local playback. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
 
 Star a sound to save it to Favorites. Listen to all always previews the current selection locally. Import clips up to 60 seconds and 32 MB each. Create folders with the folder button. Drag a sound onto a folder in the Library sidebar or onto a folder shown during the drag in Side panel and Bottom modes. Hold near an edge to scroll. Press Escape to cancel. The dots on a sound offer manual moves and deletion with confirmation. Removing a folder keeps its sounds.
 
@@ -61,7 +61,7 @@ Deleting an imported clip removes the local copy in Fadewire and leaves the orig
 
 ## App volume
 
-Select Tiles, Rows or On click in Settings → Appearance → App volume. Scroll over an app in two-percentage-point steps and drag its name to move it. Use the percentage on a tile or the speaker button in a row to mute. In On click mode, open a tile for its slider and mute button. Escape dismisses the popover.
+In Settings → Appearance, expand App volume and select Tiles, Rows or On click. Scroll over an app in two-percentage-point steps and drag its name to move it. Use the percentage on a tile or the speaker button in a row to mute. In On click mode, open a tile for its slider and mute button. Escape dismisses the popover.
 
 This controls the app's Windows sessions on the displayed virtual endpoint before the personal and audience faders. Apps outside the mix and unidentified sessions have no volume controls. The layout preference is independent of audio profiles.
 

@@ -41,6 +41,21 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
     );
     await page.waitForTimeout(1150);
     await page.screenshot({ path: path.join(dir, "health-en.png") });
+    const gamePath = page.locator("#health-live .health-route").first();
+    assert.deepEqual(await gamePath.locator("dt").allTextContents(), [
+      "Input",
+      "Channel",
+      "Output",
+    ]);
+    assert.match(
+      await gamePath.locator("dd").last().innerText(),
+      /Studio Headphones/,
+    );
+    assert.equal(
+      await page.locator(".signal-heading small").innerText(),
+      "DSP 48 kHz",
+    );
+    assert.doesNotMatch(await page.innerText("#health-live"), /[·•]/);
     const report = JSON.parse(await page.evaluate(() => reportText));
     assert.equal(report.windowsMixInput, true);
     assert.equal(report.windowsMixOutputs, 1);

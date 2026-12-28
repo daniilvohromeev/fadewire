@@ -110,7 +110,7 @@ const { chromium } = require("playwright"),
     await require("./preferences.cjs")({ page, click, snap });
     assert.equal(
       await page.textContent('[data-slot="1"] .cable-label'),
-      "16 бит · 48 кГц",
+      "16 бит 48 кГц",
     );
     assert.equal(
       await page
@@ -590,6 +590,27 @@ const { chromium } = require("playwright"),
     assert.ok(await page.isChecked("input[name=theme][value=" + theme + "]"));
     assert.equal(await page.locator("input[name=palette]").count(), 6);
     await snap("settings");
+    assert.ok(
+      await page
+        .locator(".device-tools")
+        .evaluate(
+          (tools) =>
+            tools.getBoundingClientRect().bottom + 8 <=
+            document.querySelector("#pref-scroll").getBoundingClientRect()
+              .bottom,
+        ),
+      "Audio actions fit above the footer when details are collapsed",
+    );
+    assert.deepEqual(
+      await page.evaluate(() => [
+        display("In · USB Microphone"),
+        display("In · New Mic"),
+        display("Studio · 2"),
+        display(OBS),
+        OBS,
+      ]),
+      ["USB Microphone", "New Mic", "Studio · 2", "OBS WAV", "OBS · Fadewire"],
+    );
     await click("#tab-app");
     await click("#updates summary");
     assert.equal(await page.inputValue("#update-mode"), "auto");
@@ -794,10 +815,7 @@ const { chromium } = require("playwright"),
     await click("#apply-channel");
     await page.waitForFunction(() => window.finishFormat && busy && running);
     await page.waitForSelector("#format-progress:not([hidden])");
-    assert.match(
-      await page.textContent("#format-progress"),
-      /24 бита · 48 кГц/,
-    );
+    assert.match(await page.textContent("#format-progress"), /24 бита 48 кГц/);
     assert.equal(
       await page.locator(game + ' .cable-label[aria-busy="true"]').count(),
       1,
@@ -833,7 +851,7 @@ const { chromium } = require("playwright"),
     await chooseCable(1, "pcm16", "16000");
     assert.equal(
       await page.textContent(game + " .cable-label"),
-      "16 бит · 16 кГц",
+      "16 бит 16 кГц",
     );
     assert.equal(await page.evaluate(() => savedCable(1).rate), 16000);
     assert.equal(await page.evaluate(() => formatConflict(1)), true);
@@ -932,7 +950,7 @@ const { chromium } = require("playwright"),
       );
       assert.match(
         await page.textContent('[data-slot="' + slot + '"] .cable-label'),
-        /32 бита · 48 кГц/,
+        /32 бита 48 кГц/,
       );
       await page.evaluate(
         ([id, bits]) => {
@@ -1073,15 +1091,15 @@ const { chromium } = require("playwright"),
     await chooseCable(5, "pcm16", "44100");
     assert.equal(
       await page.textContent(game + " .cable-label"),
-      "24 бита · 48 кГц",
+      "24 бита 48 кГц",
     );
     assert.equal(
       await page.textContent(chat + " .cable-label"),
-      "16 бит · 48 кГц",
+      "16 бит 48 кГц",
     );
     assert.equal(
       await page.textContent('[data-slot="5"] .cable-label'),
-      "16 бит · 44,1 кГц",
+      "16 бит 44,1 кГц",
     );
     await page.evaluate(() => (window.rejectFormat = "float32"));
     await chooseCable(1, "float32", "96000");
@@ -1102,7 +1120,7 @@ const { chromium } = require("playwright"),
     await click("#notice");
     assert.equal(
       await page.textContent(game + " .cable-label"),
-      "24 бита · 48 кГц",
+      "24 бита 48 кГц",
     );
     assert.ok(await page.isHidden("#format-progress"));
     assert.deepEqual(
@@ -1182,7 +1200,7 @@ const { chromium } = require("playwright"),
     );
     assert.match(
       await page.textContent("#stream-format summary"),
-      /32 бита · 96 кГц/,
+      /32 бита 96 кГц/,
     );
     await page.keyboard.press("Escape");
     assert.deepEqual(
@@ -1268,6 +1286,31 @@ const { chromium } = require("playwright"),
     await waitOpen();
     await page.mouse.move(8, 8);
     await snap("desktop");
+    assert.equal(await page.locator(".editor select.picker").count(), 3);
+    const checkFormats = async () => {
+      const pairs = page.locator(".channel .format-values:visible");
+      assert.equal(await pairs.count(), 3);
+      assert.ok(
+        await pairs.evaluateAll((formats) =>
+          formats.every((el) => {
+            const [depth, rate] = Array.from(el.children, (x) =>
+              x.getBoundingClientRect(),
+            );
+            const bounds = el.closest("button").getBoundingClientRect();
+            return (
+              rate &&
+              rate.left - depth.right >= 4 &&
+              Math.abs(rate.top - depth.top) <= 1 &&
+              depth.left >= bounds.left - 1 &&
+              rate.right <= bounds.right + 1
+            );
+          }),
+        ),
+        "Each format fits its button with a gap between units",
+      );
+    };
+    await checkFormats();
+    assert.doesNotMatch(await page.innerText(".desk"), /[·•]/);
     // Convert resolved color-mix() results to sRGB pixels in Chromium.
     const contrast = async () =>
       page.evaluate(() => {
@@ -1675,6 +1718,22 @@ const { chromium } = require("playwright"),
           ),
       );
       await page.mouse.move(4, 4);
+      if (w === 480) {
+        await checkFormats();
+        assert.ok(
+          await page
+            .locator(game + " .tiles .vol")
+            .first()
+            .evaluate(
+              (el) =>
+                Math.abs(
+                  el.getBoundingClientRect().width -
+                    el.parentElement.clientWidth,
+                ) <= 1,
+            ),
+          "Narrow rows show one complete tile across",
+        );
+      }
       if (w === 920 || w === 480 || w === 1184)
         await snap("rows-" + w + "-" + h);
     }
@@ -1786,6 +1845,16 @@ const { chromium } = require("playwright"),
     await page.waitForFunction(() => window.padBytes === 19200);
     await page.setViewportSize({ width: 1200, height: 850 });
     await snap("pads");
+    for (const width of [1200, 1150]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert.ok(
+        await page
+          .locator(".bank")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        "Three channels fit beside the soundboard at " + width,
+      );
+    }
+    await page.setViewportSize({ width: 1200, height: 850 });
     await click("#pad-stop");
     assert.equal(await page.evaluate(() => window.padBytes), 0);
     await click("#pad-close");
@@ -1969,7 +2038,7 @@ const { chromium } = require("playwright"),
     assert.equal(await page.locator("#profile").inputValue(), "1");
     assert.equal(
       await page.textContent(game + " .cable-label"),
-      "24 бита · 48 кГц",
+      "24 бита 48 кГц",
     );
     await click("#profile");
     await page.waitForSelector("#profile:open");

@@ -1,13 +1,14 @@
-# Verification · 0.13.4-alpha.49
+# Verification for 0.13.5-alpha.50
 
 Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
 | Area | Automated evidence | Windows desktop checks still needed |
 | --- | --- | --- |
-| 0.9 · settings and profiles | Device change during playback, profile copy, manual and automatic selection, muted microphone, failed start rollback, delete confirmation independent of text. See [console tests](../tests/console.cjs). | Real driver rebind times and vendor-specific endpoints |
-| 0.10 · Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
-| 0.11 · performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
-| 0.12 · recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+| 0.9 settings and profiles | Device change during playback, profile copy, manual and automatic selection, muted microphone, failed start rollback, delete confirmation independent of text. See [console tests](../tests/console.cjs). | Real driver rebind times and vendor-specific endpoints |
+| 0.10 Russian and English | [Catalog and native error references](../tests/translations.cjs), [keyboard, language and scale commands](../tests/preferences.cjs), [layout tests](../tests/layout.cjs). | WebView2 zoom with Snap, multi-monitor DPI, Narrator and native tray language |
+| 0.11 performance | [Level deltas and filter reuse](../src/audio.rs), [resampling phase coverage](../src/usb/resample.rs) and [browser measurements](../tests/performance.cjs). | Sustained load, power use and latency on representative PCs |
+| 0.12 recovery | [Independent queue counters](../src/audio/health.rs), [hot-plug, fallback, cancellation, retry and report privacy](../tests/recovery.cjs). | USB or Bluetooth disconnects during calls and actual Windows endpoint notifications |
+| 0.13 Console layout | [Audit and captures](DESIGN-AUDIT.md), [format spacing, drawer and compact tile bounds](../tests/console.cjs), [layout summaries](../tests/preferences.cjs), [signal labels and privacy](../tests/recovery.cjs). | Real Windows text scaling, native select fallback and keyboard operation with Narrator |
 
 ## Overlay and live controls
 

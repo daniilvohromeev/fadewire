@@ -112,14 +112,8 @@
   color: var(--quiet);
   margin-bottom: 7px;
 }
-.bus-title i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--offline);
-}
-.bus-title i.present {
-  background: var(--accent);
+.bus-title[data-connected="false"] {
+  color: var(--red);
 }
 .tiles,
 .pad-wall {
@@ -854,21 +848,12 @@
 #preferences-btn {
   position: relative;
 }
-#preferences-btn.update-available::after {
-  content: "";
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--live);
-  box-shadow: 0 0 0 2px var(--caption);
-  pointer-events: none;
+#titlebar #preferences-btn.update-available {
+  color: var(--live);
 }
 #updates .current-version {
   color: var(--quiet);
-  float: right;
+  margin-left: auto;
   font-size: 12px;
   font-weight: 500;
   line-height: 20px;

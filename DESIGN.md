@@ -104,25 +104,17 @@ components:
 
 ## Overview
 
-**Creative North Star: "The mixing desk"**
-
-Fadewire keeps levels aligned so players can compare channels at a glance. The readouts use high-contrast ink on one continuous work surface.
+Align scales and levels so players can compare channels at a glance. Keep each strip on one continuous work surface.
 
 Each source has a color, an icon and a name. The editor repeats these cues so the operator can tell which source a change will affect.
 
-**Key Characteristics:**
-
-- Equal-width strips with aligned scales
-- Separate monitor and stream selections
-- A shared editor in the selected channel color
-
 ## Colors
 
-The gear opens the theme selector. Dark Cobalt is the fresh-install default. Six palettes each provide a light and a dark appearance. Store the mode and palette choices independently of audio profiles. Keep the structure, spacing and input hit targets identical across themes. The global theme preference lives outside the profile.
+The gear opens Settings. Appearance shows the theme and palettes together. The front matter records the Classic fallback colors. Use the Cobalt tokens in [palettes.css](ui/palettes.css) for the default preview. Dark Cobalt is the fresh-install default. Six palettes each provide a light and a dark appearance. Store the mode and palette choices independently of audio profiles. Keep the structure, spacing and input hit targets identical across themes. The global theme preference lives outside the profile.
 
 [Theme tokens](ui/theme.css) define canvas, panel, controls, captions, notices, scales, graph and signal colors. Each stored palette ID resolves to an accent appropriate for its background. The [Focus palettes](ui/palettes.css) assign those roles to Cobalt, Copper, Cherry, Graphite & Lime and Mint. Classic keeps the original colors.
 
-**The Channel Color Rule.** Carry each selected channel color from the source icon through the fader, meter and EQ curve.
+Carry each selected channel color from the source icon through the fader, meter and EQ curve.
 
 Master has its own palette token. Red signals overload, errors and stop or delete actions. Use fine dividers to separate adjacent controls and quieter ink for units and device names.
 
@@ -130,11 +122,11 @@ Master has its own palette token. Red signals overload, errors and stop or delet
 
 Segoe UI Variable falls back to Segoe UI and the platform sans serif. Section headings lead settings pages. Channel names sit above smaller source labels. The wordmark is a separate SVG.
 
-**The Readout Rule.** Use tabular figures and keep the percent sign smaller and quieter than the value.
+Use tabular figures and keep the percent sign smaller and quieter than the value.
 
 ## Layout
 
-Use vertical strips at 1150 px or wider when height exceeds 610 px. Start at 138 px for the master and 214 px for program strips. Allocate half the remaining horizontal space to the bank with a 330 px growth cap. The 98 px application section scrolls independently of faders. The outer padding is 1.2vw clamped to 6–18 px.
+Use vertical strips at 1150 px or wider when height exceeds 610 px. Start at 138 px for the master and 214 px for program strips. Allocate half the remaining horizontal space to the bank with a 330 px growth cap. The 127 px application section scrolls independently of faders. The outer padding is 1.2vw clamped to 6–18 px.
 
 In smaller windows, keep a fixed vertical master on the left and place the channel name, device, application tiles and horizontal faders on each row. Pin the column headings above the scrollable list. Stack the personal lane above the stream lane in every row. Show only icons on channel send buttons in both layouts. Put the mix name in the accessible label and the action in the tooltip. Keep the master captions for orientation. Keep the installed version at the right edge of the footer. Preserve control identity, keyboard access and volume when resizing.
 
@@ -142,7 +134,7 @@ The 330 px Focus inspector and 7 px gap slide in from the right. Open in 350 ms 
 
 ## Elevation & Depth
 
-**The Flat Panel Rule.** Separate fixed panels with tone and borders. Use inset shadow for the fader track and cast shadows for movable handles and temporary notices.
+Separate fixed panels with tone and borders. Use inset shadow for the fader track and cast shadows for movable handles and temporary notices.
 
 ## Shapes
 
@@ -151,16 +143,18 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 ## Components
 
 - **Settings** open from the gear beside the profile selector. Keep inputs and outputs visible and group advanced controls in disclosures.
-- **Buttons and fields** share a 34px minimum height by default. Primary actions use dark text on lavender or white text on violet. Plain tabs recede until selected. Keyboard focus draws a 2px accent outline with a 3px gap.
+- **Buttons and fields** share a 34px minimum height by default. Primary actions use the current palette’s brand and foreground colors. Plain tabs recede until selected. Keyboard focus draws a 2px accent outline with a 3px gap.
 - **Channel strips** show selection with a top line and a tinted background. Mute desaturates the fader and dims its value. Solo fills the pressed button with channel color.
 - **EQ and switches** use the local accent for the active band and enabled switch. Bypassing EQ dims the graph. Reduced motion disables transitions.
 
-## Do's and Don'ts
+## Interaction and spacing
 
-- Do pair source colors with names and icons.
-- Do keep the monitor and stream controls visible together.
-- Don't wrap a long device name across rows. Truncate it with an ellipsis.
-- Don't add a separate shadow or rounded frame around each strip.
+- Keep personal and stream controls visible together. Reserve shadows for movable controls and temporary layers.
+- Truncate a long device name with an ellipsis. Keep the full name in the tooltip and accessible label. Preserve punctuation supplied by the user or Windows.
+- Separate bit depth, sample rate and counters with typographic spacing. Keep units adjacent to their numbers. Use a single status label. Reserve markers for controls, such as draggable EQ points, or real signal data.
+- Use the same picker in the profile bar, settings and EQ. Keep native select behavior on older WebViews.
+- Show a current layout name in the collapsed row. Reveal previews on expansion. Keep the selected state, keyboard focus and radio semantics distinct.
+- Keep the three standard strips visible beside the 418 px soundboard. This layout can shrink the master to 128 px and the other strips to 184 px. In rows, switch to a full-width application tile below 201 px of available width.
 
 ## Compact channel controls
 

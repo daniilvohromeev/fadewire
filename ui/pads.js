@@ -33,7 +33,7 @@ const soundboard = (() => {
   ];
   function settings() {
     const names = [tr("sdSide"), tr("sdLibrary"), tr("sdDeck")];
-    return `<div class="app-layout sd-setting"><div id="sd-label">${tr("sdTitle")}</div>
+    return `<details class="app-layout sd-setting" id="sd-settings"><summary><span id="sd-label">${tr("sdTitle")}</span> <span class="layout-value">${names[layouts.indexOf(layout)]}</span></summary>
  <div class="app-options" role="radiogroup" aria-labelledby="sd-label" aria-describedby="sd-hint">${layouts
    .map(
      (key, i) => `<label>
@@ -42,7 +42,7 @@ const soundboard = (() => {
    )
    .join("")}</div>
  <p id="sd-hint" class="hint" aria-live="polite">${hint()}</p>
- ${removed.size ? `<button type="button" id="sd-restore">${tr("sdRestore")}</button>` : ""}</div>`;
+ ${removed.size ? `<button type="button" id="sd-restore">${tr("sdRestore")}</button>` : ""}</details>`;
   }
   function hint() {
     return [tr("sdSideHint"), tr("sdLibHint"), tr("sdDeckHint")][
@@ -61,6 +61,8 @@ const soundboard = (() => {
         if (padsOpen) closeDrawer();
         layout = input.value;
         storePreference("soundboardLayout", layout);
+        $("#sd-settings .layout-value").textContent =
+          input.parentElement.querySelector("span").textContent;
         $("#sd-hint").textContent = hint();
       };
   }
@@ -348,7 +350,7 @@ const soundboard = (() => {
     if (!ready)
       ready = loadBank().catch((err) => {
         ready = null;
-        notify(tr("couldNotOpenTheLibrary") + err);
+        notify(tr("couldNotOpenTheLibrary") + ". " + err);
       });
     ready.then(() => {
       if (!padsOpen || !root.isConnected) return;
@@ -538,7 +540,7 @@ const soundboard = (() => {
     return `<div class="sd-rec" ${view === 1 && mode === 0 ? "inert" : ""}><span>${tr("sdSendTo")}</span>${HTML("chat", ic("chat", 15) + tr("sdChat"), chat ? "lit" : "", `aria-pressed="${chat}"`)}${HTML("stream", ic("stream", 16) + tr("sdStream"), stream ? "lit" : "", `aria-pressed="${stream}"`)}</div>`;
   }
   function tabs() {
-    return `<div class="sd-tabs">${categories.map((x, i) => HTML("cat-" + x, ic(glyphs[i], 15, category === "fav" && i === 1) + labels()[i] + (i === 1 ? " <b>" + total() + "</b>" : ""), category === x ? "picked" : "")).join("")}</div>`;
+    return `<div class="sd-tabs">${categories.map((x, i) => HTML("cat-" + x, ic(glyphs[i], 15, category === "fav" && i === 1) + labels()[i] + (i === 1 && total() ? " <b>" + total() + "</b>" : ""), category === x ? "picked" : "")).join("")}</div>`;
   }
   function search() {
     return `<label class="sd-search">${ic("search", 16)}<input placeholder="${tr("sdFindASound")}" aria-label="${tr("sdFindASound")}" value="${esc(query)}" maxlength="100"/>${query ? tag("clear", "close", "tiny", tr("sdClear")) : "<kbd>/</kbd>"}</label>`;
@@ -601,7 +603,7 @@ const soundboard = (() => {
     const hot = playing && s.id === current,
       chosen = s.id === current;
     return `<div class="sd-pad ${chosen ? "selected" : ""}" data-id="${s.id}" style="--tone:var(--pad${s.tone})">
- ${HTML("sound-" + s.id, `<div class="sd-padtop"><kbd>${i + 1}</kbd>${ic(hot ? "stop" : "play", 14, hot)}</div>${wave(s, view === 1 ? 30 : 37)}<span class="sd-padname">${esc(s.name)}</span><small>${sec(s.len)}</small>`, "sd-trigger", `data-sound="${s.id}" title="${esc(s.name)} · ${types()[mode]}"`)}
+ ${HTML("sound-" + s.id, `<div class="sd-padtop"><kbd>${i + 1}</kbd>${ic(hot ? "stop" : "play", 14, hot)}</div>${wave(s, view === 1 ? 30 : 37)}<span class="sd-padname">${esc(s.name)}</span><small>${sec(s.len)}</small>`, "sd-trigger", `data-sound="${s.id}" title="${esc(s.name)} ${types()[mode]}"`)}
  ${star(s)}${tag("move-" + s.id, "dots", "sd-more", tr("sdManageClip"))}</div>`;
   }
   function row(s) {
@@ -619,7 +621,7 @@ const soundboard = (() => {
          hot && playingMode === k,
        ),
        "sd-send s" + k,
-       `title="${t}" aria-label="${t} · ${esc(s.name)}"`,
+       `title="${t}" aria-label="${t} ${esc(s.name)}"`,
      ),
    )
    .join("")}
@@ -654,7 +656,14 @@ const soundboard = (() => {
     const part = view === 2 ? data : data.slice(page * per, (page + 1) * per);
     const pager =
       many > 1 && view !== 2
-        ? `<div class="sd-pager">${tag("prev", "prev", "tiny", tr("sdPrevious"))}${page + 1} / ${many}${tag("next", "next", "tiny", tr("sdNext"))}</div>`
+        ? `<div class="sd-pager">${tag("prev", "prev", "tiny", tr("sdPrevious"))}${tr(
+            "sdPage",
+          )
+            .replace("{0}", page + 1)
+            .replace(
+              "{1}",
+              many,
+            )}${tag("next", "next", "tiny", tr("sdNext"))}</div>`
         : "";
     const body =
       part.map(view === 2 ? row : tile).join("") ||
@@ -734,7 +743,7 @@ const soundboard = (() => {
       }
     }
     draw(true);
-    toast(tr("sdFolder") + " · " + groups[index]);
+    toast(tr("sdFolder") + " " + groups[index]);
   }
 
   // Capture on the original control so a short click still plays normally.
@@ -1171,7 +1180,7 @@ const soundboard = (() => {
         });
         count++;
       } catch (e) {
-        error = f.name + " · " + e.message;
+        error = f.name + " " + e.message;
       }
     }
     saveBank();
@@ -1181,7 +1190,7 @@ const soundboard = (() => {
     draw();
     if (q(".sd-list")) q(".sd-list").scrollTop = q(".sd-list").scrollHeight;
     if (error) reportError(error);
-    else if (count) toast(tr("sdAdded") + " · " + count);
+    else if (count) toast(tr("sdAdded") + " " + count);
   };
   document.addEventListener(
     "pointerdown",

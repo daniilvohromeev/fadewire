@@ -145,49 +145,48 @@ function showDiagnostics(d) {
       rate(outlets.find((o) => o.bus === 0 && o.name === name)?.rate),
     ]
       .filter((x) => x && x !== "—")
-      .join(" · ");
+      .join(" ");
   const path = profile()
     .channels.map((c, i) => {
-      const micInput = c.slot === 5,
-        destinations = [];
+      const micInput = c.slot === 5;
       const apps = byChannel[i].map((a) => a.name);
       const input = micInput
         ? [display(activeGraph?.microphone), rate(d.mic_rate)]
             .filter((x) => x && x !== "—")
-            .join(" · ") || tr("noInput")
+            .join(" ") || tr("noInput")
         : apps.join(", ") || tr("noSessions");
-      const cable =
-        channelBadge(c) +
-        " · " +
-        cableText(c.slot) +
-        (d.usb?.[c.slot]
-          ? " · " + tr(flowDescription(d.usb?.[c.slot], micInput))
-          : "");
-      const enabled = (side) => sendEnabled(i, side);
-      if (d.running && !d.failed && enabled(0)) {
+      const endpoint = (slot, name) =>
+        `<span class="route-endpoint"><span>${esc(name)}</span> ${cableMarkup(slot)}${d.usb?.[slot] ? ` <span>${tr(flowDescription(d.usb[slot], slot === 5 || slot === 6))}</span>` : ""}</span>`;
+      const cable = endpoint(c.slot, channelBadge(c));
+      const destinations = [];
+      if (d.running && !d.failed && sendEnabled(i, 0)) {
         if (micInput && activeGraph?.microphone) destinations.push(cable);
         else if (!micInput)
-          destinations.push(...(activeGraph?.targets[i] || []).map(physical));
+          destinations.push(
+            ...(activeGraph?.targets[i] || []).map((name) =>
+              esc(physical(name)),
+            ),
+          );
       }
       if (
         d.running &&
         !d.failed &&
         streaming() &&
-        enabled(1) &&
+        sendEnabled(i, 1) &&
         (!micInput || activeGraph?.microphone)
       ) {
-        destinations.push("Fadewire Stream · " + cableText(6));
+        destinations.push(endpoint(6, "Fadewire Stream"));
         if (routes().stream === OBS)
-          destinations.push("OBS WAV · 16 bit / 48 kHz");
+          destinations.push(`OBS WAV ${tr("value16Bit")} 48 ${tr("khz")}`);
       }
-      const route = [
-        input,
-        ...(micInput ? [] : [cable]),
-        "DSP · 48 " + tr("khz"),
-        destinations.join(" + ") ||
-          (d.running ? tr("noSend") : tr("audioStopped")),
-      ];
-      return `<div class="health-route"><b>${esc(c.name)}</b><span>${route.map(esc).join(" → ")}</span></div>`;
+      const output =
+        destinations.join("<br>") || tr(d.running ? "noSend" : "audioStopped");
+      return `<section class="health-route">
+        <h4>${esc(c.name)}</h4><dl>
+        <dt>${tr("input")}</dt><dd>${esc(input)}</dd>
+        ${micInput ? "" : `<dt>${tr("virtualDevice")}</dt><dd>${cable}</dd>`}
+        <dt>${tr("outputName")}</dt><dd>${output}</dd>
+        </dl></section>`;
     })
     .join("");
   // Session endpoints are factual. An intended route is separate, and
@@ -216,7 +215,7 @@ function showDiagnostics(d) {
           .join(", ") || tr("waitingPlayback");
       return line(
         app.name + " → " + channelBadge(target),
-        tr("activeNow") + " · " + actual,
+        tr("activeNow") + " " + actual,
       );
     })
     .join("");
@@ -232,7 +231,7 @@ function showDiagnostics(d) {
         idle: "waitingPlayback",
         connected: step.usbSignal ? "audioDetected" : "routeOpen",
       }[step.stage];
-      return slotLabel(step.port) + " · " + tr(status);
+      return slotLabel(step.port) + " " + tr(status);
     })
     .join(" → ");
   const conflicts = summary.ports
@@ -300,17 +299,16 @@ function showDiagnostics(d) {
     : d.running
       ? tr("audioOn")
       : tr("audioStopped");
-  const hint = alert ? connectionError || tr("repairHint") : setupStatus();
   $("#health-live").innerHTML = `<h3>${headline}</h3>
-    <p class="hint">${esc(hint)}</p>
+    ${routeSummary()}
     ${line(tr("activeOutput"), d.running ? physical(activeGraph?.monitor) || "—" : "—")}
     ${d.exact_input ? line(tr("nativeMixInput"), "WASAPI") : ""}
     ${d.exact_outputs ? line(tr("nativeMixOutputs"), d.exact_outputs) : ""}
-    ${line(tr("mainOutput"), display(routes().monitor) || "—")}
+    ${!d.running || activeGraph?.monitor !== routes().monitor ? line(tr("mainOutput"), display(routes().monitor) || "—") : ""}
     ${conflicts ? `<h3>${tr("windowsFormatMismatch")}</h3>${conflicts}` : ""}
     ${lastMove ? line(tr("lastTransfer"), lastMove) : ""}
     ${assignments ? `<h3>${tr("applicationRoutes")}</h3>${assignments}` : ""}
-    <h3>${tr("signalPath")}</h3>${path}
+    <h3 class="signal-heading">${tr("signalPath")} <small>DSP 48 ${tr("khz")}</small></h3>${path}
     ${outside.length ? line(tr("outsideMix"), outside.map((a) => a.name).join(", ")) : ""}
     <h3>${tr("performance")}</h3>
     ${d.running ? line(tr("audioUptime"), uptime) : ""}

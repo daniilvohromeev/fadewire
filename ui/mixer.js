@@ -42,8 +42,8 @@ function lane(i, side) {
   const glyph = icon(side ? "stream" : input ? "mic" : "headphones", 15);
   const control = main
     ? `<span class="master-label">${glyph}${target}</span>`
-    : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} · ${mixName}">${glyph}</button>
-    ${input ? "" : `<button class="solo" aria-label="${tr("solo")} ${name} · ${label}" title="${tr("keepOnlyTheSelectedChannels")} ${label}">S</button>`}`;
+    : `<button type="button" class="send ${side ? "to-stream" : "cut"}" aria-label="${name} ${mixName}">${glyph}</button>
+    ${input ? "" : `<button class="solo" aria-label="${tr("solo")} ${name} ${label}" title="${tr("keepOnlyTheSelectedChannels")} ${label}">S</button>`}`;
   return `<div class="lane ${side ? "broadcast" : "personal"}" data-bus="${side}">
    <div class="readout"><span></span><small>%</small></div>
    <div class="fader"><div class="rail"><i></i></div>
@@ -66,7 +66,7 @@ function masterStrip(outputs) {
     <div class="striphead"><label for="master-level">${icon("mixer", 19)}${tr("master")}</label>${masterOutputButton(outputs)}</div>
     ${lanes(master())}
     <div class="assignment outside" hidden>
-      <div class="bus-title" title="${tr("masterVolumeDoesNotAffectThese")}"><i></i>${tr("outsideMix")}<span class="outside-count"></span></div>
+      <div class="bus-title" title="${tr("masterVolumeDoesNotAffectThese")}">${tr("outsideMix")}<span class="outside-count"></span></div>
       <div class="tiles" aria-label="${tr("appsOutsideTheMixer")}"></div>
     </div>
   </section>`;
@@ -116,12 +116,7 @@ function ensureStripVisible() {
   const strip = $$(".channel")[channel],
     bank = $(".bank");
   if (!strip || !bank) return;
-  const bounds = bank.getBoundingClientRect(),
-    selected = strip.getBoundingClientRect();
-  if (selected.right > bounds.right)
-    bank.scrollLeft += Math.ceil(selected.right - bounds.right) + 1;
-  else if (selected.left < bounds.left)
-    bank.scrollLeft -= Math.ceil(bounds.left - selected.left) + 1;
+  strip.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 function drawerFocus() {
   $(".editor").scrollTop = 0;
@@ -215,10 +210,10 @@ function bank() {
      <button class="configure" aria-label="${tr("settings")} ${n}" title="${tr("nameAppearanceAndAudioFormat")}">${icon("dots", 18)}</button>
    </div>
    <div class="channel-info">${channelSourceButton(i, outputs)}
-   <button class="cable-label" aria-busy="${formatJob?.slot === c.slot}" title="${tr("changeFormat")} ${channelBadge(c)}" aria-label="${tr("format")} ${n}">${esc(cableText(c.slot))}</button></div>
+   <button class="cable-label" aria-busy="${formatJob?.slot === c.slot}" title="${tr("changeFormat")} ${channelBadge(c)}" aria-label="${tr("format")} ${n}">${cableMarkup(c.slot)}</button></div>
    ${lanes(i)}
    <div class="assignment">
-     <div class="bus-title"><i class="${readySlot(c.slot) ? "present" : ""}"></i>${channelBadge(c)}</div>
+     <div class="bus-title" data-connected="${readySlot(c.slot)}">${channelBadge(c)}</div>
      ${i === mic() ? `<button class="mic-path" title="${tr("echoCancellationAndTestRecording")}">${icon("mic", 15)}${tr("echoAndVoiceTest")}</button>` : `<div class="tiles" aria-label="${tr("apps")} ${n}"></div>`}
    </div></section>`;
    })
@@ -711,10 +706,10 @@ async function applyTopology(change) {
 }
 function refreshFormatLabels() {
   for (const badge of $$(".channel .cable-label")) {
-    badge.textContent = cableText(+badge.closest(".channel").dataset.slot);
+    badge.innerHTML = cableMarkup(+badge.closest(".channel").dataset.slot);
   }
   const drawer = $("#drawer-format");
-  if (drawer) drawer.textContent = cableText(+$(".editor").dataset.slot);
+  if (drawer) drawer.innerHTML = cableMarkup(+$(".editor").dataset.slot);
 }
 function openChannel(i, focusFormat = false) {
   if (busy) return;
@@ -829,24 +824,22 @@ function updateOverflow() {
     const rows = $(".desk").classList.contains("rows"),
       container = rows ? $(".programs") : bank;
     const rect = container.getBoundingClientRect();
+    const start = rows
+      ? rect.top + $(".row-captions").offsetHeight
+      : bank.querySelector(".master").getBoundingClientRect().right;
     let left = 0,
       right = 0;
     for (const channel of $$(".channel")) {
       const r = channel.getBoundingClientRect();
-      if (
-        rows
-          ? r.bottom <= rect.top + $(".row-captions").offsetHeight
-          : r.right <= rect.left
-      )
-        left++;
-      if (rows ? r.top >= rect.bottom : r.left >= rect.right) right++;
+      if ((rows ? r.bottom : r.right) <= start + 1) left++;
+      if (rows ? r.top >= rect.bottom : r.left >= rect.right - 2) right++;
     }
     link.hidden = !left && !right;
     if (link.hidden) return;
     const last = right > 0;
     link.title =
       tr(last ? "jumpMic" : "jumpFirst") +
-      " · " +
+      ". " +
       tr("hiddenChannels") +
       " " +
       (left + right);
@@ -859,9 +852,27 @@ function updateOverflow() {
     };
   });
 }
-const overflowObserver = new ResizeObserver(updateOverflow);
+// Size overflow columns only on resize. Scrolling and meter updates never
+// need to recalculate the grid. The normal bank keeps its flexible master.
+function fitColumns(bank) {
+  const style = getComputedStyle(bank);
+  const available =
+    bank.clientWidth - parseFloat(style.getPropertyValue("--master-width"));
+  const minimum = parseFloat(style.getPropertyValue("--strip-width"));
+  const visible = Math.max(1, Math.floor(available / minimum));
+  const scroll = !bank.closest(".rows") && visible < Number(bank.dataset.count);
+  bank.toggleAttribute("data-scroll", scroll);
+  if (scroll) bank.style.setProperty("--visible", visible);
+  else bank.style.removeProperty("--visible");
+}
+const overflowObserver = new ResizeObserver((entries) => {
+  for (const { target } of entries)
+    if (target.matches(".bank")) fitColumns(target);
+  updateOverflow();
+});
 function watchChannelOverflow() {
   overflowObserver.disconnect();
+  fitColumns($(".bank"));
   for (const el of [$(".bank"), $(".programs")]) {
     overflowObserver.observe(el);
     el.addEventListener("scroll", updateOverflow, { passive: true });

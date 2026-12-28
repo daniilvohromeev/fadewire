@@ -75,32 +75,80 @@
   line-height: 1.45;
 }
 .route-summary {
-  color: var(--quiet);
-  padding: 10px 0 12px;
-  border-bottom: 1px solid var(--line);
   font-size: 13px;
+  color: var(--quiet);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 12px 0;
+  overflow-wrap: anywhere;
 }
-.route-summary i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--live);
-  flex: none;
+.route-summary strong {
+  color: var(--text);
+  font-weight: 560;
 }
-.route-summary.warning i {
-  background: var(--red);
+.route-summary.warning {
+  color: var(--red);
 }
 #preferences summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 0;
   font-size: 13px;
-  min-height: 24px;
-  line-height: 24px;
+  line-height: 1.4;
+  list-style: none;
+}
+#preferences summary::-webkit-details-marker {
+  display: none;
+}
+#preferences summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--quiet);
+  border-width: 0 1.5px 1.5px 0;
+  margin: 0 6px 3px auto;
+  transform: rotate(45deg);
+}
+#preferences details[open] > summary::after {
+  transform: rotate(225deg);
+  margin-block: 4px 0;
+}
+#preferences
+  summary:has(.current-version, .format-values, .layout-value)::after {
+  margin-left: 4px;
 }
 #preferences details {
-  padding: 10px 0;
+  padding: 2px 0;
+  border: none;
+}
+#preferences details[open] {
+  padding-bottom: 10px;
+}
+#prefs-sound > .route-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#prefs-sound > .route-summary.warning {
+  display: block;
+}
+#prefs-sound > .route-summary strong {
+  padding-inline: 12px;
+}
+#preferences #duck {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .device-tools {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  flex-wrap: wrap;
 }
 .pref-bottom {
   border-top: 1px solid var(--line);
@@ -276,7 +324,8 @@ select:focus-visible {
   outline-offset: 1px;
 }
 @media (max-width: 570px) {
-  #preferences .field {
+  #preferences .field,
+  #prefs-sound > .route-summary:not(.warning) {
     grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
   }
   .pref-tabs button {
@@ -353,27 +402,68 @@ select:focus-visible {
 }
 .health-line,
 .health-route {
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  padding: 8px 0;
-  color: var(--quiet);
+  font-size: 13px;
   overflow-wrap: anywhere;
-  line-height: 1.55;
+  color: var(--quiet);
+  line-height: 1.45;
 }
-.health-line strong,
-.health-route b {
-  font-weight: 560;
-  color: var(--text);
-  max-width: 62%;
+.health-line {
+  align-items: baseline;
+  padding: 5px 0;
 }
 .health-line strong {
+  font-weight: 560;
+  color: var(--text);
   text-align: right;
   font-variant-numeric: tabular-nums;
+  max-width: 62%;
 }
-.health-route b {
-  display: block;
-  color: var(--brand);
-  margin-bottom: 3px;
+#health-live .route-summary {
+  padding: 6px 0;
+}
+#health-live .signal-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.signal-heading small {
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.health-route {
+  margin: 10px 0 15px;
+}
+.health-route h4 {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 620;
+  margin: 0 0 5px;
+}
+.health-route dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 20%) minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.health-route dd {
+  margin: 0;
+  color: var(--text);
+}
+.route-endpoint {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px 12px;
+  flex-wrap: wrap;
+  color: var(--quiet);
+}
+.route-endpoint > :first-child {
+  color: var(--text);
 }
 #prefs-health #health-history {
   margin-top: 8px;
@@ -395,9 +485,6 @@ select:focus-visible {
 }
 #pref-scroll #health-live h3 {
   font-size: 14px;
-}
-#health-live .health-route b {
-  font-size: 13px;
 }
 #pref-scroll #stream-format .hint {
   font-size: 12px;
@@ -421,14 +508,8 @@ select:focus-visible {
   background: var(--raised);
   color: var(--text);
 }
-#transport .stream-status i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--live);
-}
-#transport .stream-status.offline i {
-  background: var(--red);
+#transport .stream-status.offline {
+  color: var(--red);
 }
 #stream-probe {
   padding: 10px 0;
@@ -555,7 +636,7 @@ footer:has(#route-feedback[data-error]:not([hidden])) :is(.device, .drops) {
   }
 }
 
-footer :is(.end, .app-version, .led, .audio-state, #jump-channel) {
+footer :is(.end, .app-version, .audio-state, #jump-channel) {
   flex: none;
 }
 #route-feedback:not([data-error]) {
@@ -575,6 +656,18 @@ span.empty-tile {
   pointer-events: none;
 }
 
+.format-values {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.75em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#stream-format summary .format-values {
+  color: var(--quiet);
+  font-weight: 500;
+  margin-left: auto;
+}
 #format-progress:not([hidden]) {
   position: fixed;
   z-index: 9;
@@ -596,23 +689,26 @@ span.empty-tile {
 #format-progress > div {
   min-width: 0;
 }
-#format-progress strong,
-#format-progress span {
+#format-progress strong > span:first-child,
+#format-progress div > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 #format-progress strong {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-size: 13px;
   font-weight: 600;
 }
-#format-progress span,
+#format-progress div > span,
 #format-progress time {
   font-size: 12px;
   color: var(--quiet);
 }
-#format-progress span {
+#format-progress div > span {
   margin-top: 3px;
 }
 #format-progress time {
@@ -734,14 +830,19 @@ span.empty-tile {
     display: none;
   }
 }
-#mini-settings {
-  border-block: 1px solid var(--line);
-  margin-block: 10px;
+#preferences .layout-value {
+  margin-left: auto;
+  color: var(--quiet);
+  font-weight: 500;
+}
+#preferences #mini-settings {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
   font-size: 13px;
 }
 #mini-settings .app-layout {
-  border-bottom: 0;
-  padding-bottom: 0;
+  margin: 12px 0;
 }
 #mini-settings .app-options:has([name="miniSize"]) {
   grid-template-columns: repeat(4, minmax(0, 1fr));

@@ -65,8 +65,13 @@ const { pathToFileURL } = require("node:url");
       const settings = async (layout) => {
         await click("#preferences-btn");
         await click("#tab-look");
+        await click("#sd-settings summary");
         assert.equal(await p.locator(".sd-setting .app-sample").count(), 3);
         await click('input[name=sound-layout][value="' + layout + '"]');
+        assert.equal(
+          await p.innerText("#sd-settings .layout-value"),
+          await p.locator("#sd-settings label:has(:checked) span").innerText(),
+        );
         await shot("settings-" + layout);
         await p.keyboard.press("Escape");
         await click("#show-pads");
@@ -178,6 +183,48 @@ const { pathToFileURL } = require("node:url");
             }),
           );
           if (width === 480 || width === 1200) await shot(layout + width);
+          if (width === 1200 && layout === "side") {
+            assert.ok(
+              await p
+                .locator("#sd .sd-content")
+                .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+              "All nine pads fit above the player",
+            );
+            const visible = () =>
+              p.locator(".bank").evaluate((bank) => {
+                const { right } = bank.getBoundingClientRect();
+                const master = bank
+                  .querySelector(".master")
+                  .getBoundingClientRect();
+                const channels = [...bank.querySelectorAll(".channel")].map(
+                  (el) => el.getBoundingClientRect(),
+                );
+                return [
+                  Math.abs(master.left - bank.getBoundingClientRect().left) < 2,
+                  channels
+                    .filter(
+                      (r) => r.right > master.right + 1 && r.left < right - 2,
+                    )
+                    .map(
+                      (r) => r.left >= master.right - 1 && r.right <= right + 1,
+                    ),
+                  channels.at(-1).right <= right + 1,
+                ];
+              });
+            assert.deepEqual(await visible(), [
+              true,
+              [true, true, true],
+              false,
+            ]);
+            await click("#jump-channel");
+            assert.deepEqual(await visible(), [true, [true, true, true], true]);
+            await click("#jump-channel");
+            assert.deepEqual(await visible(), [
+              true,
+              [true, true, true],
+              false,
+            ]);
+          }
         }
         await act("stop");
         await mask(0);

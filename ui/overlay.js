@@ -167,6 +167,13 @@ const mini = (() => {
     if ($("#mini-show")) {
       $("#mini-show").textContent = tr(shown ? "miniHide" : "miniShow");
       $("#mini-show").disabled = !cfg.enabled;
+      $("#mini-settings .layout-value").textContent = cfg.enabled
+        ? tr(
+            { rows: "miniRows", console: "miniConsole", bar: "miniBar" }[
+              cfg.layout
+            ],
+          )
+        : tr("off");
     }
   }
   function show(auto = false) {
@@ -366,7 +373,7 @@ const mini = (() => {
     return `<div class="app-options" role="radiogroup" aria-label="${tr(group)}">${values.map((v, i) => `<label><input type="radio" name="${group}" value="${v}" ${choice === v ? "checked" : ""}>${group === "miniLayout" ? sample(v) : sample(cfg.layout, [0.53, 0.7, 0.85, 1][i])}<span>${labels[i]}</span></label>`).join("")}</div>`;
   }
   function settings() {
-    return `<details id="mini-settings"><summary>${tr("miniTitle")}</summary>
+    return `<details id="mini-settings"><summary>${tr("miniTitle")} <span class="layout-value"></span></summary>
     <div class="mini-line"><label><input type="checkbox" class="toggle" id="mini-enabled" ${cfg.enabled ? "checked" : ""}>${tr("miniEnable")}</label><button id="mini-show"></button></div>
     <div class="mini-line">${tr("miniKey")}<button id="mini-key"></button></div>
     <div class="app-layout">${tr("miniLayout")}${cards("miniLayout", layouts, [tr("miniRows"), tr("miniConsole"), tr("miniBar")], cfg.layout)}</div>

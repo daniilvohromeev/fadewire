@@ -11,7 +11,13 @@ function kinds() {
 }
 const isCut = (b) => b.shape.endsWith("_pass");
 function display(key) {
-  return devices.labels?.[key] || data.known?.[key] || key;
+  // Windows capture identifiers are persisted with a prefix. Never alter
+  // a device's supplied display name or the ID used to select it.
+  return (
+    devices.labels?.[key] ||
+    data.known?.[key] ||
+    (key === OBS ? "OBS WAV" : key?.replace(/^In · /, ""))
+  );
 }
 // A master gesture rescales visible levels from a stable reference. Never
 // derive that reference from rounded percentages or overwrite it at zero.

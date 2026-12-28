@@ -74,6 +74,7 @@ const { pathToFileURL } = require("node:url");
       for (const [i, mode] of ["tiles", "rows", "popup"].entries()) {
         await click("#preferences-btn");
         await click("#tab-look");
+        await click("#app-layout-label");
         assert.equal(
           await p
             .locator("#app-layout-label + .app-options .app-sample")
@@ -105,6 +106,10 @@ const { pathToFileURL } = require("node:url");
             .locator("#app-layout-label + .app-options :checked")
             .inputValue(),
           mode,
+        );
+        assert.equal(
+          await p.innerText("#app-settings .layout-value"),
+          await p.locator("#app-settings label:has(:checked) span").innerText(),
         );
         hints.add(await p.locator("#app-layout-hint").innerText());
         if (locale === "ru-RU" && i === 0) {

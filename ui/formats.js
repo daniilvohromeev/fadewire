@@ -55,21 +55,27 @@ function savedCable(slot) {
 function sameCable(a, b) {
   return a?.encoding === b.encoding && a.rate === b.rate;
 }
-function formatLabel(f) {
-  return (
-    cableEncodings()[f.encoding] +
-    " · " +
-    localNumber(f.rate / 1000) +
-    " " +
-    tr("khz")
-  );
+// Format fields keep their own units in the desk, inspector and settings.
+function formatParts(f) {
+  return [
+    cableEncodings()[f.encoding],
+    localNumber(f.rate / 1000) + " " + tr("khz"),
+  ];
+}
+function cableParts(slot) {
+  if (!native) return [tr("preview")];
+  if (formatJob?.slot === slot) return formatParts(formatJob.format);
+  const f = devices.formats?.[slot];
+  return readySlot(slot) && f ? formatParts(f) : [tr("disconnected")];
 }
 function cableText(slot) {
-  const f = devices.formats?.[slot];
-  if (!native) return tr("preview");
-  if (formatJob?.slot === slot) return formatLabel(formatJob.format);
-  if (!readySlot(slot) || !f) return tr("disconnected");
-  return formatLabel(f);
+  return cableParts(slot).join(" ");
+}
+function formatMarkup(parts) {
+  return `<span class="format-values">${parts.map((value) => `<span>${esc(value)}</span>`).join(" ")}</span>`;
+}
+function cableMarkup(slot) {
+  return formatMarkup(cableParts(slot));
 }
 function formatConflict(slot, inventory = devices) {
   const win = inventory.windows_formats?.[slot],
@@ -88,7 +94,7 @@ function windowsFormatLabel(slot) {
   return (
     (win.float ? "Float " : "PCM ") +
     win.bits +
-    " · " +
+    " " +
     localNumber(win.rate / 1000) +
     " " +
     tr("khz")
@@ -102,8 +108,12 @@ function beginFormatChange(slot, format, adding) {
   const c = adding || profile().channels.find((c) => c.slot === slot);
   const title = c?.name || "Fadewire " + slotLabel(slot);
   el.style.setProperty("--accent", c ? swatch(c.color) : "var(--brand)");
-  el.querySelector("strong").textContent = title + " · " + formatLabel(format);
-  const detail = el.querySelector("span");
+  function showFormat(value) {
+    el.querySelector("strong").innerHTML =
+      `<span>${esc(title)}</span> ${formatMarkup(formatParts(value))}`;
+  }
+  showFormat(format);
+  const detail = el.querySelector("div > span");
   detail.textContent = tr(adding ? "connectingChannel" : "switchingFormat");
   const time = el.querySelector("time");
   time.textContent = "";
@@ -119,8 +129,7 @@ function beginFormatChange(slot, format, adding) {
   job.restore = () => {
     job.restoring = true;
     job.format = savedCable(slot);
-    el.querySelector("strong").textContent =
-      title + " · " + formatLabel(job.format);
+    showFormat(job.format);
     detail.textContent = tr("restoringFormat");
     refreshFormatLabels();
   };
@@ -165,7 +174,7 @@ function readPlaybackChecks(next) {
       scheduleSave();
     } else {
       logAudio("unverified24", slotLabel(slot));
-      notify(slotLabel(slot) + " · " + tr("unverified24"));
+      notify(slotLabel(slot) + " " + tr("unverified24"));
     }
   }
 }
@@ -186,7 +195,7 @@ function formatFields(slot) {
     <label>${tr("bitDepth")}<select class="picker" data-encoding></select></label>
     <label>${tr("sampleRate")}<select class="picker" data-rate></select></label>
     <p class="hint">${slot === 5 ? tr("micCableHint") : slot === 6 ? tr("streamCableHint") : tr("theFormatOfFadewire") + " " + slotLabel(slot) + " " + tr("appliesToAllProfilesProcessingRuns")}</p>
-    ${formatConflict(slot) ? `<p class="hint">${tr("windowsFormatMismatch")} · Windows ${windowsFormatLabel(slot)}</p>` : ""}
+    ${formatConflict(slot) ? `<p class="hint">${tr("windowsFormatMismatch")}. Windows ${windowsFormatLabel(slot)}</p>` : ""}
     <div class="cable-limits"><span class="hint" data-maximum></span><button type="button" class="plain" data-reset-formats hidden></button></div>
     <p class="hint" data-reconnect hidden>${tr("audioWillPauseBrieflyWhenThe")}</p>
   </div>`;
@@ -288,7 +297,7 @@ async function changeCable(slot, format, newChannel = null) {
   try {
     render();
     if (pendingMoves.size) {
-      const status = $("#format-progress span");
+      const status = $("#format-progress div > span");
       status.textContent = tr("waitingForMove");
       await Promise.allSettled(
         [...pendingMoves.values()].map((job) => job.write),
@@ -357,7 +366,7 @@ async function changeCable(slot, format, newChannel = null) {
       if (restored)
         throw Error(
           tr("previousFormatRestored") +
-            " " +
+            ". " +
             (failureCode ? localizedError(failure) : tr("err_deviceFormat")),
         );
       if (
@@ -397,11 +406,11 @@ async function changeCable(slot, format, newChannel = null) {
         try {
           await attach(newChannel ? null : savedCable(slot));
         } catch (recovery) {
-          throw Error(tr("couldNotRestoreTheChannel") + " " + recovery);
+          throw Error(tr("couldNotRestoreTheChannel") + ". " + recovery);
         }
         throw Error(
           tr(newChannel ? "couldNotAddTheChannel" : "previousFormatRestored") +
-            " " +
+            ". " +
             error,
         );
       }

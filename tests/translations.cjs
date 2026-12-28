@@ -9,6 +9,7 @@ function exists(key) {
 }
 for (const [key, [ru, en]] of Object.entries(messages)) {
   assert.ok(ru && en && !/[А-Яа-яЁё]/.test(en), key);
+  assert.doesNotMatch(ru + en, /[·•]/, key + " uses a decorative separator");
   assert.deepEqual(
     ru.match(/\{\d+\}/g)?.sort(),
     en.match(/\{\d+\}/g)?.sort(),

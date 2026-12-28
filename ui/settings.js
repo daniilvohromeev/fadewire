@@ -17,8 +17,14 @@ function setupStatus() {
     );
   const selected = windowsMix();
   return selected
-    ? tr("windowsDefaultOutput") + " · " + channelBadge(selected)
+    ? tr("windowsDefaultOutput") + " " + channelBadge(selected)
     : tr("defaultOutside");
+}
+function routeSummary() {
+  const selected = windowsMix();
+  if (connectionError || !requiredSlots().every(readySlot) || !selected)
+    return `<div class="route-summary warning">${esc(setupStatus())}</div>`;
+  return `<div class="route-summary"><span>${tr("windowsDefaultOutput")}</span> <strong>${esc(channelBadge(selected))}</strong></div>`;
 }
 function prefTabs() {
   return {
@@ -96,7 +102,7 @@ function settingsBody(keepDraft = false) {
     return (
       selectHtml(items, value, placeholder) +
       (absent
-        ? `<option selected disabled value="${esc(value)}">${esc(display(value))} · ${tr("disconnected")}</option>`
+        ? `<option selected disabled value="${esc(value)}">${esc(display(value))} (${tr("disconnected")})</option>`
         : "")
     );
   };
@@ -115,7 +121,7 @@ function settingsBody(keepDraft = false) {
     .join("")}</div>
   <div id="pref-scroll">
   <section id="prefs-sound" role="tabpanel" aria-labelledby="tab-sound">
-  <div class="route-summary ${connectionError || !requiredSlots().every(readySlot) || !windowsMix() ? "warning" : ""}"><i></i><span>${esc(setupStatus())}</span></div>
+  ${routeSummary()}
   <label class="field">${tr("mainOutput")}<select id="monitor">${fieldOptions(outputs, prefDraft.monitor, tr("selectAnOutput"))}</select></label>
   <label class="field">${tr("microphone")}<select id="mic-source">${fieldOptions(devices.inputs, prefDraft.microphone, tr("deviceOff"))}</select></label>
   <label class="field">${tr("backupOutput")}<select id="backup">${fieldOptions(
@@ -132,7 +138,7 @@ function settingsBody(keepDraft = false) {
   ${
     streaming()
       ? `<label class="field">${tr("listenStream")}<input id="listen-stream" type="checkbox" class="toggle" ${audition ? "checked" : ""} ${!running || busy ? "disabled" : ""}></label><p class="hint">${tr("listenHint")}</p>${streamProbe()}<label class="field">${tr("streamSource")}<select id="stream"><option value="virtual" ${selected("virtual", prefDraft.stream)}>Fadewire Stream</option><option value="${OBS}" ${selected(OBS, prefDraft.stream)}>${tr("fadewireStreamObsUrl")}</option></select></label>
-  <details id="stream-format"><summary>${tr("fadewireStreamFormat")} ${esc(cableText(6))}</summary>
+  <details id="stream-format"><summary>${tr("fadewireStreamFormat")} ${cableMarkup(6)}</summary>
   ${formatFields(6)}<button class="primary" id="apply-stream-format">${tr("applyFormat")}</button></details>
   ${mix().chat !== null ? `<label class="field">${tr("gameAndChatOnStream")}<input type="range" id="stream-balance" min="-100" max="100" value="${Math.round(mix().buses[1].balance * 100)}"></label>` : ""}
   <p class="hint">${tr("streamWindowsInput")}</p>`
@@ -147,9 +153,6 @@ function settingsBody(keepDraft = false) {
  <label class="field">${tr("interfaceScale")}<select id="ui-scale">${[90, 100, 110, 125, 150].map((v) => `<option value="${v}">${v}%</option>`).join("")}</select></label>
  <label class="field">${tr("reduceMotion")}<input type="checkbox" class="toggle" id="reduce-motion"></label>
  <label class="field">${tr("rowsChoice")}<input type="checkbox" class="toggle" id="prefer-rows"></label>
- ${mini.settings()}
- ${appVolume.settings()}
- ${soundboard.settings()}
  <div class="field theme-field">
    <span id="theme-label">${tr("theme")}</span>
    <div class="theme-options" role="radiogroup" aria-labelledby="theme-label">
@@ -167,7 +170,10 @@ function settingsBody(keepDraft = false) {
  </label>`,
    )
    .join("")}</div>
- <label class="palette-link"><input type="checkbox" class="toggle" id="pair-themes" ${choicesByTheme.linked ? "checked" : ""}>${tr("useOnePaletteForBothThemes")}</label>
+ <label class="field">${tr("useOnePaletteForBothThemes")}<input type="checkbox" class="toggle" id="pair-themes" ${choicesByTheme.linked ? "checked" : ""}></label>
+ ${mini.settings()}
+ ${appVolume.settings()}
+ ${soundboard.settings()}
 
   </section><section id="prefs-app" role="tabpanel" aria-labelledby="tab-app">
  <label class="field">${tr("startWithWindows")}<select id="startup-mode" disabled>
@@ -326,14 +332,17 @@ function settingsBody(keepDraft = false) {
     setProgress(slider);
     slider.addEventListener("input", () => setProgress(slider));
   }
-  for (const picker of box.querySelectorAll("select:not(.picker)")) {
-    picker.classList.add("picker");
-    if (CSS.supports("appearance", "base-select")) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.append(document.createElement("selectedcontent"));
-      picker.prepend(button);
-    }
+  stylePickers(box);
+  // Reveal the expanded choices without scrolling past their heading.
+  for (const summary of box.querySelectorAll(
+    "#prefs-look > details > summary",
+  )) {
+    summary.onclick = () =>
+      requestAnimationFrame(() => {
+        const group = summary.parentElement;
+        if (group?.open && group.isConnected)
+          group.scrollIntoView({ block: "nearest" });
+      });
   }
   const filterKeys = () => {
     const query = $("#find-key").value.trim().toLowerCase();
@@ -527,12 +536,12 @@ async function toggleStreaming() {
         try {
           await startGraph(chooseRoutes());
         } catch (recovery) {
-          notify(`${tr("mixerStopped")} ` + recovery);
+          notify(`${tr("mixerStopped")}. ` + recovery);
           return;
         }
       }
     }
-    notify(`${tr("couldNotChangeMode")} ` + error);
+    notify(`${tr("couldNotChangeMode")}. ` + error);
   } finally {
     busy = false;
     render();

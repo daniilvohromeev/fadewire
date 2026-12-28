@@ -86,6 +86,17 @@ const options = (items, x) =>
         `<option value="${i}" ${selected(i, x)}>${esc(name)}</option>`,
     )
     .join("");
+function stylePickers(box) {
+  for (const picker of box.querySelectorAll("select:not(.picker)")) {
+    picker.classList.add("picker");
+    if (CSS.supports("appearance", "base-select")) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.append(document.createElement("selectedcontent"));
+      picker.prepend(button);
+    }
+  }
+}
 function pickerOptions(markup) {
   return CSS.supports("appearance", "base-select")
     ? "<button type='button'><selectedcontent></selectedcontent></button>" +
@@ -190,7 +201,7 @@ function render() {
   $("#profile").disabled = busy || skeleton;
   $("#manage").disabled = busy || skeleton;
   $("#transport").innerHTML =
-    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="${tr("virtualOutputForObsWithIndependent")}">${icon("stream", 18)}${tr("stream")}<i></i></button>${streaming() ? `<button class="stream-status ${readySlot(6) ? "" : "offline"}" title="${tr("inObsAddAnAudioInput")}" aria-label="${tr("streamSource")} · Fadewire Stream"><i></i><span>${readySlot(6) ? "Fadewire Stream" : tr("noOutput")}</span>${icon("down", 12)}</button>` : ""}</div>
+    `<div class="mode"><button id="stream-mode" role="switch" aria-checked="${streaming()}" ${disabledState()} title="${tr("virtualOutputForObsWithIndependent")}">${icon("stream", 18)}${tr("stream")}<i></i></button>${streaming() ? `<button class="stream-status ${readySlot(6) ? "" : "offline"}" title="${tr("inObsAddAnAudioInput")}" aria-label="${tr("streamSource")} ${readySlot(6) ? "Fadewire Stream" : tr("noOutput")}"><span>${readySlot(6) ? "Fadewire Stream" : tr("noOutput")}</span>${icon("down", 12)}</button>` : ""}</div>
     <div class="chat">${icon("game", 20)}${tr("game")}<label><input type="range" min="-100" max="100" value="${Math.round(current().balance * 100)}" aria-label="${tr("gameAndChatBalance")}"><small></small></label>${tr("chat")}${icon("chat", 19)}</div>
     ${channelTools()}<button id="power" class="${running ? "stopping" : "primary"}" ${busy ? "disabled" : ""}>${icon("power", 17)}${busy ? tr("pleaseWait") : running ? tr("stop") : tr("start")}</button>`;
   $("#stream-mode").onclick = toggleStreaming;
@@ -223,21 +234,21 @@ function render() {
 function footer() {
   if (skeleton) {
     $("footer").innerHTML =
-      `<i class="led"></i><span role="status">${tr("connectingAudioDevices")}</span>`;
+      `<span role="status">${tr("connectingAudioDevices")}</span>`;
     return;
   }
   const output = backupActive || routes().monitor;
-  const micAction =
-    (mix().mic_off ? tr("unmuteMicrophone") : tr("muteMicrophone")) +
-    (data.keys[0] ? " · " + data.keys[0] : "");
+  const micLabel = tr(mix().mic_off ? "unmuteMicrophone" : "muteMicrophone");
+  const shortcutLabel = data.keys[0] && prettyKey(data.keys[0]);
+  const micAction = shortcutLabel ? micLabel + " " + shortcutLabel : micLabel;
   $("footer").innerHTML =
-    `<i class="led ${running ? "live" : ""}"></i><span class="audio-state">${!native ? tr("preview") : running ? tr("audioOn") : tr("audioStopped")}</span>
+    `<span class="audio-state" role="status" data-running="${running}">${!native ? tr("preview") : running ? tr("audioOn") : tr("audioStopped")}</span>
     ${backupActive || !output ? `<button class="device">${backupActive ? `${tr("backup")} ` : ""}${esc(display(output) || tr("chooseOutput"))}</button>` : ""}
     ${drops ? `<span class="drops" title="${tr("droppedSamples")} ${drops}">${tr("droppedSamples")} ${drops}</span>` : ""}
     ${streaming() && running ? `<button id="listen-now" title="${tr("listenHint")}" aria-pressed="${audition}" aria-label="${tr(audition ? "listenStop" : "listenStream")}">${icon("headphones", 15)}<span>${tr(audition ? "listenStop" : "listenStream")}</span></button>` : ""}
     <span id="route-feedback" role="status" hidden></span>
     <button id="jump-channel" hidden></button>
-    <button class="end ${mix().mic_off ? "danger" : ""}" aria-label="${esc(micAction)}" title="${esc(micAction)}">${icon("mic", 15)}<span>${esc(micAction)}</span></button>
+    <button class="end ${mix().mic_off ? "danger" : ""}" aria-label="${esc(micAction)}" title="${esc(micAction)}">${icon("mic", 15)}<span>${esc(micLabel)}${shortcutLabel ? `<kbd>${esc(shortcutLabel)}</kbd>` : ""}</span></button>
     <span class="app-version" title="${tr("fadewireVersion")}">${esc(updates.version)}</span>`;
   drawRouteFeedback();
   updateOverflow();
@@ -291,7 +302,7 @@ function editor() {
   ];
   el.innerHTML = `<div class="drawer-head">
     <h2>${icon(symbols[channel], 22)}<span>${names[channel]}</span></h2>
-    <button id="drawer-format" class="cable-label" title="${tr("channelFormat")}">${esc(cableText(source.slot))}</button>
+    <button id="drawer-format" class="cable-label" title="${tr("channelFormat")}">${cableMarkup(source.slot)}</button>
     <button id="panel-close" aria-label="${tr("closeChannelSettings")}" title="${tr("closeEsc")}">${icon("close")}</button>
   </div>
   <button id="drawer-device" aria-haspopup="menu" aria-expanded="false" title="${tr("chooseDevice")}">${icon(channelOutputIcon(channel), 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
@@ -334,6 +345,7 @@ function editor() {
     ${channel !== mic() ? spatialControls(source, channel) : ""}
     ${effects.map(([k, n, min, max, scale]) => `<label>${n}<input type="range" data-effect="${k}" min="${min}" max="${max}" value="${Math.round(s[k] * scale)}"><output></output></label>`).join("")}
   </div>`;
+  stylePickers(el);
   $("#effects [data-noise]").onchange = (e) => {
     source.denoise = e.target.checked;
     update();

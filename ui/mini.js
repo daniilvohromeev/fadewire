@@ -234,14 +234,14 @@ function show(next) {
     l.input.disabled = l.toggle.disabled = l.send.disabled = state.busy;
     l.input.setAttribute(
       "aria-label",
-      c.name + " · " + tr(side ? "live" : "miniMe"),
+      c.name + " " + tr(side ? "live" : "miniMe"),
     );
     if (drag?.slot !== c.slot) paintLevel(l, c.levels[side]);
     l.toggle.title =
       c.name +
-      " · " +
+      " " +
       tr(c.slot === 5 ? "microphone" : "miniMe") +
-      " · " +
+      " " +
       tr(c.muted[0] ? "appUnmute" : "appMute");
     l.toggle.setAttribute("aria-label", l.toggle.title);
     l.toggle.setAttribute("aria-pressed", !c.muted[0]);
@@ -254,7 +254,7 @@ function show(next) {
     }
     l.send.hidden = !state.stream;
     const on = !c.muted[1];
-    l.send.setAttribute("aria-label", c.name + " · " + tr("miniSend"));
+    l.send.setAttribute("aria-label", c.name + " " + tr("miniSend"));
     l.send.setAttribute("aria-pressed", on);
     const caption = !on
       ? "miniOff"
@@ -264,7 +264,7 @@ function show(next) {
     if (l.caption !== caption) {
       l.caption = caption;
       l.send.classList.toggle("quiet", caption === "miniSilent");
-      l.send.title = c.name + " · " + tr(caption);
+      l.send.title = c.name + " " + tr(caption);
     }
   }
   draw();

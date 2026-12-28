@@ -104,7 +104,7 @@ const updates = (() => {
                         dateStyle: "short",
                         timeStyle: "short",
                       }) +
-                      ` ${tr("noNewSignedVersions")}`
+                      `. ${tr("noNewSignedVersions")}`
                     : tr("sourceGithubReleasesDaniilvohromeevFadewire"));
     note.textContent = native ? report : tr("updateChecksAreAvailableInThe");
     $("#updates summary").classList.toggle("has-update", !!status.version);

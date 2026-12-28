@@ -288,7 +288,7 @@ function syncLayout() {
           side,
           i,
           action,
-          label: `${side ? tr("stream") : tr("forMe")} · ${n} · ${label}`,
+          label: `${side ? tr("stream") : tr("forMe")} ${n} ${label}`,
           key: [side, p.channels[i]?.slot || 0, action].join("-"),
         });
       }

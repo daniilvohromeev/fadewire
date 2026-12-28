@@ -66,16 +66,13 @@
   border-color: color-mix(in srgb, var(--split-ink) 22%, transparent);
 }
 .source.separate b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   flex: none;
 }
-.source.separate small {
-  margin-left: auto;
-  font-size: 10px;
-  font-weight: 550;
-}
-.source.separate svg:last-child {
-  margin-left: 2px;
+.source.separate:has(b) svg:last-child {
+  margin-left: 0;
 }
 .desk.rows .bank .master {
   grid-template-rows: calc(var(--caption-row) + 26px) minmax(0, 1fr) auto;
@@ -97,8 +94,7 @@
   padding: 0 4px;
 }
 @media (max-width: 860px) {
-  .rows #master-output svg:first-child,
-  .rows .source.separate small {
+  .rows #master-output svg:first-child {
     display: none;
   }
   .desk.rows .channel .source.separate > svg:first-child {

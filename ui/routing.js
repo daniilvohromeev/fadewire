@@ -199,8 +199,8 @@ function drawRouteFeedback() {
   if (reason) {
     const text = document.createElement("span");
     text.textContent =
-      app.name.replace(/\.exe$/i, "") + " · " + (detail || tr(reason));
-    text.title = label + " · " + (detail || tr(reason));
+      app.name.replace(/\.exe$/i, "") + " " + (detail || tr(reason));
+    text.title = label + " " + (detail || tr(reason));
     el.append(text);
     if (reason === "routeNoPackets")
       action("reconnectCable", () => recoverAudio(true, slot));
@@ -211,7 +211,7 @@ function drawRouteFeedback() {
   if (ticket != null) {
     action("undoOutput", undoLastOutput);
     const undo = el.lastElementChild;
-    undo.title = tr("undoOutput") + " · " + label + " (Ctrl+Z)";
+    undo.title = tr("undoOutput") + " " + label + " (Ctrl+Z)";
     undo.setAttribute("aria-label", undo.title);
     undo.innerHTML = icon("reset", 14);
   }
@@ -223,7 +223,7 @@ function clearFeedback() {
 }
 function routeFeedback(app, slot, reason, receipt, detail = "") {
   clearFeedback();
-  if (reason) logAudio(reason, app.name + (detail ? " · " + detail : ""));
+  if (reason) logAudio(reason, app.name + (detail ? " " + detail : ""));
   if (!reason && receipt?.undo == null) return;
   feedback = {
     app,

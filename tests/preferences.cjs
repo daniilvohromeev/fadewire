@@ -57,6 +57,16 @@ module.exports = async function checkPreferences({ page, click, snap }) {
     "Game",
   );
   await snap("appearance-en");
+  assert.deepEqual(
+    await page.locator("#prefs-look .layout-value").allInnerTexts(),
+    ["Console", "Tiles", "Side panel"],
+  );
+  assert.ok(
+    await page
+      .locator("#pref-scroll")
+      .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
+    "Appearance fits without scrolling at desktop size",
+  );
   for (const [width, height] of [
     [1200, 812],
     [760, 610],

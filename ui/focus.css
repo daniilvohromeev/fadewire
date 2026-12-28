@@ -445,8 +445,20 @@ body {
   max-width: 100%;
   color: var(--quiet);
 }
-.editor #kind option {
-  background: var(--panel);
+@supports (appearance: base-select) {
+  .editor .band-picker select::picker(select) {
+    min-width: 78px;
+  }
+  .editor #kind::picker(select) {
+    width: max-content;
+    right: anchor(right);
+    left: auto;
+  }
+  .editor .params #kind:hover,
+  .editor .params #kind:open {
+    background-color: var(--raised);
+    color: var(--text);
+  }
 }
 .editor #effects {
   display: flex;

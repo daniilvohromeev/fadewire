@@ -76,15 +76,19 @@ fn tray_menu(app: &tauri::AppHandle, english: bool) -> tauri::Result<Menu<tauri:
         app,
         &[
             &item("show", "Открыть Fadewire", "Open Fadewire")?,
-            &item("mic", "Микрофон · вкл/выкл", "Toggle microphone")?,
+            &item(
+                "mic",
+                "Включить или выключить микрофон",
+                "Toggle microphone",
+            )?,
             &item(
                 "monitor",
-                "Приложения в наушниках · вкл/выкл",
+                "Включить или выключить звук приложений в наушниках",
                 "Toggle headphone apps",
             )?,
             &item(
                 "stream",
-                "Приложения в эфире · вкл/выкл (без микрофона)",
+                "Включить или выключить звук приложений в эфире",
                 "Toggle stream apps (excluding microphone)",
             )?,
             &item("exit", "Выйти", "Exit")?,

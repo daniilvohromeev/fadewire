@@ -63,15 +63,15 @@ const appVolume = (() => {
     return `<svg aria-hidden="true" class="app-sample" viewBox="0 0 124 51">${art}</svg>`;
   }
   function settings() {
-    return `<div class="app-layout"><div id="app-layout-label">${tr("appLayout")}</div>
-      <div class="app-options" role="radiogroup" aria-labelledby="app-layout-label" aria-describedby="app-layout-hint">${layouts
+    return `<details id="app-settings" class="app-layout"><summary id="app-layout-label"><span id="app-layout-title">${tr("appLayout")}</span> <span class="layout-value">${titles()[layouts.indexOf(layout)]}</span></summary>
+      <div class="app-options" role="radiogroup" aria-labelledby="app-layout-title" aria-describedby="app-layout-hint">${layouts
         .map(
           (type, i) => `<label>
       <input type="radio" name="app-layout" value="${type}" ${layout === type ? "checked" : ""}>
       ${miniature(type)}<span>${titles()[i]}</span></label>`,
         )
         .join("")}</div>
-      <p class="hint" id="app-layout-hint" aria-live="polite">${hints()[layouts.indexOf(layout)]}</p></div>`;
+      <p class="hint" id="app-layout-hint" aria-live="polite">${hints()[layouts.indexOf(layout)]}</p></details>`;
   }
   function bindSettings() {
     for (const input of $$('input[name="app-layout"]'))
@@ -80,6 +80,8 @@ const appVolume = (() => {
         layout = input.value;
         storePreference("appLayout", layout);
         document.documentElement.dataset.apps = layout;
+        $("#app-settings .layout-value").textContent =
+          titles()[layouts.indexOf(layout)];
         $("#app-layout-hint").textContent = hints()[layouts.indexOf(layout)];
         close();
         renderTiles();
@@ -98,7 +100,7 @@ const appVolume = (() => {
     app.endpoint === endpoint(profile().channels[i].slot) &&
     Number.isFinite(app.volume);
   function range(name) {
-    return `<input class="amplitude" type="range" min="0" max="100" step="1" aria-label="${tr("appLevel")} · ${name}">`;
+    return `<input class="amplitude" type="range" min="0" max="100" step="1" aria-label="${tr("appLevel")} ${name}">`;
   }
   const speaker = '<button type="button" class="speaker"></button>';
   function wrap(tile, name, app, i) {
@@ -117,7 +119,7 @@ const appVolume = (() => {
       sound = node.querySelector(".speaker"),
       pct = node.querySelector(".percent");
     if (slider) slider.value = volume;
-    const label = (muted ? tr("appUnmute") : tr("appMute")) + " · " + name;
+    const label = (muted ? tr("appUnmute") : tr("appMute")) + " " + name;
     if (sound) {
       sound.innerHTML = icon(muted || !volume ? "mute" : "master", 15);
       sound.title = label;
@@ -127,8 +129,8 @@ const appVolume = (() => {
       pct.innerHTML =
         muted && !sound ? icon("mute", 14) : volume + "<small>%</small>";
       if (pct.tagName === "BUTTON") {
-        pct.title = layout === "popup" ? tr("appLevel") + " · " + name : label;
-        pct.setAttribute("aria-label", pct.title + " · " + volume + "%");
+        pct.title = layout === "popup" ? tr("appLevel") + " " + name : label;
+        pct.setAttribute("aria-label", pct.title + " " + volume + "%");
       }
     }
   }
@@ -232,7 +234,7 @@ const appVolume = (() => {
     const el = document.createElement("div");
     el.className = "level-panel";
     el.setAttribute("role", "group");
-    el.setAttribute("aria-label", tr("appLevel") + " · " + c.name);
+    el.setAttribute("aria-label", tr("appLevel") + " " + c.name);
     el.innerHTML =
       speaker +
       "<span>" +

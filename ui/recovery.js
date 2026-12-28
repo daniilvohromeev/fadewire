@@ -96,7 +96,7 @@ async function recoverAudio(manual = false, repairSlot = null) {
   } catch (error) {
     awaitingDevice = resume && !running;
     logAudio("repairFailed", error);
-    notify(tr("repairFailed") + " " + error);
+    notify(tr("repairFailed") + ". " + error);
     queueRetry();
   } finally {
     busy = false;

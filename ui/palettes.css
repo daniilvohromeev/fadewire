@@ -396,14 +396,6 @@
   --swatch-1: #00745e;
   --swatch-4: #c12e53;
 }
-.palette-link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  cursor: pointer;
-  color: var(--quiet);
-  font-size: 13px;
-}
 @media (max-width: 555px) {
   .palette-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

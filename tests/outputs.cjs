@@ -111,8 +111,8 @@ const fs = require("node:fs");
           assert.deepEqual(
             await p.locator("#output-menu small").allTextContents(),
             ru
-              ? ["Игра · Медиа", "Общение", "Не используется"]
-              : ["Game · Media", "Chat", "Not in use"],
+              ? ["Игра, Медиа", "Общение", "Не используется"]
+              : ["Game, Media", "Chat", "Not in use"],
           );
           assert.equal(
             await p.locator("#output-menu [aria-checked=true]").count(),

@@ -1,19 +1,24 @@
 <div align="center">
   <img src="docs/banner.svg" width="100%" alt="Fadewire" />
-  <h3>One desk for your headphones and your stream.</h3>
-  <p>Mix games, calls, music, auxiliary audio and your microphone locally on Windows.</p>
+  <p>Mix games, voice chat, music and your microphone separately for your headphones and your stream on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.4-alpha.49"><strong>Download for Windows x64</strong></a>
-    &nbsp; · &nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
-    &nbsp; · &nbsp; <a href="docs/ENGINE.md">Audio engine</a>
-    &nbsp; · &nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5-alpha.50"><strong>Download for Windows x64</strong></a>
+    &nbsp;&nbsp;&nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
+    &nbsp;&nbsp;&nbsp; <a href="docs/ENGINE.md">Audio engine</a>
+    &nbsp;&nbsp;&nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
   </p>
   <img src="docs/mixer.png" alt="Fadewire mixing console with application tiles, paired personal and audience faders and a ten-band parametric EQ" />
   <br/>
   <sub>Actual desktop interface with simulated devices and levels. The interface supports English and Russian.</sub>
 </div>
 
-## 0.13 preview
+## Mixer controls
+
+**Settings → Appearance** puts all six palettes next to the theme switch. Expand a layout to compare its previews. **Settings → Health** shows the input, virtual channel and output for each signal. [See the interface audit](docs/DESIGN-AUDIT.md).
+
+![Appearance settings with the six paired palettes](docs/appearance.png)
+
+## While playing
 
 - **Settings → Appearance → Overlay** opens a clickable panel, console or bar above a game. Select Mini, 85%, 100% or 125%, adjust transparency and choose a corner. Assign a shortcut and optionally show it for selected fullscreen executables. The panel follows the foreground game without requesting activation. If it only appears after Alt+Tab, check **Game properties → Compatibility** for the game executable. [Windows fullscreen optimizations](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/) can allow desktop overlays. True exclusive presentation may still require borderless mode.
 - **Settings → Audio** manages remembered app assignments per local profile and microphone-driven ducking by channel and mix.
@@ -23,19 +28,24 @@
 
 - Open **Sounds** for favorites, folders, recent clips and search. Drag clips into folders or use their menu to remove any sound, including built-ins. Pick one of three soundboard layouts in **Settings → Appearance**. Preview locally or send to chat and stream with or without monitoring.
 
-- Select **Settings → Appearance → App volume** to compare Tiles, Rows and On click. Scroll over a managed app to adjust its Windows session by two percentage points. This changes both mixes before their channel faders.
+- Expand **Settings → Appearance → App volume** to compare Tiles, Rows and On click. Scroll over a managed app to adjust its Windows session by two percentage points. This changes both mixes before their channel faders.
 
 - Switch profiles and devices while playing. Fadewire keeps microphone mute and attempts rollback when a change fails.
 - Open **Settings → Audio** for your main output, microphone and backup. **Appearance** controls language, scale, motion, channel rows and paired palettes. Search commands under **Shortcuts**.
 - Open **Health** to inspect the signal path, queue counters and CPU usage or reconnect missing virtual devices. The copied report omits device and application names.
 
-[English guide](docs/START-EN.md) · [Руководство](docs/START-RU.md) · [Verification and performance](docs/VERIFICATION.md)
+[English guide](docs/START-EN.md) &nbsp;&nbsp; [Руководство](docs/START-RU.md) &nbsp;&nbsp; [Verification and performance](docs/VERIFICATION.md)
 
 ![Audio health with simulated devices and counters](docs/health.png)
 
 ## Start with Game and Mic
 
-Add a mix when you need one. Choose a color, icon and name, then send it to any combination of physical outputs. Use the device menu on a channel to switch immediately, follow the master or select multiple outputs. Select an output under **Master** to send every personal channel to the same device, replacing individual assignments in this profile. When outputs differ, the menu lists the channels on each device. The leftmost master scales program levels proportionally and leaves the microphone untouched. Pull it to zero and back to restore the balance. Each application gets one tile. Color identifies a channel assignment. Gray tiles under **Вне микса** below the master play outside Fadewire and keep their Windows volume. Drag a tile into its destination channel. A Windows glyph marks the system default. A drop requests that exact output for the app, even when it is also the Windows default. For an explicit assignment you can leave Windows on your physical speakers. Alt plus an arrow key moves a focused tile. Ctrl+Z undoes a recent assignment. The tile moves immediately. A dashed outline marks a pending change until Windows confirms the session. Press Escape during a drag to cancel.
+1. Choose **Mix** to add a channel, then pick its name, color and icon. A Windows glyph marks the system default.
+2. Drag an app from **Вне микса** under the master onto a channel. Gray tiles use their Windows volume and play outside the mixer. You can leave Windows on your physical speakers. A drop requests the selected output even if it is already the default.
+3. Pick one or more devices in the channel menu. Choosing a device under **Master** replaces individual assignments for all personal channels in this profile. When outputs differ, the menu lists the channels on each device.
+4. Adjust the master to scale program levels together. Pull it to zero and back to restore the balance. The microphone stays independent.
+
+A dashed edge means Windows is still confirming an assignment. Press **Esc** to cancel a drag, **Alt** and an arrow key to move a focused tile, or **Ctrl+Z** to undo a recent move.
 
 ## Focus channel panel
 
@@ -81,7 +91,7 @@ New stream configurations start with sends off. Add only the channels the audien
 <summary>Default layout and sound panel</summary>
 
 ![Two starting channels with simulated sessions](docs/default.png)
-![Soundboard with favorites, folders and nine built-in sounds](docs/pads.png)
+![Soundboard beside Game, Chat and Microphone](docs/pads.png)
 
 </details>
 
@@ -109,7 +119,7 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.13.4-alpha.49/Fadewire-0.13.4-alpha.49-Setup-x64.exe) · [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.13.5-alpha.50/Fadewire-0.13.5-alpha.50-Setup-x64.exe) &nbsp;&nbsp; [Инструкция на русском](docs/START-RU.md)
 
 > **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
@@ -153,7 +163,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.13.4-alpha.49-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.13.5-alpha.50-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

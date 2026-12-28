@@ -135,6 +135,7 @@ const path = require("node:path"),
         await click("#pad-close");
         await click("#preferences-btn");
         await click("#tab-look");
+        await click("#sd-settings summary");
         await click('input[name=sound-layout][value="' + layout + '"]');
         await p.keyboard.press("Escape");
         await open();
@@ -189,6 +190,7 @@ const path = require("node:path"),
       await click("#pad-close");
       await click("#preferences-btn");
       await click("#tab-look");
+      await click("#sd-settings summary");
       await click("#sd-restore");
       await p.keyboard.press("Escape");
       await open();
