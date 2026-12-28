@@ -36,13 +36,11 @@ module.exports = async (page, options = {}) => {
       endpoint: "Speakers",
       active: true,
     });
-    // Set reload-dependent fixtures in the same init script as the bridge.
-    // Playwright does not guarantee ordering between separate init scripts.
     if (options.remember) {
-      const fresh = localStorage.getItem("test.remember.fresh") === "yes";
+      const { pid, game } = options.remember;
       window.sessions = [
         {
-          pid: fresh ? 999 : 222,
+          pid,
           app_id: "exe-test",
           name: "Player.exe",
           endpoint: "Speakers",
@@ -50,7 +48,7 @@ module.exports = async (page, options = {}) => {
           has_signal: true,
         },
       ];
-      if (fresh) devices.sockets[1] = "game-new";
+      devices.sockets[1] = game;
     }
     window.handlers = {};
     window.captionLog = [];

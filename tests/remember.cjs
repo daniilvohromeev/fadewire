@@ -1,26 +1,41 @@
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
-  path = require("node:path"),
-  { pathToFileURL } = require("node:url");
+  path = require("node:path");
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
-    const p = await browser.newPage({ locale: "ru-RU" });
-    await require("./bridge.cjs")(p, { remember: true });
-    p.setDefaultTimeout(6000);
-    const errors = [];
-    p.on("pageerror", (e) => errors.push(e.message));
-    await p.goto(pathToFileURL(path.resolve("ui/index.html")).href);
-    const ready = () =>
-      p.waitForFunction(() => running && !busy && !skeleton && apps.length);
-    await ready();
-    await p.evaluate(async () => {
-      await moveSession(apps[0], 0);
-      localStorage.setItem("test.remember.fresh", "yes");
+    const context = await browser.newContext({ locale: "ru-RU" });
+    const origin = "http://fadewire.test";
+    // Both boots share the same app storage. Serve the UI through Playwright
+    // so the test has a normal origin without any external network requests.
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (
+        url.origin !== origin ||
+        !/^\/[a-z-]+\.(html|css|js)$/.test(url.pathname)
+      )
+        return route.abort();
+      return route.fulfill({ path: path.resolve("ui", url.pathname.slice(1)) });
     });
-    assert.equal(await p.evaluate(() => savedRoutes()[0]?.slot), 1);
-    await p.reload();
-    await ready();
+    const errors = [];
+    const ready = (page) =>
+      page.waitForFunction(() => running && !busy && !skeleton && apps.length);
+    const open = async (pid, game) => {
+      const page = await context.newPage();
+      await require("./bridge.cjs")(page, { remember: { pid, game } });
+      page.setDefaultTimeout(6000);
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(origin + "/index.html");
+      await ready(page);
+      return page;
+    };
+    const first = await open(222, "game");
+    await first.evaluate(() => moveSession(apps[0], 0));
+    assert.equal(await first.evaluate(() => savedRoutes()[0]?.slot), 1);
+    await first.close();
+
+    // Windows gives the app a different PID and endpoint after a restart.
+    const p = await open(999, "game-new");
     assert.equal(await p.evaluate(() => sessions[0].pid), 999);
     await p.waitForFunction(
       () => window.routeCalls === 1 && !pendingMoves.size,
@@ -71,7 +86,7 @@ const { chromium } = require("playwright"),
     });
     assert.equal(await p.evaluate(() => savedRoutes().length), 0);
     await p.reload();
-    await ready();
+    await ready(p);
     assert.equal(await p.evaluate(() => window.routeCalls || 0), 0);
     assert.deepEqual(errors, []);
     console.log(
