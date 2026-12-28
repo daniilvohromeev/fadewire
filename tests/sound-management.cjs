@@ -1,8 +1,6 @@
 const assert = require("node:assert/strict");
 const { chromium } = require("playwright");
-const { pathToFileURL } = require("node:url");
-const path = require("node:path"),
-  fs = require("node:fs");
+const fs = require("node:fs");
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
@@ -18,7 +16,7 @@ const path = require("node:path"),
         console.error(e.message);
       });
       await require("./bridge.cjs")(p);
-      await p.goto(pathToFileURL(path.resolve("ui/index.html")).href);
+      await p.goto(await require("./local-ui.cjs")(p.context()));
       const ready = () =>
         p.waitForFunction(() => running && !busy && !skeleton);
       await ready();

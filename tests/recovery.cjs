@@ -15,7 +15,7 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
       (theme) => localStorage.setItem("fadewire.theme", theme),
       theme,
     );
-    await page.goto("file://" + path.resolve("ui/index.html"));
+    await page.goto(await require("./local-ui.cjs")(page.context()));
     const click = (sel) => page.locator(sel).first().click();
     await page.waitForFunction(
       () => running && !busy && window.handlers.shortcut,

@@ -1,10 +1,8 @@
 // Exercise app grouping and observe the actual flow independently of a
 // successful Windows preference write. All process and device IDs are fake.
 const { chromium } = require("playwright");
-const { pathToFileURL } = require("node:url");
 const assert = require("node:assert/strict");
-const path = require("node:path"),
-  fs = require("node:fs");
+const fs = require("node:fs");
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
@@ -24,7 +22,7 @@ const path = require("node:path"),
         await page.addInitScript(() =>
           localStorage.setItem("fadewire.theme", "light"),
         );
-      await page.goto(pathToFileURL(path.resolve("ui/index.html")).href);
+      await page.goto(await require("./local-ui.cjs")(page.context()));
       await page.waitForSelector(".tile");
       await page.evaluate(async () => {
         window.sessions = [

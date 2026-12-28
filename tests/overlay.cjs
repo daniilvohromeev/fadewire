@@ -1,11 +1,8 @@
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
-  fs = require("fs"),
-  path = require("path"),
-  { pathToFileURL } = require("node:url");
+  fs = require("fs");
 const dir = ".impeccable/overlay";
 fs.mkdirSync(dir, { recursive: true });
-const url = (name) => pathToFileURL(path.resolve("ui/" + name + ".html")).href;
 // Read the actual screenshot pixels, not just computed border-radius.
 // A body background propagated to the canvas can still leave square corners.
 async function assertCorners(page, png) {
@@ -122,7 +119,8 @@ async function dragLevel(main, panel, layout, scale, target) {
         overlay: true,
         directMini: locale === "ru-RU",
       });
-      await p.goto(url("index"));
+      const url = await require("./local-ui.cjs")(ctx);
+      await p.goto(url);
       await p.waitForFunction(() => running && !busy && !skeleton);
       await p.evaluate(async () => {
         await stop();
@@ -159,7 +157,7 @@ async function dragLevel(main, panel, layout, scale, target) {
       await p.waitForFunction(() => data.overlayKey === "Ctrl+Shift+F9");
       await p.evaluate(() => handlers.shortcut({ payload: 8 + maps.length }));
       await p.waitForFunction(() => !!window.panel);
-      await q.goto(url("mini"));
+      await q.goto(new URL("mini.html", url).href);
       await q.waitForSelector(".lane");
       await click("#tab-look");
       const fit = async () => {

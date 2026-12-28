@@ -39,10 +39,8 @@ const { chromium } = require("playwright"),
     }
     if (theme === "light")
       await page.addInitScript(() => {
-        if (!sessionStorage.themeFixture) {
+        if (localStorage.getItem("fadewire.theme") === null)
           localStorage.setItem("fadewire.theme", "light");
-          sessionStorage.themeFixture = "1";
-        }
       });
     const checkTheme = async (expected) => {
       await page.waitForFunction(
@@ -60,7 +58,7 @@ const { chromium } = require("playwright"),
         expected,
       );
     };
-    await page.goto("file://" + path.resolve("ui/index.html"));
+    await page.goto(await require("./local-ui.cjs")(page.context()));
     page.setDefaultTimeout(2500);
     const click = (s) => page.locator(s).first().click(),
       snap = async (name) => {
