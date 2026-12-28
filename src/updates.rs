@@ -507,6 +507,18 @@ mod tests {
         fs::remove_dir(dir).unwrap();
     }
     #[test]
+    fn stable_promotion_and_next_alpha_are_distinct() {
+        let releases = [release("0.13.5", false), release("0.14.0-alpha.51", true)];
+        let old = Version::parse("0.13.5-alpha.50").unwrap();
+        let stable = Version::parse("0.13.5").unwrap();
+        assert_eq!(select(&releases, &old, false), Some(stable.clone()));
+        assert!(select(&releases, &stable, false).is_none());
+        assert_eq!(
+            select(&releases, &stable, true).unwrap().to_string(),
+            "0.14.0-alpha.51"
+        );
+    }
+    #[test]
     #[ignore = "explicit verification of the signed distribution directory"]
     fn packaged_installer() {
         let dir = PathBuf::from(std::env::var_os("FADEWIRE_DIST").unwrap());

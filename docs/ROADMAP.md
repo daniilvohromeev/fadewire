@@ -1,6 +1,6 @@
 # Release status
 
-**0.13.5 alpha 50** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**0.13.5** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 - **0.12** Local audio diagnostics, backup switching, disconnected microphone handling and virtual port repair.
 - **0.13** Remembered app routes, microphone-driven ducking, stream monitoring and a fullscreen companion window.
 
-[Automated evidence and measurements](VERIFICATION.md) cover the preview.
+[Automated evidence and measurements](VERIFICATION.md) cover the stable release.
 
 ## Known limits
 

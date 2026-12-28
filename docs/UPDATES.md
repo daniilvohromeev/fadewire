@@ -4,6 +4,8 @@ The first client with update support is `0.8.0-alpha.14`. Older installations re
 
 ## Release selection
 
+The stable release starts on the stable channel. Earlier builds recorded preview mode even when the user had never chosen it. On the first upgrade to 0.13.5, the app keeps the existing schedule and installation mode and defaults to stable. Users who want alphas can select **Stable and preview** in Settings → App → Updates. This explicit choice is saved.
+
 The Rust client requests the [100 most recent public releases](https://docs.github.com/en/rest/releases/releases#list-releases) from `daniilvohromeev/fadewire`. It ignores drafts, invalid tags, older versions and releases missing a finished installer or `update.json`. The stable channel excludes both GitHub prereleases and SemVer prerelease tags. The preview channel also receives stable releases. Switching channels never downgrades an installation. The app chooses the highest eligible SemVer, regardless of publication order.
 
 Manual mode makes no background requests. Notification mode checks for a signed update. Automatic mode also downloads it and stages installation on explicit tray exit. A failed background check retries after an hour. Closing the window, closing to tray and changing audio profiles do not trigger installation. Choosing to install immediately exits the app and requests a restart. A pending silent update only replaces the application files. Driver changes require a manual installation.

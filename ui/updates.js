@@ -4,12 +4,17 @@
 // choose a download, verify it and launch a setup program.
 const updates = (() => {
   const key = "fadewire.updates.v1";
-  const config = { mode: "auto", previews: true, hours: 24, checked: 0 };
+  const config = { mode: "auto", previews: false, hours: 24, checked: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && ["auto", "notify", "manual"].includes(saved.mode)) {
       config.mode = saved.mode;
-      if (typeof saved.previews === "boolean") config.previews = saved.previews;
+      // Before 0.13.5 even an unattended check persisted previews=true.
+      // Keep cadence and installation mode, require opt-in on stable.
+      if (saved.channelChosen && typeof saved.previews === "boolean") {
+        config.previews = saved.previews;
+        config.channelChosen = true;
+      }
       if ([6, 24, 168].includes(saved.hours)) config.hours = saved.hours;
       if (
         !saved.needsCheck &&
@@ -202,8 +207,10 @@ const updates = (() => {
   <p id="update-hint" class="hint"></p>
   <div class="update-actions"><button id="check-update">${tr("checkNow")}</button><button class="primary" id="update-action" hidden>${tr("download")}</button></div>
   <div id="update-status" role="status"></div>`;
-    box.onchange = () => {
+    box.onchange = (event) => {
       const next = {
+        channelChosen:
+          event.target.id === "update-channel" || !!config.channelChosen,
         mode: $("#update-mode").value,
         previews: $("#update-channel").value === "preview",
         hours: Number($("#update-hours").value),

@@ -2,9 +2,9 @@
 
 ## Install or update
 
-This is a preview release. Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
+Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
 
-Use the gear → App → Updates to check GitHub, choose stable or preview releases and set when to install. If you have an older interface, use the gear → Updates. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
+Use the gear → App → Updates to check GitHub, choose stable or preview releases and set when to install. Stable releases are the default. After updating from older alphas, opt back into Stable and preview if desired. The update mode and interval are preserved. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
 
 ## Start mixing
 

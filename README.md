@@ -2,7 +2,7 @@
   <img src="docs/banner.svg" width="100%" alt="Fadewire" />
   <p>Mix games, voice chat, music and your microphone separately for your headphones and your stream on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5-alpha.50"><strong>Download for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5"><strong>Fadewire 0.13.5 for Windows x64</strong></a>
     &nbsp;&nbsp;&nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp;&nbsp;&nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp;&nbsp;&nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -119,9 +119,9 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 
 ## Install on Windows 11 x64
 
-[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.13.5-alpha.50/Fadewire-0.13.5-alpha.50-Setup-x64.exe) &nbsp;&nbsp; [Инструкция на русском](docs/START-RU.md)
+[Download the offline setup](https://github.com/daniilvohromeev/fadewire/releases/download/v0.13.5/Fadewire-0.13.5-Setup-x64.exe) &nbsp;&nbsp; [Инструкция на русском](docs/START-RU.md)
 
-> **Public alpha.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
+> **Windows 11 x64.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
 1. Save your work, pause USB transfers and calls, and create a restore point as [recommended upstream](https://github.com/vadimgrn/usbip-win2#install-usbip). Setup installs the bundled USB/IP components with an elevation prompt if needed. USB hubs restart during installation. Reboot after first installation. WebView2 is required.
 2. Launch Fadewire. It connects the virtual channels and starts audio with the last profile, preserving microphone mute and broadcast sends. Check **Звук включён** at the bottom left and the installed version at the bottom right. To change devices, open **Settings → Audio**, select the new device and press **Apply**.
@@ -137,7 +137,7 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 
 ## Updates from GitHub Releases
 
-Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Settings → App → Updates** to change the channel, cadence and install mode. By default, Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily, includes prereleases and installs a verified download when you explicitly choose **Exit** from the tray. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
+Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Settings → App → Updates** to change the channel, cadence and install mode. By default, Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily for stable releases and installs a verified download when you explicitly choose **Exit** from the tray. To try alpha builds, select **Stable and preview**. On the first stable upgrade, opt in again if you previously used previews. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
 
 The client sends no audio, device list, access token or profile to GitHub. It uses standard HTTPS requests for the public release list and assets. GitHub receives the request IP and Fadewire version. A pinned Ed25519 key authenticates the installer version, size and digest. See [update verification and release signing](docs/UPDATES.md).
 
@@ -163,7 +163,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.13.5-alpha.50-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.13.5-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |
