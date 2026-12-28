@@ -1,22 +1,10 @@
 const { chromium } = require("playwright"),
-  assert = require("node:assert/strict"),
-  path = require("node:path");
+  assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
     const context = await browser.newContext({ locale: "ru-RU" });
-    const origin = "http://fadewire.test";
-    // Both boots share the same app storage. Serve the UI through Playwright
-    // so the test has a normal origin without any external network requests.
-    await context.route("**/*", (route) => {
-      const url = new URL(route.request().url());
-      if (
-        url.origin !== origin ||
-        !/^\/[a-z-]+\.(html|css|js)$/.test(url.pathname)
-      )
-        return route.abort();
-      return route.fulfill({ path: path.resolve("ui", url.pathname.slice(1)) });
-    });
+    const url = await require("./local-ui.cjs")(context);
     const errors = [];
     const ready = (page) =>
       page.waitForFunction(() => running && !busy && !skeleton && apps.length);
@@ -25,7 +13,7 @@ const { chromium } = require("playwright"),
       await require("./bridge.cjs")(page, { remember: { pid, game } });
       page.setDefaultTimeout(6000);
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(origin + "/index.html");
+      await page.goto(url);
       await ready(page);
       return page;
     };

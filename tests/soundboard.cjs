@@ -1,8 +1,6 @@
 const { chromium } = require("playwright"),
   assert = require("node:assert/strict"),
-  path = require("node:path"),
   fs = require("node:fs");
-const { pathToFileURL } = require("node:url");
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME });
   try {
@@ -34,7 +32,8 @@ const { pathToFileURL } = require("node:url");
           JSON.stringify({ mode: "manual" }),
         ),
       );
-      await p.goto(pathToFileURL(path.resolve("ui/index.html")).href);
+      const url = await require("./local-ui.cjs")(p.context());
+      await p.goto(url);
       await p.waitForFunction(() => running && !busy && !skeleton);
       const click = (sel) => p.locator(sel).first().click(),
         act = (a) => click('[data-act="' + a + '"]');
@@ -74,7 +73,15 @@ const { pathToFileURL } = require("node:url");
         await click("#tab-look");
         await click("#sd-settings summary");
         assert.equal(await p.locator(".sd-setting .app-sample").count(), 3);
-        await click('input[name=sound-layout][value="' + layout + '"]');
+        await p
+          .locator('input[name=sound-layout][value="' + layout + '"]')
+          .check();
+        await p.waitForFunction(
+          (value) =>
+            (localStorage.getItem("fadewire.soundboardLayout") ?? "side") ===
+            value,
+          layout,
+        );
         assert.equal(
           await p.innerText("#sd-settings .layout-value"),
           await p.locator("#sd-settings label:has(:checked) span").innerText(),
