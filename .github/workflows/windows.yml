@@ -47,6 +47,8 @@ jobs:
         run: |
           $env:Path += ";${env:ProgramFiles(x86)}\NSIS"
           ./scripts/windows-release.ps1
+          $version = (Get-Content 'tauri.conf.json' -Raw | ConvertFrom-Json).version
+          ./scripts/smoke_update.ps1 -ReleaseDir (Resolve-Path 'target/dist') -Version $version
       - uses: actions/upload-artifact@v4
         with:
           name: Fadewire-Windows-x64

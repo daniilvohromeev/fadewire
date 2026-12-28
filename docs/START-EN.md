@@ -2,9 +2,9 @@
 
 ## Install or update
 
-Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
+This is a soundboard preview. Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
 
-Use the gear → App → Updates to check GitHub, choose stable or preview releases and set when to install. Stable releases are the default. After updating from older alphas, opt back into Stable and preview if desired. The update mode and interval are preserved. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
+Use the gear → App → Updates to check GitHub, choose stable or preview releases and set when to install. New alpha installations track previews by default. A saved channel choice takes priority. Switching to Stable only never downgrades the installed version. The update mode and interval are preserved. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
 
 ## Start mixing
 
@@ -53,9 +53,11 @@ Enable Stream, click the broadcast icon for each channel to send, then add Fadew
 
 ## Soundboard
 
-In Settings → Appearance, expand Soundboard and choose Side panel, Library or Bottom. Open Sounds with the mixer running. Only me plays on the active main physical output even with the microphone off. Me + others also sends to the selected destinations. Others only skips local playback. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
+In Settings → Appearance, expand Soundboard to select Side panel, Library or Bottom. Open Sounds with the mixer running. Every layout starts with local playback selected. Combine Me, Chat and Stream to choose who hears the next clip. Me uses the main output. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
 
-Star a sound to save it to Favorites. Listen to all always previews the current selection locally. Import clips up to 60 seconds and 32 MB each. Create folders with the folder button. Drag a sound onto a folder in the Library sidebar or onto a folder shown during the drag in Side panel and Bottom modes. Hold near an edge to scroll. Press Escape to cancel. The dots on a sound offer manual moves and deletion with confirmation. Removing a folder keeps its sounds.
+Shift-click or use Shift with a number key for a private preview without changing recipients. Listen to all plays the selection locally. Right-click a sound for one-off actions. Use Folders or the Library sidebar to create a folder. Drag a clip to a folder, or use its menu. Escape cancels a drag. Deleting a folder keeps its clips.
+
+Use Add to import audio files, lists or UwUpad sounds. Each clip must be 60 seconds or less and at most 32 MiB. For a Soundpad list, choose an SPL, M3U or M3U8 file and then select the original files or their folder. Review matches before adding. To use the website button, open Add → UwUpad → Choose in Windows. Assign the soundpad protocol to Fadewire. Confirm each download. The v0 API requires a personal UwUpad key, used once. Alternatively, select a file downloaded in the browser. Import never starts playback.
 
 Deleting an imported clip removes the local copy in Fadewire and leaves the original file alone. Use Settings → Appearance → Soundboard → Restore built-in sounds to recover the shipped collection. Number keys trigger visible pads, slash focuses search and Escape stops playback while the panel is open.
 

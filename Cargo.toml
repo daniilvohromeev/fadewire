@@ -1,6 +1,6 @@
 [package]
 name = "fadewire"
-version = "0.13.5"
+version = "0.14.0-alpha.51"
 description = "Local dual-bus audio mixer for Windows"
 edition = "2024"
 publish = false
@@ -21,6 +21,7 @@ ureq = { version = "3", default-features = false, features = ["native-tls-no-def
 ring = "0.17"
 semver = "1"
 hex = "0.4"
+percent-encoding = "2"
 sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]

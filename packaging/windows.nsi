@@ -35,7 +35,13 @@ LangString FW_UsbProgress ${LANG_RUSSIAN} "Установка USB/IP для ви
 LangString FW_UsbProgress ${LANG_ENGLISH} "Installing USB/IP for virtual channels…"
 LangString FW_UsbFailed ${LANG_RUSSIAN} "Для работы нужны виртуальные каналы USB/IP. Установка драйвера отменена или завершилась с ошибкой."
 LangString FW_UsbFailed ${LANG_ENGLISH} "USB/IP is required. Driver installation was cancelled or failed."
+LangString FW_Description ${LANG_RUSSIAN} "Микшер с поддержкой ссылок Soundpad."
+LangString FW_Description ${LANG_ENGLISH} "Audio mixer that opens Soundpad links."
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Fadewire"
+!define CAPABILITIES "Software\Fadewire\Capabilities"
+!define SOUNDPAD_ID "Fadewire.Soundpad"
+!define SOUNDPAD_CLASS "Software\Classes\${SOUNDPAD_ID}"
+!define SOUNDPAD_COMMAND '"$INSTDIR\Fadewire.exe" --soundpad "%1"'
 
 Function .onInit
   ${IfNot} ${RunningX64}
@@ -125,12 +131,38 @@ Section
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
+
+  ; Offer Fadewire in Default Apps on both install and update. Windows owns
+  ; the user's choice. Never replace the shared soundpad scheme registration.
+  SetRegView 64
+  WriteRegStr HKCU "${SOUNDPAD_CLASS}" "" "URL:Fadewire Soundpad"
+  WriteRegStr HKCU "${SOUNDPAD_CLASS}" "URL Protocol" ""
+  WriteRegStr HKCU "${SOUNDPAD_CLASS}\DefaultIcon" "" '"$INSTDIR\Fadewire.exe",0'
+  WriteRegStr HKCU "${SOUNDPAD_CLASS}\shell\open\command" "" '${SOUNDPAD_COMMAND}'
+  WriteRegStr HKCU "${CAPABILITIES}" "ApplicationName" "Fadewire"
+  WriteRegStr HKCU "${CAPABILITIES}" "ApplicationDescription" "$(FW_Description)"
+  WriteRegStr HKCU "${CAPABILITIES}" "ApplicationIcon" '"$INSTDIR\Fadewire.exe",0'
+  WriteRegStr HKCU "${CAPABILITIES}\URLAssociations" "soundpad" "${SOUNDPAD_ID}"
+  WriteRegStr HKCU "Software\RegisteredApplications" "Fadewire" "${CAPABILITIES}"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 64
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Fadewire"
+  ; A newer installation in another directory may now own this ProgID.
+  ReadRegStr $0 HKCU "${SOUNDPAD_CLASS}\shell\open\command" ""
+  ${If} $0 == '${SOUNDPAD_COMMAND}'
+    ReadRegStr $1 HKCU "Software\RegisteredApplications" "Fadewire"
+    ${If} $1 == "${CAPABILITIES}"
+      DeleteRegValue HKCU "Software\RegisteredApplications" "Fadewire"
+    ${EndIf}
+    DeleteRegKey HKCU "${CAPABILITIES}"
+    DeleteRegKey /ifempty HKCU "Software\Fadewire"
+    DeleteRegKey HKCU "${SOUNDPAD_CLASS}"
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  ${EndIf}
   SetRegView 32
   Delete "$SMPROGRAMS\Fadewire.lnk"
   Delete "$INSTDIR\Fadewire.exe"

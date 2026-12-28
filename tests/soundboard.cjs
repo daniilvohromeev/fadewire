@@ -27,6 +27,13 @@ const { pathToFileURL } = require("node:url");
         }
       };
       await require("./bridge.cjs")(p);
+      // Avoid covering the visible player with an unrelated update notice.
+      await p.addInitScript(() =>
+        localStorage.setItem(
+          "fadewire.updates.v1",
+          JSON.stringify({ mode: "manual" }),
+        ),
+      );
       await p.goto(pathToFileURL(path.resolve("ui/index.html")).href);
       await p.waitForFunction(() => running && !busy && !skeleton);
       const click = (sel) => p.locator(sel).first().click(),
@@ -80,12 +87,49 @@ const { pathToFileURL } = require("node:url");
       for (const [i, layout] of ["side", "library", "deck"].entries()) {
         await settings(layout);
         assert.equal(await p.getAttribute("#sd", "data-kind"), String(i + 1));
+        assert.equal(await p.locator(".sd-switches button").count(), 3);
+        const recipients = () =>
+          p
+            .locator(".sd-switches button")
+            .evaluateAll((items) =>
+              items.map((item) => item.getAttribute("aria-pressed")),
+            );
+        assert.deepEqual(await recipients(), ["true", "false", "false"]);
+        assert.equal(await p.locator("[data-gain=out]").count(), 0);
+        await shot(layout + "-idle");
+        await click("#pad-add");
+        await shot(layout + "-add");
+        await p.keyboard.press("Escape");
+        // Keyboard shortcuts must not start a sound beneath an import prompt.
+        const callsBefore = await p.evaluate(
+          () => window.padCalls?.length || 0,
+        );
+        const kind = i === 2 ? "uwupad" : "list";
+        await click("#pad-add");
+        await act("import-" + kind);
+        await p.waitForSelector("#pad-import[open]");
+        await p.keyboard.press("1");
+        await p.keyboard.press("Shift+1");
+        await p.keyboard.press("Escape");
+        await p.waitForSelector("#pad-import", { state: "hidden" });
+        assert.equal(
+          await p.evaluate(() => window.padCalls?.length || 0),
+          callsBefore,
+        );
+        assert.equal(await p.getAttribute("#sd", "data-kind"), String(i + 1));
+        if (i === 1) assert.ok(await p.isVisible("#sound-library"));
+        await act("bus-0");
+        assert.deepEqual(await recipients(), ["true", "false", "false"]);
+        await p.waitForTimeout(100);
         if (i === 0) {
           await p.evaluate(() => (mix().mic_off = true));
-          await act("mode-2");
+          await act("bus-1");
+          await act("bus-0");
+          assert.equal(await p.locator("[data-gain=me]").count(), 0);
           await act("sound--1");
           assert.equal(await p.evaluate(() => window.padCalls?.length || 0), 0);
-          await act("mode-0");
+          await act("bus-0");
+          await act("bus-1");
           await act("sound--1");
           await mask(1);
           await act("stop");
@@ -95,6 +139,7 @@ const { pathToFileURL } = require("node:url");
           await mask(1);
           await act("stop");
           await mask(0);
+          await act("folders");
           await act("new");
           await p.fill(".sd-menu input", "FX");
           await p.locator(".sd-menu input").press("Enter");
@@ -103,20 +148,20 @@ const { pathToFileURL } = require("node:url");
           await click('.sd-menu [data-act="group-1"]');
           await act("star--1");
           await act("star--2");
-          await act("mode-1");
+          await act("bus-1");
           await act("sound--1");
           await mask(3);
           await act("transport");
           assert.equal(await p.evaluate(() => padControl.paused), true);
           await act("transport");
           assert.equal(await p.evaluate(() => padControl.paused), false);
-          await act("stream");
+          await act("bus-2");
           await act("sound--2");
           await mask(7);
-          await act("chat");
+          await act("bus-1");
           await act("sound--1");
           await mask(5);
-          await act("mode-2");
+          await act("bus-0");
           await act("sound--1");
           await mask(4);
           await act("cat-fav");
@@ -130,9 +175,11 @@ const { pathToFileURL } = require("node:url");
           await mask(1);
           await act("stop");
           await act("cat-all");
-          await act("chat");
-          await act("stream");
-          await act("mode-1");
+          await act("bus-1");
+          await act("sound--1");
+          await mask(6);
+          await act("bus-2");
+          await act("bus-0");
           await act("sound--2");
           await mask(3);
         }
@@ -140,12 +187,19 @@ const { pathToFileURL } = require("node:url");
           await act("group-1");
           assert.equal(await p.locator(".sd-row").count(), 1);
           await act("cat-all");
-          await act("row--1-2");
-          await mask(2);
-          await act("row--1-1");
+          assert.equal(await p.locator(".sd-row .sd-send").count(), 9);
+          for (const route of [2, 3, 1]) {
+            if (route === 1)
+              await p.locator('[data-id="-1"]').click({ button: "right" });
+            else await act("move--1");
+            await act("once--1-" + route);
+            await mask(route);
+            assert.deepEqual(await recipients(), ["true", "false", "false"]);
+          }
+          await act("stop");
+          await act("bus-1");
+          await act("sound--1");
           await mask(3);
-          await act("row--1-0");
-          await mask(1);
         }
         if (i === 2) {
           await act("bus-1");
@@ -153,6 +207,19 @@ const { pathToFileURL } = require("node:url");
           await act("sound--1");
           await mask(2);
         }
+        const initial = await recipients();
+        await p
+          .locator('[data-act="sound--2"]')
+          .click({ modifiers: ["Shift"] });
+        await mask(1);
+        assert.deepEqual(await recipients(), initial);
+        await act("stop");
+        await p.keyboard.press("Shift+1");
+        await mask(1);
+        assert.deepEqual(await recipients(), initial);
+        await act("stop");
+        await p.keyboard.press("1");
+        await mask(i === 2 ? 2 : 3);
         await shot(layout);
         for (const [width, height] of [
           [1200, 812],
@@ -162,6 +229,57 @@ const { pathToFileURL } = require("node:url");
         ]) {
           await p.setViewportSize({ width, height });
           await p.waitForTimeout(390);
+          if (width === 480) {
+            if (layout === "deck") {
+              const insets = await p
+                .locator(".sd-tabs button")
+                .evaluateAll((buttons) =>
+                  buttons.map((button) => {
+                    const rect = button.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(button);
+                    const content = range.getBoundingClientRect();
+                    return [
+                      content.left - rect.left,
+                      rect.right - content.right,
+                    ];
+                  }),
+                );
+              assert.ok(
+                insets.every(
+                  ([l, r]) => l >= 8 && r >= 8 && Math.abs(l - r) < 2,
+                ),
+                JSON.stringify(insets),
+              );
+            }
+            await click("#pad-add");
+            assert.equal(
+              await p.locator('.sd-menu [role="menuitem"]').count(),
+              3,
+            );
+            await p.keyboard.press("End");
+            assert.equal(
+              await p.locator(".sd-menu :focus").getAttribute("data-act"),
+              "import-uwupad",
+            );
+            const fits = await p.locator(".sd-menu").evaluate((el) => {
+              const rect = el.getBoundingClientRect();
+              const parent = el.parentElement.getBoundingClientRect();
+              return (
+                rect.left >= parent.left &&
+                rect.right <= parent.right &&
+                rect.top >= parent.top &&
+                rect.bottom <= parent.bottom
+              );
+            });
+            assert.ok(
+              fits,
+              "Import menu is fully visible at minimum window size",
+            );
+            await p.keyboard.press("Escape");
+            assert.equal(await p.locator("#pad-add:focus").count(), 1);
+            await mask(i === 2 ? 2 : 3);
+          }
           const bounds = await p.evaluate(() =>
             [
               ...document.querySelectorAll(
@@ -179,14 +297,25 @@ const { pathToFileURL } = require("node:url");
           assert.ok(
             await p.locator("#sd").evaluate((el) => {
               const r = el.getBoundingClientRect();
-              return r.top < innerHeight && r.bottom > 0;
+              const bar = el
+                .querySelector(".sd-player")
+                .getBoundingClientRect();
+              const gains = el
+                .querySelector(".sd-gains")
+                .getBoundingClientRect();
+              return (
+                r.top < innerHeight &&
+                r.bottom > 0 &&
+                bar.bottom <= r.bottom + 1 &&
+                gains.bottom <= r.bottom
+              );
             }),
           );
           if (width === 480 || width === 1200) await shot(layout + width);
           if (width === 1200 && layout === "side") {
             assert.ok(
               await p
-                .locator("#sd .sd-content")
+                .locator("#sd .sd-grid")
                 .evaluate((el) => el.scrollHeight <= el.clientHeight + 1),
               "All nine pads fit above the player",
             );

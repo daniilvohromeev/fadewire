@@ -614,7 +614,7 @@ const { chromium } = require("playwright"),
     await click("#tab-app");
     await click("#updates summary");
     assert.equal(await page.inputValue("#update-mode"), "auto");
-    assert.equal(await page.inputValue("#update-channel"), "stable");
+    assert.equal(await page.inputValue("#update-channel"), "preview");
     assert.equal(await page.inputValue("#update-hours"), "24");
     await page.selectOption("#update-hours", "6");
     await page.selectOption("#update-mode", "manual");

@@ -1,6 +1,20 @@
-# Release status
+# Fadewire development plan
 
-**0.13.5** targets Windows 11 x64. Rust tests, a Windows cross-build, a simulated browser session and installer payload checks are available. The [Windows checklist](ENGINE.md#windows-verification) is open.
+**Stable 0.13.5** is the baseline for Windows 11 x64. [Download stable](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5) to stay on the original mixer and soundboard. **0.14.0 alpha 51** starts the new preview line. Preview tags and signed manifests stay separate from the stable release.
+
+## Soundboard milestones
+
+| Stage | Work | Acceptance check |
+| --- | --- | --- |
+| First preview | One set of recipients in every layout, a single play button per library row, a private Shift preview, the Add menu, local Soundpad lists and [UwUpad links](SOUNDBOARD.md). | The three layouts keep seven playback routes. Opening or importing cannot broadcast a sound. Local files are selected by the user. Foreground and cold launch offer the same confirmation. |
+| Next alpha | Test the UwUpad website button on Windows 11 with and without Soundpad installed. Cover the main site, v0 links, browser prompts, missing files and the codecs provided by WebView2. Refine the import report using these results. | Verify Chrome and Edge, refusal and retry, a single accepted import, no duplicate on repeat and no changes to another handler. Publish the exact compatibility matrix. |
+| Library alpha | Give large libraries a quick way to reconnect missing clips by folder. Preview conflicts before merging. Add portable backup and restore for folders, favorites and local clips. | Round-trip a copy of the library, including duplicate names. A failed import must leave the previous collection usable. |
+| Live controls alpha | Offer optional per-sound shortcuts and a small set of favorite pads in the existing overlay. Keep setup in Settings. | Keyboard and MIDI assignments must coexist without conflicts. Show the audience before playback, keep private preview accessible and preserve the foreground game’s focus. |
+| Reliability alpha | Verify long calls, device replacement, sleep and resume, DPI changes and fullscreen behavior on Windows hardware. | Capture drop counters, CPU use and recovery times. Recheck accessibility, unsigned installer warnings and the update path before proposing a new stable build. |
+
+Release each step as a GitHub **prerelease** with a new SemVer alpha tag. Scheduled dependency builds can consume an alpha number. A new stable version requires an explicit promotion. The [Windows checklist](ENGINE.md#windows-verification) remains open.
+
+## Current capabilities
 
 | Area | In the build | Remaining verification |
 | --- | --- | --- |
@@ -18,7 +32,7 @@
 - **0.12** Local audio diagnostics, backup switching, disconnected microphone handling and virtual port repair.
 - **0.13** Remembered app routes, microphone-driven ducking, stream monitoring and a fullscreen companion window.
 
-[Automated evidence and measurements](VERIFICATION.md) cover the stable release.
+[Automated evidence and measurements](VERIFICATION.md) cover the stable baseline and the preview.
 
 ## Known limits
 

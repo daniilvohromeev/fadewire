@@ -117,7 +117,7 @@ jobs:
             console-dark) THEME=dark node tests/console.cjs; exit ;;
             console-light) THEME=light node tests/console.cjs; exit ;;
             routing) tests="layout routing remember overlay" ;;
-            controls) tests="app-volume outputs balance soundboard sound-management performance" ;;
+            controls) tests="app-volume outputs balance soundboard sound-management soundpad-list pad-import performance" ;;
             *) exit 1 ;;
           esac
           status=0

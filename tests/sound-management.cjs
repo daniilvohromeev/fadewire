@@ -61,6 +61,7 @@ const path = require("node:path"),
       };
       await open();
       for (const name of ["Игры", "Эфир", "Реакции"]) {
+        await act("folders");
         await act("new");
         await p.fill(".sd-menu input", name);
         await p.locator(".sd-menu input").press("Enter");
@@ -159,7 +160,12 @@ const path = require("node:path"),
       wav.writeUInt16LE(16, 34);
       wav.write("data", 36);
       wav.writeUInt32LE(9600, 40);
-      await p.locator("#pad-file").setInputFiles({
+      await click("#pad-add");
+      const chooser = p.waitForEvent("filechooser");
+      await act("import-files");
+      await (
+        await chooser
+      ).setFiles({
         name: "local.wav",
         mimeType: "audio/wav",
         buffer: wav,
@@ -224,6 +230,45 @@ const path = require("node:path"),
       await p.mouse.move(3, 3);
       await p.mouse.up();
       assert.equal(await folder(-1), 0);
+      assert.equal(await calls(), 0);
+      await click("#pad-close");
+      const report = await p.evaluate(
+        async (bytes) => {
+          const file = Object.assign(
+            new File([new Uint8Array(bytes)], "remote.wav"),
+            {
+              displayName: "Welcome",
+              folderName: "Remote",
+              importKey: "uwupad:1234",
+            },
+          );
+          const bad = new File(["not an audio stream"], "invalid.wav");
+          const { count, errors, skipped } = await soundboard.importFiles([
+            file,
+            file,
+            bad,
+          ]);
+          return [
+            count,
+            errors.length,
+            skipped,
+            await soundboard.hasImportKey(file.importKey),
+          ];
+        },
+        [...wav],
+      );
+      assert.deepEqual(report, [1, 1, 1, true]);
+      assert.equal(await calls(), 0);
+      await p.reload();
+      await ready();
+      assert.equal(
+        await p.evaluate(() => soundboard.hasImportKey("uwupad:1234")),
+        true,
+      );
+      const bank = await meta();
+      const entry = bank.clips.find((item) => item.importKey === "uwupad:1234");
+      assert.equal(entry.name, "Welcome");
+      assert.equal(bank.groups[entry.folder], "Remote");
       assert.equal(await calls(), 0);
       assert.deepEqual(failures, []);
       console.log(

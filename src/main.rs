@@ -9,6 +9,7 @@ mod frame;
 #[cfg(windows)]
 mod notifications;
 mod overlay;
+mod pad_links;
 mod pads;
 #[cfg(windows)]
 mod policy;
@@ -294,6 +295,8 @@ async fn connect_channels(
 }
 fn main() {
     let context = tauri::generate_context!();
+    let inbox = pad_links::Inbox::default();
+    inbox.accept(std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()));
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let (context, builder, launch) = {
@@ -307,10 +310,15 @@ fn main() {
             }
         }
         let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _| {
-            if !matches!(
+            use tauri::Manager;
+            let autostart = matches!(
                 argv.get(1).map(String::as_str),
                 Some("--autostart" | "--autostart-audio")
-            ) {
+            );
+            if app.state::<pad_links::Inbox>().accept(argv.into_iter()) {
+                let _ = app.emit_to("main", "pad-links", ());
+            }
+            if !autostart {
                 control::show_window(app.clone());
             }
         }));
@@ -320,6 +328,7 @@ fn main() {
     let launch = startup::Mode::Off;
     builder
         .manage(launch)
+        .manage(inbox)
         .on_window_event(|window, event| {
             if window.label() == "main"
                 && let tauri::WindowEvent::CloseRequested { api, .. } = event
@@ -362,6 +371,10 @@ fn main() {
             clip,
             pad,
             pad_control,
+            pad_links::take_pad_links,
+            pad_links::describe_pad_link,
+            pad_links::fetch_pad_link,
+            pad_links::pad_link_settings,
             obs_url,
             control::midi,
             control::midi_ports,

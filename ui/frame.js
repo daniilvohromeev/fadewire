@@ -33,6 +33,7 @@
     if (
       event.key === "Escape" &&
       dialog &&
+      !dialog.matches(":modal") &&
       !(
         CSS.supports("selector(select:open)") &&
         dialog.querySelector("select:open")

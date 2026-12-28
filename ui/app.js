@@ -890,6 +890,7 @@ async function boot() {
   mini.start();
   connectControls();
   updates.init();
+  window.padImport.init();
   if (launch === "audio" && !running) await invoke("show_window").catch(notify);
   native.event
     .listen("shortcut", (e) => receiveShortcut(e.payload))

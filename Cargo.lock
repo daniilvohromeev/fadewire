@@ -1040,7 +1040,7 @@ dependencies = [
 
 [[package]]
 name = "fadewire"
-version = "0.13.5"
+version = "0.14.0-alpha.51"
 dependencies = [
  "arc-swap",
  "cpal",
@@ -1048,6 +1048,7 @@ dependencies = [
  "hex",
  "midir",
  "nnnoiseless",
+ "percent-encoding",
  "ring",
  "rtrb",
  "semver",

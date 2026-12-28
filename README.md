@@ -2,7 +2,7 @@
   <img src="docs/banner.svg" width="100%" alt="Fadewire" />
   <p>Mix games, voice chat, music and your microphone separately for your headphones and your stream on Windows.</p>
   <p>
-    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5"><strong>Fadewire 0.13.5 for Windows x64</strong></a>
+    <a href="https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5"><strong>Stable 0.13.5 for Windows x64</strong></a>
     &nbsp;&nbsp;&nbsp; <a href="docs/START-RU.md">Инструкция на русском</a>
     &nbsp;&nbsp;&nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp;&nbsp;&nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
@@ -11,6 +11,14 @@
   <br/>
   <sub>Actual desktop interface with simulated devices and levels. The interface supports English and Russian.</sub>
 </div>
+
+## Soundboard preview
+
+[Try 0.14.0-alpha.51](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.0-alpha.51) to use the new soundboard. The new soundboard opens with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift previews a clip privately.
+
+![Soundboard in the mixer with one set of destination controls](docs/pads.png)
+
+Open **Sounds → Add** to import audio, match a Soundpad list to your files or accept a UwUpad link. [Setup and compatibility](docs/SOUNDBOARD.md) covers the optional Windows association, permissions and supported formats. [Development plan](docs/ROADMAP.md) tracks the next alpha milestones.
 
 ## Mixer controls
 
@@ -91,7 +99,7 @@ New stream configurations start with sends off. Add only the channels the audien
 <summary>Default layout and sound panel</summary>
 
 ![Two starting channels with simulated sessions](docs/default.png)
-![Soundboard beside Game, Chat and Microphone](docs/pads.png)
+![Sound library with shared playback destinations](docs/pads-library.png)
 
 </details>
 
@@ -137,7 +145,7 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 
 ## Updates from GitHub Releases
 
-Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Settings → App → Updates** to change the channel, cadence and install mode. By default, Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily for stable releases and installs a verified download when you explicitly choose **Exit** from the tray. To try alpha builds, select **Stable and preview**. On the first stable upgrade, opt in again if you previously used previews. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
+Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Settings → App → Updates** to change the channel, cadence and install mode. New stable installations use the stable channel, and alpha installers track previews by default. An explicit channel choice persists. Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily and installs a verified download when you explicitly choose **Exit** from the tray. To try alpha builds, select **Stable and preview**. On the first stable upgrade, opt in again if you previously used previews. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
 
 The client sends no audio, device list, access token or profile to GitHub. It uses standard HTTPS requests for the public release list and assets. GitHub receives the request IP and Fadewire version. A pinned Ed25519 key authenticates the installer version, size and digest. See [update verification and release signing](docs/UPDATES.md).
 
@@ -163,7 +171,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.13.5-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.0-alpha.51-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

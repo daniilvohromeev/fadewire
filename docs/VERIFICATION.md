@@ -1,4 +1,4 @@
-# Verification for 0.13.5
+# Verification for 0.14.0-alpha.51
 
 Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
@@ -23,6 +23,8 @@ Alpha 46 tests drag the actual controls with a mouse, compare the overlay readou
 On Windows, try a borderless game on a second screen. Confirm the shortcut while the main window is in the tray, pointer interaction, focus, monitor DPI and automatic hiding after leaving fullscreen. Compare the monitor with a Fadewire Stream recording before OBS processing. Check for feedback with headphones, alternate outputs, microphone mute and sound pads. Repeat routing after Windows sign-in. These physical checks are outstanding.
 
 ## Soundboard
+
+The [preview guide](SOUNDBOARD.md) lists the manual checks. [Import tests](../tests/pad-import.cjs) simulate launch and repeat events, confirmation, duplicate handling, consent, key rejection, offline fallback, missing files, folder matching and zero playback in Russian and English. [List tests](../tests/soundpad-list.cjs) cover encodings, indexed categories, path filtering and size limits. [Native tests](../src/pad_links.rs) cover launch arguments, host validation, API-key scope, filename decoding and binary IPC framing. The [Windows installation test](../scripts/smoke_update.ps1) checks registration, command quoting, uninstall and preservation of other handlers. No live website download is part of these automated tests.
 
 [Sound management tests](../tests/sound-management.cjs) cover drag cancellation, scrolling to additional folders, absence of playback during a move, persistence across reloads, deletion during playback, empty collections and recovery of built-ins in both languages.
 

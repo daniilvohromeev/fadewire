@@ -81,14 +81,12 @@ const soundboard = (() => {
     ready = null,
     view = 1,
     category = "all",
-    mode = 0,
-    chat = true,
-    stream = false,
+    audience = 1,
+    playingMask = 1,
     query = "",
     current = -1,
     playing = false,
     paused = false,
-    playingMode = 0,
     queue = [],
     gain = 0.48,
     remote = 0.75,
@@ -126,12 +124,14 @@ const soundboard = (() => {
     return true;
   }
   function saveBank() {
-    const clips = db.map(({ id, star, folder, peaks, name, len }) => ({
-      id,
-      star,
-      folder,
-      ...(id > 0 ? { name, len, peaks } : {}),
-    }));
+    const clips = db.map(
+      ({ id, star, folder, peaks, name, len, importKey }) => ({
+        id,
+        star,
+        folder,
+        ...(id > 0 ? { name, len, peaks, importKey } : {}),
+      }),
+    );
     try {
       localStorage.setItem(
         metaKey,
@@ -167,6 +167,7 @@ const soundboard = (() => {
       tone: id < 0 ? (-id - 1) % 8 : id % 8,
       folder: groups[old?.folder] ? old.folder : 0,
       star: !!old?.star,
+      importKey: old?.importKey,
     });
   }
   async function loadBank() {
@@ -202,7 +203,11 @@ const soundboard = (() => {
         addRecord(id, old.name, old.len, old.peaks, old);
       else {
         const row = await padsTransaction("readonly", (s) => s.get(id));
-        if (row) addRecord(id, row.name, row.duration, peaksOf(row.pcm), old);
+        if (row)
+          addRecord(id, row.name, row.duration, peaksOf(row.pcm), {
+            ...old,
+            importKey: row.importKey,
+          });
       }
     }
     current = db[0]?.id ?? null;
@@ -210,6 +215,12 @@ const soundboard = (() => {
       .filter((id) => record(id))
       .slice(0, 30);
     saveBank();
+  }
+  function ensureBank() {
+    return (ready ??= loadBank().catch((error) => {
+      ready = null;
+      throw error;
+    }));
   }
   function reset() {
     token++;
@@ -238,21 +249,22 @@ const soundboard = (() => {
       toast(String(error));
     } else notify(error);
   }
-  async function start(id, m, next = []) {
+  // Same output bits as the native pad command. A preview is always local.
+  const ME = 1,
+    CHAT = 2,
+    STREAM = 4;
+  async function start(id, mask, next = []) {
     const s = record(id);
     if (!s) return;
+    if (!mask || mask & ~(ME | CHAT | STREAM))
+      return reportError(tr("sdSelectAtLeastOneListener"));
     stop(false);
     const serial = token;
-    // A playlist always calls start with m=0. Never infer recipients from the open tab.
-    const mask =
-      (m === 2 ? 0 : 1) |
-      (m !== 0 && chat ? 2 : 0) |
-      (m !== 0 && stream ? 4 : 0);
     if (!running || busy) return reportError(tr("err_startMixer"));
-    if (mask & 4 && !streaming()) return reportError(tr("sdNeedStream"));
-    if (mask & 6 && !activeGraph?.microphone)
+    if (mask & STREAM && !streaming()) return reportError(tr("sdNeedStream"));
+    if (mask & (CHAT | STREAM) && !activeGraph?.microphone)
       return reportError(tr("chooseAPhysicalMicrophoneAndStart"));
-    if (mask & 6 && mix().mic_off)
+    if (mask & (CHAT | STREAM) && mix().mic_off)
       return reportError(tr("unmuteYourMicrophone"));
     loading = true;
     try {
@@ -272,7 +284,7 @@ const soundboard = (() => {
       await invoke("pad", packet);
       if (token !== serial) return;
       current = id;
-      playingMode = m;
+      playingMask = mask;
       playing = true;
       queue = next;
       last = [id, ...last.filter((n) => n !== id)].slice(0, 30);
@@ -295,7 +307,7 @@ const soundboard = (() => {
     if (!s.playing) {
       const [first, ...rest] = queue;
       if (first !== undefined && s.pad_id === token && padsOpen)
-        start(first, 0, rest);
+        start(first, ME, rest);
       else {
         reset();
         if (root.isConnected) refreshPlayback();
@@ -330,9 +342,7 @@ const soundboard = (() => {
     view = layouts.indexOf(layout) + 1;
     const owner = view === 1 ? $(".editor") : view === 2 ? modal : $(".desk");
     if (first) {
-      mode = 0;
-      chat = true;
-      stream = false;
+      audience = 1;
       if (view === 1) {
         owner.style.removeProperty("--accent");
         owner.setAttribute("aria-label", tr("sdTitle"));
@@ -347,24 +357,21 @@ const soundboard = (() => {
       } else $("footer").before(root);
       document.documentElement.dataset.board = view;
     }
-    if (!ready)
-      ready = loadBank().catch((err) => {
-        ready = null;
-        notify(tr("couldNotOpenTheLibrary") + ". " + err);
-      });
-    ready.then(() => {
-      if (!padsOpen || !root.isConnected) return;
-      for (const s of sounds()) {
-        const item = record(s.id);
-        if (item) item.name = s.name;
-      }
-      groups[0] = tr("sdNoFolder");
-      draw(!first);
-      if (first && view === 2) q("#pad-close").focus({ preventScroll: true });
+    ensureBank()
+      .then(() => {
+        if (!padsOpen || !root.isConnected) return;
+        for (const s of sounds()) {
+          const item = record(s.id);
+          if (item) item.name = s.name;
+        }
+        groups[0] = tr("sdNoFolder");
+        draw(!first);
+        if (first && view === 2) q("#pad-close").focus({ preventScroll: true });
 
-      if (first && view === 1 && narrowDrawer.matches)
-        q("#pad-close").focus({ preventScroll: true });
-    });
+        if (first && view === 1 && narrowDrawer.matches)
+          q("#pad-close").focus({ preventScroll: true });
+      })
+      .catch((err) => notify(tr("couldNotOpenTheLibrary") + ". " + err));
   }
   let soundDB = null;
   function sounds() {
@@ -442,7 +449,7 @@ const soundboard = (() => {
       tx.onabort = () => reject(tx.error);
     });
   }
-  async function importPad(file) {
+  async function importPad(file, importKey) {
     if (!file || file.size > 32 * 1024 * 1024)
       throw Error(tr("maximumFileSizeIs32Mb"));
     const ctx = new OfflineAudioContext(1, 1, 48000);
@@ -455,9 +462,12 @@ const soundboard = (() => {
       for (let i = 0; i < mono.length; i++)
         mono[i] += input[i] / clip.numberOfChannels;
     }
-    const name = file.name.replace(/\.[^.]+$/, "") || file.name;
+    const name =
+      file.displayName?.trim() ||
+      file.name.replace(/\.[^.]+$/, "") ||
+      file.name;
     const id = await padsTransaction("readwrite", (s) =>
-      s.add({ name, duration: clip.duration, pcm: mono.buffer }),
+      s.add({ name, duration: clip.duration, pcm: mono.buffer, importKey }),
     );
     return { id, name, duration: clip.duration, peaks: peaksOf(mono.buffer) };
   }
@@ -475,7 +485,7 @@ const soundboard = (() => {
     stop: "M5 5h14v14H5Z",
     create:
       "M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM9 13h6m-3-3v6",
-    playlist: "M3 5h14M3 11h9M3 17h7m5-8 7 5-7 5Z",
+
     trash: "M4 6h16M9 6V3h6v3m-9 0 1 15h10l1-15M10 10v7m4-7v7",
   };
   function ic(k, n = 16, filled = false) {
@@ -483,9 +493,7 @@ const soundboard = (() => {
       ? `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="${filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${keys[k]}"/></svg>`
       : icon(k, n);
   }
-  const types = () => [tr("sdOnlyMe"), tr("sdMeOthers"), tr("sdOthersOnly")],
-    symbols = ["headphones", "both", "send"],
-    categories = ["all", "fav", "recent"],
+  const categories = ["all", "fav", "recent"],
     labels = () => [tr("sdAll"), tr("sdFavorites"), tr("sdRecent")],
     glyphs = ["pads", "star", "recent"];
   const HTML = (a, b, c = "", d = "") =>
@@ -524,23 +532,8 @@ const soundboard = (() => {
       `aria-pressed="${s.star}" title="${s.star ? tr("sdRemoveFromFavorites") : tr("sdAddToFavorites")}"`,
     );
   }
-  function modeBar() {
-    return `<div class="sd-modes">${types()
-      .map((t, i) =>
-        HTML(
-          "mode-" + i,
-          ic(symbols[i], 16) + t,
-          mode === i ? "on" : "",
-          `aria-pressed="${mode === i}"`,
-        ),
-      )
-      .join("")}</div>`;
-  }
-  function recipients() {
-    return `<div class="sd-rec" ${view === 1 && mode === 0 ? "inert" : ""}><span>${tr("sdSendTo")}</span>${HTML("chat", ic("chat", 15) + tr("sdChat"), chat ? "lit" : "", `aria-pressed="${chat}"`)}${HTML("stream", ic("stream", 16) + tr("sdStream"), stream ? "lit" : "", `aria-pressed="${stream}"`)}</div>`;
-  }
   function tabs() {
-    return `<div class="sd-tabs">${categories.map((x, i) => HTML("cat-" + x, ic(glyphs[i], 15, category === "fav" && i === 1) + labels()[i] + (i === 1 && total() ? " <b>" + total() + "</b>" : ""), category === x ? "picked" : "")).join("")}</div>`;
+    return `<div class="sd-tabs">${categories.map((x, i) => HTML("cat-" + x, labels()[i] + (i === 1 && total() ? " <b>" + total() + "</b>" : ""), category === x ? "picked" : "", `aria-pressed="${category === x}"`)).join("")}</div>`;
   }
   function search() {
     return `<label class="sd-search">${ic("search", 16)}<input placeholder="${tr("sdFindASound")}" aria-label="${tr("sdFindASound")}" value="${esc(query)}" maxlength="100"/>${query ? tag("clear", "close", "tiny", tr("sdClear")) : "<kbd>/</kbd>"}</label>`;
@@ -551,32 +544,37 @@ const soundboard = (() => {
       ic("folder") + `<span>${esc(folderName())}</span>` + ic("down", 13),
       Number.isInteger(category) ? "sd-folder picked" : "sd-folder",
     );
-  const logo = () => `<h2>${ic("pads", 20)}${tr("sdTitle")}</h2>`;
-  const add = () => HTML("import", ic("plus") + tr("sdAdd"), "sd-add");
+  const logo = () => `<h2>${tr("sdTitle")}</h2>`;
+  const add = () =>
+    HTML(
+      "import",
+      tr("sdAdd") + ic("down", 13),
+      "sd-add",
+      'aria-haspopup="menu" aria-expanded="false"',
+    );
   const close = () => tag("close", "close", "tiny", tr("sdCloseSoundboard"));
   const listen = () =>
-    HTML(
-      "listen",
-      ic(view === 1 ? "playlist" : "headphones", 17) + tr("sdListenToAll"),
-      "listen",
-      `title="${tr("sdPrivateHint")}"`,
+    !list().length
+      ? ""
+      : HTML(
+          "listen",
+          ic("headphones", 16) + tr("sdListenToAll"),
+          "listen",
+          `title="${tr("sdPrivateHint")}"`,
+        );
+  function target(mask) {
+    return tr(
+      {
+        [ME]: "sdOnlyMe",
+        [CHAT]: "sdOnlyChat",
+        [STREAM]: "sdOnlyStream",
+        [ME | CHAT]: "sdMeChat",
+        [ME | STREAM]: "sdMeStream",
+        [CHAT | STREAM]: "sdChatStream",
+        [ME | CHAT | STREAM]: "sdEveryone",
+      }[mask],
     );
-  const caption = () =>
-    Number.isInteger(category)
-      ? esc(folderName())
-      : [tr("sdAllSounds"), tr("sdFavorites"), tr("sdRecent")][
-          categories.indexOf(category)
-        ];
-  const target = (m) =>
-    m === 0
-      ? tr("sdOnlyMe")
-      : [
-          m === 1 ? tr("sdMe") : "",
-          chat ? tr("sdChat") : "",
-          stream ? tr("sdStream") : "",
-        ]
-          .filter(Boolean)
-          .join(" + ");
+  }
   function time(n) {
     return localNumber(n, 1);
   }
@@ -585,49 +583,68 @@ const soundboard = (() => {
     return `<label class="sd-gain">${ic(local ? "headphones" : "send", 15)}${view === 3 ? "" : local ? tr("forMe") : tr("sdOthers")}<input type="range" min="0" max="100" aria-label="${local ? tr("forMe") : tr("sdOthers")}" data-gain="${local ? "me" : "out"}" value="${v}" style="--v:${v}%"/><output>${v}%</output></label>`;
   }
   function busSwitches() {
-    const out = [mode !== 2, mode !== 0 && chat, mode !== 0 && stream];
-    return `<div class="sd-switches"><span>${tr("sdWhoHearsIt")}</span>${[tr("sdMe"), tr("sdChat"), tr("sdStream")].map((t, i) => HTML("bus-" + i, ic(["headphones", "chat", "stream"][i], 17) + t + (out[i] ? ic("check", 13) : ""), out[i] ? "lit" : "", `aria-pressed="${out[i]}"`)).join("")}<span class="sd-caption">${types()[mode]}</span></div>`;
+    if (!db.length) return "";
+    const buttons = ["sdMe", "sdChat", "sdStream"].map((key, index) => {
+      const selected = !!(audience & (1 << index));
+      return HTML(
+        "bus-" + index,
+        ic(selected ? "check" : ["headphones", "chat", "stream"][index], 16) +
+          tr(key),
+        selected ? "lit" : "",
+        `aria-pressed="${selected}"`,
+      );
+    });
+    return `<div class="sd-switches" role="group" aria-label="${tr("sdWhoHearsIt")}"><span>${tr("sdWhoHearsIt")}</span>${buttons.join("")}</div>`;
   }
   function player() {
     if (!db.length) return "";
-    const s = record(current) || db[0],
-      m = playing ? playingMode : view === 2 ? 0 : mode;
-    return `<div class="sd-player" style="--tone:var(--pad${s.tone})">
- ${HTML("transport", ic(playing && !paused ? "pauseBars" : "play", 19, playing && !paused), "sd-start", `aria-label="${playing && !paused ? tr("sdPause") : tr("sdPlay")}"`)}
- <div class="sd-track"><strong>${esc(s.name)}</strong><small>${ic(symbols[m], 14)}${target(m)}</small></div>
- <div class="sd-timeline"><div class="sd-progress">${wave(s, view === 1 ? 52 : 85)}<i>${wave(s, view === 1 ? 52 : 85)}</i></div><div class="sd-time"><span>${time(elapsed)}</span> / ${sec(s.len)}</div></div>
- ${HTML("stop", ic("stop", 12, true) + tr("sdStop") + " <kbd>Esc</kbd>", "stopall")}
- <div class="sd-gains">${gainBar(true)}${gainBar(false)}</div></div>`;
+    const s = record(current) || db[0];
+    const mask = playing ? playingMask : audience;
+    const label = playing && !paused ? tr("sdPause") : tr("sdPlay");
+    const route =
+      playing && mask !== audience ? `<small>${target(mask)}</small>` : "";
+    const gains = `<div class="sd-gains">${mask & ME ? gainBar(true) : ""}${mask & (CHAT | STREAM) ? gainBar(false) : ""}</div>`;
+    return `<div class="sd-player ${playing ? "" : "idle"}" style="--tone:var(--pad${s.tone})">
+ ${HTML("transport", ic(playing && !paused ? "pauseBars" : "play", 19, playing && !paused), "sd-start", `aria-label="${label} ${esc(s.name)}, ${target(mask)}"`)}
+ <div class="sd-track"><strong title="${esc(s.name)}">${esc(s.name)}</strong>${route}</div>
+ ${
+   playing
+     ? `<div class="sd-timeline"><div class="sd-progress">${wave(s, view === 1 ? 52 : 85)}<i>${wave(s, view === 1 ? 52 : 85)}</i></div><div class="sd-time"><span>${time(elapsed)}</span> / ${sec(s.len)}</div></div>
+ ${HTML("stop", ic("stop", 12, true) + tr("sdStop") + " <kbd>Esc</kbd>", "stopall", 'id="pad-stop"')}`
+     : ""
+ }
+ ${gains}</div>`;
+  }
+  function playAttrs(s, hot) {
+    const action = hot ? tr("sdStop") : tr("sdPlay");
+    const label = `${action} ${esc(s.name)}, ${target(hot ? playingMask : audience)}`;
+    return `data-sound="${s.id}" title="${label}. ${tr("sdPreviewShortcut")}" aria-label="${label}"`;
   }
   function tile(s, i) {
-    const hot = playing && s.id === current,
-      chosen = s.id === current;
-    return `<div class="sd-pad ${chosen ? "selected" : ""}" data-id="${s.id}" style="--tone:var(--pad${s.tone})">
- ${HTML("sound-" + s.id, `<div class="sd-padtop"><kbd>${i + 1}</kbd>${ic(hot ? "stop" : "play", 14, hot)}</div>${wave(s, view === 1 ? 30 : 37)}<span class="sd-padname">${esc(s.name)}</span><small>${sec(s.len)}</small>`, "sd-trigger", `data-sound="${s.id}" title="${esc(s.name)} ${types()[mode]}"`)}
+    const hot = playing && s.id === current;
+    return `<div class="sd-pad ${hot ? "selected" : ""}" data-id="${s.id}" style="--tone:var(--pad${s.tone})">
+ ${HTML("sound-" + s.id, `<div class="sd-padtop"><kbd>${i + 1}</kbd>${hot ? ic("stop", 14, true) : ""}</div>${wave(s, view === 1 ? 30 : 37)}<span class="sd-padname">${esc(s.name)}</span><small>${sec(s.len)}</small>`, "sd-trigger", playAttrs(s, hot))}
  ${star(s)}${tag("move-" + s.id, "dots", "sd-more", tr("sdManageClip"))}</div>`;
   }
   function row(s) {
     const hot = playing && s.id === current;
-    return `<div class="sd-row ${s.id === current ? "selected" : ""}" data-id="${s.id}" style="--tone:var(--pad${s.tone})">${star(s)}
- <div class="sd-name"><span>${esc(s.name)}</span><small>${esc(groups[s.folder])}</small></div>
- ${wave(s, 39)}<time>${sec(s.len)}</time>
- ${types()
-   .map((t, k) =>
-     HTML(
-       "row-" + s.id + "-" + k,
-       ic(
-         hot && playingMode === k ? "stop" : symbols[k],
-         17,
-         hot && playingMode === k,
-       ),
-       "sd-send s" + k,
-       `title="${t}" aria-label="${t} ${esc(s.name)}"`,
-     ),
-   )
-   .join("")}
+    const folder =
+      s.folder && category !== s.folder
+        ? `<small>${esc(groups[s.folder])}</small>`
+        : "";
+    return `<div class="sd-row ${hot ? "selected" : ""}" data-id="${s.id}" style="--tone:var(--pad${s.tone})">
+ ${HTML("sound-" + s.id, ic(hot ? "stop" : "play", 17, hot), "sd-send", playAttrs(s, hot))}
+ <div class="sd-name"><span title="${esc(s.name)}">${esc(s.name)}</span>${folder}</div>
+ ${wave(s, 39)}<time>${sec(s.len)}</time>${star(s)}
  ${tag("move-" + s.id, "dots", "sd-more", tr("sdManageClip"))}</div>`;
   }
+  const compactLibrary = matchMedia("(max-width: 870px)");
+  compactLibrary.addEventListener("change", () => {
+    if (root.isConnected && view === 2) draw(true);
+  });
   function sidebar() {
+    if (compactLibrary.matches)
+      return `<div class="sd-library-tabs">${tabs()}${folder()}</div>`;
     return `<aside class="sd-side">${categories.map((x, i) => HTML("cat-" + x, ic(glyphs[i], 17, i === 1 && category === "fav") + (i ? labels()[i] : tr("sdAllSounds")) + `<b>${[db.length, total(), last.length][i]}</b>`, category === x ? "picked" : "")).join("")}
  <div class="sd-foldtitle">${tr("sdFolders")} ${typeof category === "number" && category > 0 ? tag("manage", "dots", "tiny", tr("sdFolders")) : ""}${tag("new", "create", "tiny", tr("sdCreateFolder"))}</div>
  ${groups.map((g, i) => HTML("group-" + i, ic("folder", 16) + `<span>${esc(g)}</span><b>${db.filter((x) => x.folder === i).length}</b>`, category === i ? "picked" : "")).join("")}</aside>`;
@@ -669,42 +686,47 @@ const soundboard = (() => {
       part.map(view === 2 ? row : tile).join("") ||
       `<div class="sd-empty">${tr("sdEmpty")}${!db.length && removed.size ? HTML("restore", tr("sdRestore"), "listen") : ""}</div>`;
     if (view === 2)
-      return `<div class="sd-table"><div class="sd-columns"><span>${tr("sdName")}</span><span>${tr("sdLength")}</span><span>${tr("sdOnlyMe")}</span><span>${tr("sdMeOthers")}</span><span>${tr("sdOthersOnly")}</span></div><div class="sd-list">${body}</div></div>`;
-    return `<div class="sd-grid">${body}</div>${pager}`;
+      return `<div class="sd-table"><div class="sd-list">${body}</div></div>`;
+    const grid = `<div class="sd-grid">${body}</div>`;
+    if (view === 1)
+      return `<div class="sd-content">${grid}</div><div class="sd-foot">${listen()}${pager}</div>`;
+    return grid + pager;
   }
   function refreshPlayback() {
-    if (!q(".sd-player")) return;
-    q(".sd-player").outerHTML = player();
-    q('[data-act="stop"]').id = "pad-stop";
-    for (const trigger of root.querySelectorAll(".sd-padtop svg"))
-      trigger.outerHTML = ic("play", 14);
-    for (const btn of root.querySelectorAll(".sd-send"))
-      btn.innerHTML = ic(
-        symbols[Number(btn.dataset.act.split("-").at(-1))],
-        17,
-      );
+    const bar = q(".sd-player");
+    if (bar) bar.outerHTML = player();
+    const previous = q(".selected[data-id]");
+    if (!previous) return;
+    const s = record(Number(previous.dataset.id));
+    if (s) {
+      const index = [...previous.parentElement.children].indexOf(previous);
+      previous.outerHTML = view === 2 ? row(s) : tile(s, index);
+    }
   }
   function draw(keep = false) {
     cancelDrag();
     if (!root.isConnected) return;
     const gridScroll = q(".sd-grid")?.scrollLeft || 0;
-    const wallScroll = q(".sd-content")?.scrollTop || 0;
+    const wallScroll = q(".sd-grid")?.scrollTop || 0;
     const sideScroll = q(".sd-side")?.scrollLeft || 0;
     closeMenu();
     const focus = keep && q(".sd-search input") === document.activeElement;
+    const focusedAction =
+      keep &&
+      root.contains(document.activeElement) &&
+      document.activeElement.dataset.act;
     const pos = q(".sd-list")?.scrollTop || 0;
     root.dataset.kind = view;
     if (view === 1) {
       root.innerHTML = `<div class="sd-head">${logo()}${add()}${close()}</div>
- <div class="sd-tools">${search()}${folder()}${tag("new", "create", "new-folder", tr("sdCreateFolder"))}</div>
- ${tabs()}<div class="sd-routing">${modeBar()}${recipients()}</div>
- <div class="sd-content">${listBody()}</div>
- <div class="sd-foot">${listen()}<span>${ic("headphones", 14)}${tr("sdOnlyMe")}</span></div>${player()}`;
+ <div class="sd-tools">${search()}${folder()}</div>
+ ${tabs()}${busSwitches()}
+ ${listBody()}${player()}`;
     } else if (view === 2) {
       root.innerHTML = `<div class="sd-head">${logo()}${search()}${add()}${close()}</div>
- <div class="sd-main">${sidebar()}<div class="sd-library"><div class="sd-listhead"><h3>${caption()} <b>${list().length}</b></h3>${listen()}${recipients()}</div>${listBody()}</div></div>${player()}`;
+ <div class="sd-main">${sidebar()}<div class="sd-library"><div class="sd-listhead">${busSwitches()}${listen()}</div>${listBody()}</div></div>${player()}`;
     } else {
-      root.innerHTML = `<div class="sd-head">${logo()}${tabs()}${folder()}${tag("new", "create", "new-folder", tr("sdCreateFolder"))}${search()}${add()}${close()}</div>
+      root.innerHTML = `<div class="sd-head">${logo()}${tabs()}${folder()}${search()}${add()}${close()}</div>
  <div class="sd-deck">${busSwitches()}${listen()}</div>
  <div class="sd-content">${listBody()}</div>${player()}`;
     }
@@ -713,17 +735,19 @@ const soundboard = (() => {
       field.focus();
       field.setSelectionRange(query.length, query.length);
     }
+    if (focusedAction)
+      q(`[data-act="${focusedAction}"]`)?.focus({ preventScroll: true });
     if (keep && q(".sd-list")) q(".sd-list").scrollTop = pos;
     if (keep && q(".sd-content")) {
       q(".sd-grid").scrollLeft = gridScroll;
-      q(".sd-content").scrollTop = wallScroll;
+      q(".sd-grid").scrollTop = wallScroll;
     }
     if (q(".sd-side")) q(".sd-side").scrollLeft = sideScroll;
     q('[data-act="close"]').id = "pad-close";
     q('[data-act="import"]').id = "pad-add";
     if (!db.length) return;
     if (!record(current)) current = db[0].id;
-    q('[data-act="stop"]').id = "pad-stop";
+    if (!playing) return;
     const bar = q(".sd-progress");
     bar.style.setProperty(
       "--pos",
@@ -807,7 +831,7 @@ const soundboard = (() => {
       toast(tr("sdNewFirst"));
       return;
     }
-    if (view === 2) {
+    if (view === 2 && !compactLibrary.matches) {
       d.rack = q(".sd-side");
       // In compact windows the folder list follows the collection tabs.
       if (d.rack.scrollWidth > d.rack.clientWidth)
@@ -904,9 +928,14 @@ const soundboard = (() => {
   window.addEventListener("blur", cancelDrag);
   window.addEventListener("resize", cancelDrag);
 
-  function closeMenu() {
+  let opener = null;
+  function closeMenu(restoreFocus = false) {
     menu?.remove();
     menu = null;
+    if (opener?.hasAttribute("aria-expanded"))
+      opener.setAttribute("aria-expanded", "false");
+    if (restoreFocus) opener?.focus({ preventScroll: true });
+    opener = null;
   }
   function chooseCat(c) {
     page = 0;
@@ -914,26 +943,12 @@ const soundboard = (() => {
     category = c;
     draw();
   }
-  function folderMenu(button, moveId) {
+  function showMenu(button, content) {
     closeMenu();
+    opener = button;
     menu = document.createElement("div");
     menu.className = "sd-menu";
-    const move = Number.isInteger(moveId);
-    menu.innerHTML =
-      `<b>${move ? tr("sdMoveToFolder") : tr("sdFolders")}</b>` +
-      groups
-        .map((g, i) =>
-          HTML(
-            "group-" + i,
-            ic("folder") +
-              `<span>${esc(g)}</span>` +
-              ((move ? record(moveId)?.folder : category) === i
-                ? ic("check")
-                : ""),
-          ),
-        )
-        .join("") +
-      HTML("new", ic("create") + tr("sdNewFolder"), "make");
+    menu.innerHTML = content;
     root.append(menu);
     const r = button.getBoundingClientRect();
     function place() {
@@ -960,6 +975,79 @@ const soundboard = (() => {
         "px";
     }
     place();
+    return place;
+  }
+  function importMenu(button) {
+    if (menu && opener === button) return closeMenu(true);
+    showMenu(
+      button,
+      ["files", "list", "uwupad"]
+        .map((kind, i) =>
+          HTML(
+            "import-" + kind,
+            tr(["sdImportFiles", "sdImportList", "sdImportUwu"][i]),
+            "",
+            'role="menuitem"',
+          ),
+        )
+        .join(""),
+    );
+    button.setAttribute("aria-expanded", "true");
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-labelledby", "pad-add");
+    const items = [...menu.querySelectorAll("button")];
+    items.forEach((item) => (item.tabIndex = -1));
+    items[0].focus({ preventScroll: true });
+    menu.onkeydown = (ev) => {
+      const current = items.indexOf(document.activeElement);
+      const next = {
+        ArrowDown: current + 1,
+        ArrowUp: current - 1,
+        Home: 0,
+        End: items.length - 1,
+      }[ev.key];
+      if (ev.key === "Tab") return closeMenu(true);
+      if (next === undefined) return;
+      ev.preventDefault();
+      items[(next + items.length) % items.length].focus({
+        preventScroll: true,
+      });
+    };
+  }
+  function folderMenu(button, moveId) {
+    const move = Number.isInteger(moveId);
+    // Keep one-off routes available without changing the persistent switches.
+    const remoteMask = audience & (CHAT | STREAM) || CHAT;
+    const direct = move
+      ? [ME, ME | remoteMask, remoteMask]
+          .map((mask, i) =>
+            HTML(
+              "once-" + moveId + "-" + mask,
+              ic(["headphones", "both", "send"][i]) + target(mask),
+              "",
+              `title="${tr("sdPlay")} ${target(mask)}"`,
+            ),
+          )
+          .join("")
+      : "";
+    const place = showMenu(
+      button,
+      direct +
+        `<b>${move ? tr("sdMoveToFolder") : tr("sdFolders")}</b>` +
+        groups
+          .map((g, i) =>
+            HTML(
+              "group-" + i,
+              ic("folder") +
+                `<span>${esc(g)}</span>` +
+                ((move ? record(moveId)?.folder : category) === i
+                  ? ic("check")
+                  : ""),
+            ),
+          )
+          .join("") +
+        HTML("new", ic("create") + tr("sdNewFolder"), "make"),
+    );
     function set(i) {
       if (move) {
         moveSound(moveId, i);
@@ -980,6 +1068,10 @@ const soundboard = (() => {
       e.stopPropagation();
       const a = e.target.closest("button")?.dataset.act;
       if (!a) return;
+      if (a.startsWith("once-")) {
+        closeMenu(true);
+        return trigger(moveId, Number(a.split("-").at(-1)));
+      }
       if (a === "new") {
         form();
         return;
@@ -1050,7 +1142,14 @@ const soundboard = (() => {
       };
     }
     if (button.dataset.act === "new") form();
+    else menu.querySelector("button")?.focus({ preventScroll: true });
   }
+  root.addEventListener("contextmenu", (e) => {
+    const item = e.target.closest("[data-id]");
+    if (!item || drag) return;
+    e.preventDefault();
+    folderMenu(item.querySelector(".sd-more"), Number(item.dataset.id));
+  });
   let toastId;
   function toast(text) {
     const note = q(".sd-toast") || document.createElement("span");
@@ -1061,72 +1160,53 @@ const soundboard = (() => {
     clearTimeout(toastId);
     toastId = setTimeout(() => note.remove(), 2200);
   }
-  function trigger(id, m) {
-    if (playing && current === id && m === playingMode) stop();
-    else start(id, m);
+  function trigger(id, mask) {
+    if (playing && current === id && mask === playingMask) stop();
+    else start(id, mask);
   }
-  function setMode(m) {
-    stop(false);
-    mode = m;
-    draw(true);
+  function playSelection(id, privateOnly) {
+    // A tile displaying Stop must never begin a broadcast on this click.
+    if (!privateOnly && playing && current === id) return stop();
+    return trigger(id, privateOnly ? ME : audience);
   }
   root.addEventListener("click", (e) => {
     const button = e.target.closest("button");
     if (!button || !button.dataset.act) return;
-    const [, action, v, k] =
-      button.dataset.act.match(/^([a-z]+)(?:-(-?\d+|[a-z]+))?(?:-(\d+))?$/) ||
-      [];
+    const [, action, v] =
+      button.dataset.act.match(/^([a-z]+)(?:-(-?\d+|[a-z]+))?$/) || [];
     if (action === "restore") return restoreDefaults();
     if (action === "folders") return folderMenu(button);
     if (action === "new") return folderMenu(button);
     if (action === "move") return folderMenu(button, +v);
     if (action === "manage") return folderMenu(button);
-    if (action === "mode") return setMode(+v);
     if (action === "group") return chooseCat(+v);
     if (action === "cat") return chooseCat(v);
-    if (action === "row") return trigger(+v, +k);
-    if (action === "sound") return trigger(+v, mode);
+    if (action === "sound") return playSelection(+v, e.shiftKey);
     if (action === "close") return togglePads();
     if (action === "transport") {
-      if (!playing) return start(current, view === 2 ? 0 : mode);
+      if (!playing) return start(current, e.shiftKey ? ME : audience);
       paused = !paused;
       adjust();
       return draw(true);
     }
     if (action === "bus") {
-      const out = [mode !== 2, mode !== 0 && chat, mode !== 0 && stream];
-      out[+v] = !out[+v];
-      if (!out.some(Boolean)) return toast(tr("sdSelectAtLeastOneListener"));
-      if (out[1] || out[2]) {
-        chat = out[1];
-        stream = out[2];
-      }
-      return setMode(!out[0] ? 2 : out[1] || out[2] ? 1 : 0);
+      const next = audience ^ (1 << Number(v));
+      if (!next) return toast(tr("sdSelectAtLeastOneListener"));
+      stop(false);
+      audience = next;
+      return draw(true);
     }
     if (action === "stop") return stop();
     if (action === "listen") {
       const queue = list().map((x) => x.id);
       if (!queue.length) return toast(tr("sdChooseACollectionWithSounds"));
-      return start(queue.shift(), 0, queue);
+      return start(queue.shift(), ME, queue);
     }
     if (action === "star") {
       record(+v).star = !record(+v).star;
       saveBank();
       draw(true);
       return;
-    }
-    if (action === "chat" || action === "stream") {
-      stop(false);
-      if (
-        (action === "chat" && chat && !stream) ||
-        (action === "stream" && stream && !chat)
-      ) {
-        draw(true);
-        return toast(tr("sdSelectAtLeastOneDestination"));
-      }
-      if (action === "chat") chat = !chat;
-      if (action === "stream") stream = !stream;
-      return draw(true);
     }
     if (action === "clear") {
       query = "";
@@ -1136,8 +1216,11 @@ const soundboard = (() => {
       return;
     }
     if (action === "import") {
-      file.click();
-      return;
+      if (!v) return importMenu(button);
+      closeMenu(true);
+      if (v === "files") return file.click();
+      if (v === "list") return window.padImport?.list();
+      if (v === "uwupad") return window.padImport?.uwupad();
     }
     if (action === "next" || action === "prev") {
       const count = Math.ceil(list().length / pageSize());
@@ -1165,37 +1248,76 @@ const soundboard = (() => {
   root.addEventListener("change", (e) => {
     if (e.target.dataset.gain) saveBank();
   });
+  // External imports share the local decoder, duration cap and data store.
+  // Reserve each source key while the asynchronous decoder is in flight.
+  const importing = new Set();
+  const knownSource = (key) =>
+    !!key && (importing.has(key) || db.some((s) => s.importKey === key));
+  async function hasImportKey(key) {
+    await ensureBank();
+    return knownSource(key);
+  }
+  async function importFiles(files) {
+    await ensureBank();
+    let folderIndex =
+      root.isConnected && Number.isInteger(category) ? category : 0;
+    const destination = groups[folderIndex];
+    const errors = [];
+    let count = 0,
+      skipped = 0;
+    for (const f of files) {
+      const key = f.importKey;
+      if (knownSource(key)) {
+        skipped++;
+        continue;
+      }
+      if (key) importing.add(key);
+      try {
+        if (key && (typeof key !== "string" || key.length > 160))
+          throw Error(tr("err_invalidClip"));
+        const folder = f.folderName?.trim().slice(0, 28) || destination;
+        const item = await importPad(f, key);
+        folderIndex = folder ? groups.indexOf(folder) : 0;
+        if (folderIndex < 0)
+          folderIndex = f.folderName ? groups.push(folder) - 1 : 0;
+        addRecord(item.id, item.name, item.duration, item.peaks, {
+          folder: folderIndex,
+          importKey: key,
+        });
+        count++;
+      } catch (e) {
+        errors.push(f.name + " " + e.message);
+      } finally {
+        if (key) importing.delete(key);
+      }
+    }
+    if (count) {
+      saveBank();
+      category = folderIndex;
+      query = "";
+      page = Math.max(0, Math.floor((list().length - 1) / pageSize()));
+      draw();
+      if (q(".sd-list")) q(".sd-list").scrollTop = q(".sd-list").scrollHeight;
+    }
+    return { count, errors, skipped };
+  }
   file.onchange = async () => {
     const files = [...file.files];
     file.value = "";
     if (!files.length) return;
-    const folderIndex = Number.isInteger(category) ? category : 0;
-    let count = 0,
-      error;
-    for (const f of files) {
-      try {
-        const item = await importPad(f);
-        addRecord(item.id, item.name, item.duration, item.peaks, {
-          folder: groups[folderIndex] ? folderIndex : 0,
-        });
-        count++;
-      } catch (e) {
-        error = f.name + " " + e.message;
-      }
+    try {
+      const { count, errors } = await importFiles(files);
+      if (errors.length) reportError(errors.at(-1));
+      else if (count && root.isConnected) toast(tr("sdAdded") + " " + count);
+    } catch (error) {
+      reportError(error);
     }
-    saveBank();
-    category = folderIndex;
-    query = "";
-    page = Math.max(0, Math.floor((list().length - 1) / pageSize()));
-    draw();
-    if (q(".sd-list")) q(".sd-list").scrollTop = q(".sd-list").scrollHeight;
-    if (error) reportError(error);
-    else if (count) toast(tr("sdAdded") + " " + count);
   };
   document.addEventListener(
     "pointerdown",
     (e) => {
-      if (menu && !menu.contains(e.target)) closeMenu();
+      if (menu && !menu.contains(e.target) && !e.target.closest("#pad-add"))
+        closeMenu();
     },
     true,
   );
@@ -1223,8 +1345,8 @@ const soundboard = (() => {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (playing || loading) stop();
-        else if (menu) closeMenu();
+        if (menu) closeMenu(true);
+        else if (playing || loading) stop();
         else if (query) {
           query = "";
           draw();
@@ -1237,10 +1359,11 @@ const soundboard = (() => {
         q(".sd-search input").focus();
         return;
       }
-      if (/^[1-9]$/.test(e.key)) {
-        const pad = list()[page * pageSize() + Number(e.key) - 1];
-        if (pad && Number(e.key) <= pageSize())
-          trigger(pad.id, view === 2 ? 0 : mode);
+      const key =
+        e.shiftKey && /^Digit[1-9]$/.test(e.code) ? e.code.slice(-1) : e.key;
+      if (/^[1-9]$/.test(key)) {
+        const pad = list()[page * pageSize() + Number(key) - 1];
+        if (pad && Number(key) <= pageSize()) playSelection(pad.id, e.shiftKey);
       }
     },
     true,
@@ -1248,6 +1371,8 @@ const soundboard = (() => {
 
   return {
     mount,
+    hasImportKey,
+    importFiles,
     hide,
     status,
     reset,

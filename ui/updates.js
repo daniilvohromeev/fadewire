@@ -4,14 +4,16 @@
 // choose a download, verify it and launch a setup program.
 const updates = (() => {
   const key = "fadewire.updates.v1";
-  const config = { mode: "auto", previews: false, hours: 24, checked: 0 };
+  const config = { mode: "auto", previews: true, hours: 24, checked: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && ["auto", "notify", "manual"].includes(saved.mode)) {
       config.mode = saved.mode;
-      // Before 0.13.5 even an unattended check persisted previews=true.
-      // Keep cadence and installation mode, require opt-in on stable.
-      if (saved.channelChosen && typeof saved.previews === "boolean") {
+      // An alpha installation tracks previews unless opted out.
+      if (
+        typeof saved.previews === "boolean" &&
+        (saved.channelChosen || !saved.previews)
+      ) {
         config.previews = saved.previews;
         config.channelChosen = true;
       }

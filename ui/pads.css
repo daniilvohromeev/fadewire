@@ -109,13 +109,11 @@
   outline: 2px solid var(--brand);
   outline-offset: -2px;
 }
-#sd .tiny,
-#sd .new-folder {
+#sd .tiny {
   width: 30px;
   padding: 0;
 }
-#sd h2,
-#sd h3 {
+#sd h2 {
   margin: 0;
   display: flex;
   align-items: center;
@@ -127,13 +125,6 @@
   font-size: 18px;
   font-weight: 650;
 }
-#sd h2 svg {
-  color: var(--brand);
-}
-#sd h3 {
-  font-size: 16px;
-}
-#sd h3 b,
 #sd button b {
   font-size: 12px;
   color: var(--muted);
@@ -143,7 +134,6 @@
 #sd .sd-tools,
 #sd .sd-tabs,
 #sd .sd-foot,
-#sd .sd-rec,
 #sd .sd-listhead,
 #sd .sd-deck,
 #sd .sd-foldtitle {
@@ -211,8 +201,7 @@
   color: var(--muted);
   border-radius: 4px;
 }
-#sd .sd-folder,
-#sd .new-folder {
+#sd .sd-folder {
   background: var(--raised);
   min-height: 34px;
   color: var(--text);
@@ -222,8 +211,7 @@
   text-overflow: ellipsis;
   overflow: hidden;
 }
-#sd .sd-folder.picked,
-#sd .new-folder:hover {
+#sd .sd-folder.picked {
   background: var(--chosen);
   color: var(--brand);
 }
@@ -247,53 +235,6 @@
 #sd button.picked b {
   color: inherit;
 }
-#sd .sd-routing {
-  padding: 14px var(--inset) 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-#sd .sd-modes {
-  background: var(--bg);
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 9px;
-}
-#sd .sd-modes button {
-  min-height: 34px;
-  font-size: 12px;
-  gap: 5px;
-  flex: 1;
-  padding: 0 6px;
-}
-#sd .sd-modes .on {
-  background: var(--raised);
-  box-shadow: 0 1px 3px #0002;
-  color: var(--text);
-}
-#sd .sd-modes .on svg {
-  color: var(--brand);
-}
-#sd .sd-rec {
-  gap: 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-#sd .sd-rec span {
-  margin-right: auto;
-}
-#sd .sd-rec button {
-  padding: 0 9px;
-  min-height: 27px;
-  font-size: 12px;
-  background: var(--flat);
-}
-#sd .sd-rec button.lit {
-  background: color-mix(in srgb, var(--pad1) 13%, var(--panel));
-  color: var(--pad1);
-}
 #sd .sd-content {
   flex: 1;
   min-height: 0;
@@ -313,7 +254,7 @@
 #sd .sd-pad {
   border: 1px solid transparent;
   position: relative;
-  background: color-mix(in srgb, var(--tone) 8%, var(--flat));
+  background: var(--flat);
   border-radius: 9px;
   min-width: 0;
   overflow: hidden;
@@ -353,11 +294,16 @@
   gap: 10px;
 }
 #sd .sd-padtop kbd {
-  min-width: 19px;
-  text-align: center;
-  padding: 3px 4px;
-  font-size: 10px;
-  background: color-mix(in srgb, var(--bg) 42%, transparent);
+  padding: 2px 0;
+  background: none;
+  border: none;
+  font-family: inherit;
+}
+/* Keep stars discoverable on touch, keyboard focus, and hovered pads. */
+@media (hover: hover) and (pointer: fine) {
+  #sd [data-id]:not(:hover):not(:focus-within) .sd-star:not(.gold) {
+    opacity: 0;
+  }
 }
 #sd .sd-padtop svg {
   color: var(--tone);
@@ -419,13 +365,6 @@
   color: var(--brand);
   font-size: 12.5px;
   padding: 0 6px;
-}
-#sd .sd-foot > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 12px;
 }
 #sd .sd-pager {
   white-space: nowrap;
@@ -566,7 +505,7 @@
 }
 #sd[data-kind="1"] .sd-player {
   display: grid;
-  grid-template-columns: 36px 94px 1fr 87px;
+  grid-template-columns: 36px 94px minmax(0, 1fr) 98px;
   gap: 12px 9px;
 }
 #sd[data-kind="1"] .sd-player .sd-timeline {
@@ -643,15 +582,8 @@
   padding: 0 18px;
 }
 #sd .sd-listhead {
-  height: 65px;
-  gap: 12px;
-}
-#sd .sd-listhead .sd-rec {
-  margin-left: auto;
-  gap: 7px;
-}
-#sd .sd-rec span {
-  padding-right: 7px;
+  min-height: 58px;
+  justify-content: space-between;
 }
 #sd .sd-table {
   display: flex;
@@ -664,26 +596,12 @@
   overflow: auto;
   scrollbar-width: thin;
 }
-#sd .sd-columns,
 #sd .sd-row {
   display: grid;
   align-items: center;
-  grid-template-columns:
-    30px minmax(110px, 1fr)
-    145px 59px 92px 110px 120px 28px;
-  gap: 6px;
-  padding: 0 5px;
-}
-#sd .sd-columns {
-  min-height: 32px;
-  font-size: 11.5px;
-  color: var(--quiet);
-  border-bottom: 1px solid var(--edge);
-  text-align: center;
-}
-#sd .sd-columns span:first-child {
-  grid-column: 2/4;
-  text-align: left;
+  grid-template-columns: 34px minmax(0, 1fr) minmax(88px, 30%) 66px 30px 30px;
+  gap: 10px;
+  padding: 0 6px;
 }
 #sd .sd-row {
   height: 51px;
@@ -724,26 +642,18 @@
   color: var(--muted);
 }
 #sd .sd-row .sd-wave {
-  height: 24px;
-  width: 129px;
+  height: 23px;
+  width: 100%;
 }
 #sd .sd-row .sd-send {
-  width: 41px;
-  height: 30px;
-  justify-self: center;
-  gap: 0;
-  color: var(--text);
-  background: var(--flat);
-}
-#sd .sd-row .s0 {
+  width: 32px;
+  height: 32px;
+  padding: 0;
   color: var(--brand);
 }
-#sd .sd-row .s1 {
-  color: var(--pad1);
-  background: color-mix(in srgb, var(--pad1) 11%, var(--panel));
-}
-#sd .sd-row .sd-send:hover {
-  box-shadow: inset 0 0 0 1px currentColor;
+#sd .sd-row .sd-send:hover,
+#sd .sd-row.selected .sd-send {
+  background: var(--chosen);
 }
 #sd[data-kind="2"] .sd-player {
   height: 73px;
@@ -778,8 +688,7 @@
 #sd[data-kind="3"] .sd-tabs button {
   padding-inline: 10px;
 }
-#sd[data-kind="3"] .sd-folder,
-#sd[data-kind="3"] .new-folder {
+#sd[data-kind="3"] .sd-folder {
   min-height: 30px;
 }
 #sd[data-kind="3"] .sd-search {
@@ -794,19 +703,6 @@
   height: 57px;
   justify-content: space-between;
   padding-inline: var(--inset);
-}
-#sd .sd-deck .sd-routing {
-  padding: 0;
-  flex-direction: row;
-  align-items: center;
-  gap: 23px;
-}
-#sd .sd-deck .sd-modes button {
-  min-height: 28px;
-  padding-inline: 14px;
-}
-#sd .sd-deck .sd-rec button {
-  min-height: 30px;
 }
 #sd[data-kind="3"] .sd-content {
   flex: none;
@@ -931,6 +827,9 @@
   color: var(--brand);
   margin-left: auto;
 }
+#sd .sd-menu [data-act^="once-"] + b {
+  margin-top: 5px;
+}
 #sd .sd-menu .make {
   color: var(--brand);
   margin-top: 5px;
@@ -952,9 +851,6 @@
   }
 }
 
-#sd .sd-rec[inert] {
-  opacity: 0.52;
-}
 #sd .sd-switches {
   display: flex;
   align-items: center;
@@ -966,11 +862,14 @@
   margin-right: 5px;
 }
 #sd .sd-switches button {
+  font-size: 12.5px;
+  gap: 6px;
   background: var(--flat);
   min-height: 31px;
   padding-inline: 12px;
 }
 #sd .sd-switches .lit {
+  font-weight: 650;
   background: color-mix(in srgb, var(--pad1) 13%, var(--panel));
   color: var(--pad1);
 }
@@ -978,11 +877,47 @@
   background: var(--chosen);
   color: var(--brand);
 }
-#sd .sd-switches .sd-caption {
-  border-left: 1px solid var(--edge);
-  margin-left: 7px;
-  padding-left: 13px;
-  font-size: 12px;
+#sd[data-kind="1"] .sd-switches {
+  margin: 11px var(--inset);
+  flex: none;
+}
+#sd[data-kind="1"] .sd-switches button {
+  flex: 1;
+  padding-inline: 5px;
+}
+#sd .sd-switches button:hover {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--quiet);
+}
+#sd .sd-player.idle {
+  display: flex;
+  padding-block: 9px;
+  height: auto;
+  gap: 8px;
+}
+#sd .sd-player.idle .sd-gains {
+  margin-left: auto;
+}
+#sd .sd-player.idle .sd-track {
+  flex: 0 1 auto;
+  max-width: 35%;
+}
+#sd[data-kind="1"] .sd-player.idle {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) minmax(48%, auto);
+}
+#sd[data-kind="1"] .sd-player.idle .sd-track {
+  max-width: 100%;
+}
+#sd[data-kind="1"] .sd-player.idle .sd-gains {
+  grid-column: 3;
+  width: 100%;
+}
+#sd[data-kind="1"] .sd-player.idle .sd-gains:has(label + label) {
+  grid-column: 1/-1;
+}
+#sd .sd-player.idle:has(label + label) .sd-track {
+  grid-column: 2/-1;
 }
 #sd[data-kind="3"] .sd-tabs button {
   flex: none;
@@ -993,14 +928,11 @@
   gap: 5px;
   font-size: 12px;
 }
-#sd[data-kind="1"] .sd-player {
-  grid-template-columns: 36px 94px 1fr 98px;
-}
 #sd .sd-start svg {
   display: block;
 }
 #sd[data-kind="2"] .sd-listhead .listen {
-  margin-left: 6px;
+  margin-left: auto;
 }
 #sd .sd-search input:focus {
   box-shadow: none;
@@ -1041,16 +973,30 @@
 #sd .sd-content .sd-pad {
   min-height: 94px;
 }
+/* Short inspectors scroll by complete pad rows. The transport never
+   overlaps a tile and the page controls stay outside the scrolling grid. */
 #sd[data-kind="1"] .sd-content {
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  container: pad-area / size;
 }
 #sd[data-kind="1"] .sd-grid {
   grid-template-rows: repeat(3, minmax(95px, 1fr));
-  min-height: 301px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: thin;
 }
-#sd[data-kind="1"] .sd-player {
-  grid-template-columns: 36px 94px minmax(0, 1fr) 98px;
+#sd[data-kind="1"] .sd-pad {
+  scroll-snap-align: start;
+}
+@container pad-area (height < 301px) {
+  #sd[data-kind="1"] .sd-grid {
+    grid-template-rows: repeat(3, calc((100% - 8px) / 2));
+  }
+}
+@container pad-area (height < 198px) {
+  #sd[data-kind="1"] .sd-grid {
+    grid-template-rows: repeat(3, 100%);
+  }
 }
 #sd[data-kind="1"] .sd-track small {
   white-space: normal;
@@ -1070,7 +1016,6 @@
 #sd .sd-list {
   overscroll-behavior: contain;
 }
-#sd .sd-rec span,
 #sd .sd-switches span {
   white-space: nowrap;
 }
@@ -1142,9 +1087,8 @@
   #sd[data-kind="1"] .sd-tabs {
     height: 42px;
   }
-  #sd[data-kind="1"] .sd-routing {
-    padding-block: 7px;
-    gap: 4px;
+  #sd[data-kind="1"] .sd-switches {
+    margin-block: 8px;
   }
   #sd[data-kind="1"] .sd-foot {
     height: 32px;
@@ -1168,16 +1112,8 @@
     width: 170px;
     padding-inline: 7px;
   }
-  #sd[data-kind="2"] .sd-row,
-  #sd[data-kind="2"] .sd-columns {
-    grid-template-columns: 28px minmax(72px, 1fr) 0 53px 81px 96px 101px 26px;
-    gap: 4px;
-  }
-  #sd[data-kind="2"] .sd-row .sd-wave {
-    display: none;
-  }
-  #sd[data-kind="2"] .sd-rec span {
-    display: none;
+  #sd[data-kind="2"] .sd-row {
+    gap: 5px;
   }
   #sd[data-kind="2"] .sd-player .sd-gain input {
     width: 50px;
@@ -1201,31 +1137,30 @@
     padding: 0 8px;
     min-height: 0;
   }
-  #sd[data-kind="2"] .sd-side {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    overflow: auto;
-    gap: 3px;
-    padding: 4px;
-    flex: none;
-    border-bottom: 1px solid var(--edge);
-  }
   #sd[data-kind="2"] .sd-main {
     flex-direction: column;
   }
-  #sd[data-kind="2"] .sd-side > button {
-    width: auto;
-    min-height: 30px;
-    flex: none;
-    font-size: 12px;
-    padding: 0 7px;
+  #sd .sd-library-tabs {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--edge);
+    padding: 3px 8px;
+    gap: 6px;
   }
-  #sd[data-kind="2"] .sd-foldtitle {
-    margin: 0;
+  #sd .sd-library-tabs .sd-tabs {
+    flex: 1;
+    height: 34px;
+    border-bottom: 0;
     padding: 0;
-    border: none;
-    font-size: 0;
+    gap: 2px;
+  }
+  #sd .sd-library-tabs .sd-tabs button {
+    min-width: max-content;
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  #sd .sd-library-tabs .sd-folder span {
+    max-width: 84px;
   }
   #sd[data-kind="2"] .sd-head {
     height: 50px;
@@ -1237,27 +1172,13 @@
     font-size: 15px;
   }
   #sd[data-kind="2"] .sd-listhead {
-    height: 45px;
+    min-height: 45px;
     gap: 4px;
   }
-  #sd[data-kind="2"] .sd-listhead h3 {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-    font-size: 13px;
-  }
-  #sd[data-kind="2"] .sd-send {
-    width: 34px;
-  }
-  #sd[data-kind="2"] :is(.sd-row, .sd-columns) {
-    grid-template-columns: 24px minmax(62px, 1fr) 0 46px 62px 66px 70px 23px;
-    gap: 2px;
-  }
-  #sd[data-kind="2"] .sd-columns {
-    font-size: 10px;
-    white-space: normal;
+  #sd[data-kind="2"] .sd-row {
+    grid-template-columns: 30px minmax(0, 1fr) minmax(66px, 24%) 56px 27px 27px;
+    gap: 4px;
+    padding-inline: 0;
   }
   #sd[data-kind="2"] .sd-player,
   #sd[data-kind="3"] .sd-player {
@@ -1266,6 +1187,23 @@
     height: auto;
     padding: 7px 12px;
     gap: 5px 9px;
+  }
+  #sd:is([data-kind="2"], [data-kind="3"]) .sd-player.idle {
+    display: grid;
+    grid-template-columns: 35px minmax(0, 1fr) 48%;
+  }
+  #sd:is([data-kind="2"], [data-kind="3"]) .sd-player.idle .sd-track {
+    max-width: 100%;
+    width: 100%;
+  }
+  #sd:is([data-kind="2"], [data-kind="3"]) .sd-player.idle .sd-gains {
+    grid-column: 3;
+    width: 100%;
+  }
+  #sd:is([data-kind="2"], [data-kind="3"])
+    .sd-player.idle
+    .sd-gains:has(label + label) {
+    grid-column: 1/-1;
   }
   #sd[data-kind="2"] .sd-gains,
   #sd[data-kind="3"] .sd-gains {
@@ -1295,9 +1233,6 @@
   #sd[data-kind="3"] .sd-switches {
     gap: 4px;
   }
-  #sd[data-kind="3"] .sd-switches .sd-caption {
-    display: none;
-  }
   #sd[data-kind="3"] .sd-head h2 {
     display: none;
   }
@@ -1313,28 +1248,22 @@
   #sd {
     --inset: 9px;
   }
-  #sd[data-kind="3"] .sd-switches > span {
+  #sd:is([data-kind="2"], [data-kind="3"]) .sd-switches > span {
     display: none;
   }
-  #sd[data-kind="3"] .sd-switches button {
-    padding-inline: 6px;
+  #sd:is([data-kind="2"], [data-kind="3"]) .sd-switches button {
+    padding-inline: 7px;
+    gap: 4px;
   }
   #sd[data-kind="3"] .sd-head .sd-tabs {
-    margin-right: 0;
-    gap: 2px;
-  }
-  #sd[data-kind="2"] .sd-head h2 svg {
-    display: none;
+    margin-right: 4px;
+    gap: 5px;
   }
   #sd[data-kind="2"] .sd-listhead .listen {
     margin: 0;
   }
   #sd .sd-gain {
     flex: 1;
-  }
-  #sd[data-kind="1"] .sd-modes button {
-    padding: 0 4px;
-    gap: 3px;
   }
 }
 #sd .sd-trigger .sd-padname {
@@ -1353,9 +1282,6 @@
 }
 #sd .sd-row .sd-wave {
   grid-column: 3;
-}
-#sd .sd-padtop kbd {
-  font-family: inherit;
 }
 #sd[data-kind="3"] .sd-grid {
   width: 100%;
@@ -1482,6 +1408,9 @@
   }
 }
 @media (max-height: 510px) {
+  #sd[data-kind="2"] .sd-row {
+    height: 42px;
+  }
   #sd[data-kind="1"] .sd-head {
     height: 39px;
   }
@@ -1491,18 +1420,25 @@
   #sd[data-kind="1"] .sd-tabs {
     height: 37px;
   }
-  #sd[data-kind="1"] .sd-routing {
-    padding-block: 3px;
-    gap: 3px;
+  #sd[data-kind="1"] .sd-switches {
+    margin-block: 5px;
   }
-  #sd[data-kind="1"] .sd-modes button {
-    min-height: 27px;
-  }
-  #sd[data-kind="1"] .sd-rec[inert] {
-    display: none;
+  #sd[data-kind="1"] .sd-switches button {
+    min-height: 28px;
   }
   #sd[data-kind="1"] .sd-content {
-    flex: 1 0 106px;
+    flex: 1 0 99px;
+    min-height: 99px;
+  }
+  #sd[data-kind="1"] .sd-player {
+    padding-block: 4px;
+    row-gap: 3px;
+  }
+  #sd[data-kind="1"] .sd-progress .sd-wave {
+    height: 15px;
+  }
+  #sd[data-kind="1"] .sd-track small {
+    font-size: 11px;
   }
 }
 @media (max-width: 600px) {
@@ -1517,9 +1453,6 @@
     order: 4;
     max-width: 100px;
   }
-  #sd[data-kind="3"] .sd-head .new-folder {
-    order: 5;
-  }
   #sd[data-kind="3"] .sd-head .sd-search {
     max-width: none;
     flex-basis: 50%;
@@ -1528,9 +1461,11 @@
     margin-left: auto;
   }
   #sd[data-kind="3"] .sd-head .sd-tabs button {
-    font-size: 11px;
-    padding-inline: 3px;
-    gap: 3px;
+    flex: 1 1 0;
+    min-width: max-content;
+    font-size: 12px;
+    padding-inline: 9px;
+    gap: 5px;
   }
   #sd[data-kind="3"] .sd-switches button {
     gap: 3px;
