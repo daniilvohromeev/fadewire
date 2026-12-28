@@ -14,7 +14,7 @@
 
 ## Soundboard preview
 
-[Try 0.14.0-alpha.51](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.0-alpha.51) to use the new soundboard. The new soundboard opens with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift previews a clip privately.
+[Try 0.14.1-alpha.52](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.1-alpha.52) to use the new soundboard. The new soundboard opens with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift previews a clip privately.
 
 ![Soundboard in the mixer with one set of destination controls](docs/pads.png)
 
@@ -171,7 +171,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.0-alpha.51-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.1-alpha.52-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |
