@@ -124,6 +124,10 @@ const fs = require("node:fs");
       await page.waitForSelector("#flow-stream.signal");
       await page.waitForSelector("#flow-send.signal");
       await page.waitForSelector("#flow-monitor.signal");
+      assert.equal(
+        await page.textContent("#probe-title"),
+        ru ? "Звук игры в эфире" : "Game audio on stream",
+      );
       await page.mouse.move(2, 2);
       await page
         .locator("#preferences")
@@ -305,11 +309,19 @@ const fs = require("node:fs");
       assert.equal(await page.evaluate(() => window.routeCalls), 1);
       await click("#preferences-btn");
       await click("#tab-health");
-      await page.waitForFunction(() =>
-        document
-          .querySelector("#health-live")
-          .textContent.includes("chrome.exe → Fadewire Game"),
-      );
+      const routeRow = page
+        .locator("#route-report tbody tr")
+        .filter({ hasText: "chrome.exe" })
+        .first();
+      await routeRow.waitFor();
+      const cells = await routeRow.locator("th,td").allTextContents();
+      assert.deepEqual(cells.slice(0, 2), ["chrome.exe", "Fadewire Game"]);
+      assert.ok(cells[2].length > 0);
+      assert.equal(await page.locator("#route-report thead th").count(), 3);
+      await page.locator("#route-report").scrollIntoViewIfNeeded();
+      await page
+        .locator("#preferences")
+        .screenshot({ path: dir + "/routes.png" });
       assert.ok(
         !(await page.evaluate(() => reportText)).includes("chrome.exe"),
       );
@@ -613,7 +625,7 @@ const fs = require("node:fs");
       assert.deepEqual(errors, []);
       console.log(
         locale,
-        "Chrome helper, delayed activation, rollback, Game → Stream all 12 Windows default pairs, direct transfers, undo, Discord, 24-bit save during drop and restart passed",
+        "Chrome helper, delayed activation, rollback, Game audio on stream, all 12 Windows default pairs, direct transfers, undo, Discord, 24-bit save during drop and restart passed",
       );
       await page.close();
     }

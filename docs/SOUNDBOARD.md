@@ -8,13 +8,13 @@ Available in the 0.14 alpha line. The [stable mixer](https://github.com/daniilvo
 2. Select **Chat**, **Stream**, or both if others should hear the next sound. Turn off **Me** to send without monitoring. At least one destination stays selected.
 3. Click the sound or press its number. Use **Shift** with a click or number to hear it privately once. **Listen to all** also stays local. Use headphones to prevent acoustic pickup from speakers.
 
-Use the same controls in Side panel, Library and Bottom. The sound menu retains single-clip actions. The star, folders, recent clips, search, preview queue and volume controls remain available. Try a private preview before using a new clip in a call.
+Use the page numbers in Side panel or the page selector in Bottom. Page Up and Page Down work while the panel is active. Library scrolls as a single list. The sound menu retains single-clip actions. The star, folders, recent clips, search, preview queue and volume controls remain available. Try a private preview before using a new clip in a call.
 
 ![Library with a single set of recipients](pads-library.png)
 
 ## Bring a Soundpad list
 
-Open **Sounds → Add → Soundpad list**. Select a local SPL file, or an M3U or M3U8 list of local files. Soundpad documents the [location of its working list](https://www.leppsoft.com/soundpad/en/help/faq/backup-and-restore/). Use a copy when experimenting.
+In **Sounds**, select **Soundpad list** from **Add**. Select a local SPL file, or an M3U or M3U8 list of local files. Soundpad documents the [location of its working list](https://www.leppsoft.com/soundpad/en/help/faq/backup-and-restore/). Use a copy when experimenting.
 
 Select the original audio files or their folder. A playlist supplies references. It does not contain the recordings. Fadewire matches filenames, uses relative folder information for ambiguous matches and reports missing items. Review the counts and select **Add**. The first personal category becomes the clip folder. Nested categories are flattened. Soundpad hotkeys, tags and custom ordering rules are not imported.
 
@@ -24,7 +24,7 @@ The reader supports modern Soundlist XML and legacy SoundFile entries. The maxim
 
 ## Use the UwUpad website button
 
-1. Install the preview. In **Sounds → Add → UwUpad**, select **Choose in Windows**. In Default apps, find Fadewire and assign the **soundpad** link type. The installer registers Fadewire as a choice. Windows controls the default.
+1. Install the preview. In **Sounds**, select **UwUpad** from **Add**, then **Choose in Windows**. In Default apps, find Fadewire and assign the **soundpad** link type. The installer registers Fadewire as a choice. Windows controls the default.
 2. On [UwUpad](https://uwupad.me/), choose a sound you are entitled to use and click **Add to Soundpad**. Allow the browser to open the chosen app.
 3. Check the source and name in Fadewire. Select **Download and add**. No sound is sent or played during import. If the link is already in the library, the app skips the duplicate.
 

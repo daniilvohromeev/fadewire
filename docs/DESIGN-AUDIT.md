@@ -16,6 +16,10 @@ Reviewed the [alpha 49 console](https://github.com/daniilvohromeev/fadewire/tree
 
 The editor keeps functional meter segments, EQ points and draggable handles. User labels, Windows endpoint identifiers, saved OBS routes and audio processing are unchanged. The [design guide](../DESIGN.md) records these constraints.
 
+## Follow-up on routing and pages
+
+The [application table](routes.png) keeps the requested channel and actual Windows output in separate columns, even when they disagree. The [stream check](stream-check.png) groups its readings under a localized heading. Direct page selection in the soundboard keeps the active clip playing. Reset and Undo have text labels. These examples use simulated sessions in the 0.14 preview.
+
 ## Verification
 
 The [console suite](../tests/console.cjs) checks format spacing, the footer clearance, narrow tile width, drawer bounds, keyboard behavior and 240 contrast pairs per theme across six palettes. Minimum measured text contrast was 5.72 to 1 in dark mode and 4.60 to 1 in light mode. Measurements apply to the sampled controls only.

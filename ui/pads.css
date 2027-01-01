@@ -367,14 +367,36 @@
   padding: 0 6px;
 }
 #sd .sd-pager {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+#sd .sd-pager button {
+  min-height: 28px;
+  min-width: 28px;
+  padding-inline: 5px;
   font-size: 12px;
-  color: var(--muted);
+}
+#sd .sd-pager button[aria-current="page"] {
+  background: var(--chosen);
+  color: var(--brand);
+  font-weight: 650;
+}
+#sd .sd-pager select {
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  gap: 6px;
+}
+@supports (appearance: base-select) {
+  #sd .sd-pager select::picker(select) {
+    min-width: 100px;
+    right: anchor(right);
+    left: auto;
+  }
 }
 #sd .sd-player {
   flex: none;
@@ -738,12 +760,6 @@
   justify-content: start;
   gap: 7px;
 }
-#sd[data-kind="3"] .sd-pager {
-  flex-direction: column;
-  gap: 0;
-  min-width: 32px;
-  font-size: 11px;
-}
 #sd[data-kind="3"] .sd-player {
   height: 55px;
   gap: 18px;
@@ -952,9 +968,6 @@
 #sd .sd-trigger {
   touch-action: manipulation;
 }
-#sd[data-kind="3"] .sd-pager {
-  min-width: 42px;
-}
 .pad-stroke {
   stroke: var(--sample);
 }
@@ -1039,11 +1052,6 @@
 #sd[data-kind="3"] .sd-grid {
   grid-template-rows: 96px;
   min-width: 1050px;
-}
-#sd[data-kind="3"] .sd-pager {
-  position: sticky;
-  right: 0;
-  background: var(--panel);
 }
 #sd[data-kind="3"] .sd-gains {
   flex: none;
@@ -1296,9 +1304,6 @@
   overflow: auto hidden;
   scrollbar-width: thin;
   padding-bottom: 5px;
-}
-#sd[data-kind="3"] .sd-pager {
-  min-width: max-content;
 }
 #sd[data-kind="3"] .sd-player .sd-track {
   min-width: 0;

@@ -1,6 +1,6 @@
 # Fadewire development plan
 
-**Stable 0.13.5** is the baseline for Windows 11 x64. [Download stable](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5) to stay on the original mixer and soundboard. **0.14.1 alpha 52** starts the new preview line. Preview tags and signed manifests stay separate from the stable release.
+**Stable 0.13.5** is the baseline for Windows 11 x64. [Download stable](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.13.5) to stay on the original mixer and soundboard. **0.14.2 alpha 53** is the current soundboard preview. Preview tags and signed manifests stay separate from the stable release.
 
 ## Soundboard milestones
 

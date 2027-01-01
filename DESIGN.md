@@ -149,6 +149,7 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 
 ## Interaction and spacing
 
+- Use separate labelled columns for applications, channels and Windows outputs. Use plain language in transfer notices. Use page numbers or a page picker in the soundboard. Avoid directional characters and horizontal navigation arrows. Preserve user-entered names and keyboard navigation.
 - Keep personal and stream controls visible together. Reserve shadows for movable controls and temporary layers.
 - Truncate a long device name with an ellipsis. Keep the full name in the tooltip and accessible label. Preserve punctuation supplied by the user or Windows.
 - Separate bit depth, sample rate and counters with typographic spacing. Keep units adjacent to their numbers. Use a single status label. Reserve markers for controls, such as draggable EQ points, or real signal data.

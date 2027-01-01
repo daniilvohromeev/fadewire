@@ -166,6 +166,12 @@ function sendEnabled(i, side) {
     return false;
   return b.solo[i] || !b.solo.slice(0, mic()).some(Boolean);
 }
+// Render endpoints as a localized phrase. Names may contain punctuation.
+function channelForApp(name, channel) {
+  return tr("channelForApp").replace(/\{([01])\}/g, (_, i) =>
+    i === "0" ? channel : name,
+  );
+}
 // Use the permanent status line, never overlay the bank or steal focus.
 let feedback = null,
   feedbackTimer;
@@ -177,8 +183,10 @@ function drawRouteFeedback() {
   if (!feedback) return;
   const { app, slot, reason, ticket, detail } = feedback;
   el.toggleAttribute("data-error", !!reason);
-  const label =
-    app.name.replace(/\.exe$/i, "") + " → Fadewire " + slotLabel(slot);
+  const label = channelForApp(
+    app.name.replace(/\.exe$/i, ""),
+    "Fadewire " + slotLabel(slot),
+  );
   const action = (key, fn) => {
     const button = document.createElement("button");
     button.dataset.routeAction = key;
@@ -213,7 +221,7 @@ function drawRouteFeedback() {
     const undo = el.lastElementChild;
     undo.title = tr("undoOutput") + " " + label + " (Ctrl+Z)";
     undo.setAttribute("aria-label", undo.title);
-    undo.innerHTML = icon("reset", 14);
+    undo.textContent = tr("undoAction");
   }
 }
 function clearFeedback() {
@@ -480,7 +488,7 @@ async function moveSession(app, i, remembered = null) {
       routeFeedback(app, c.slot, reason, receipt);
       if (feedback) Object.assign(feedback, { priorRule, owner: profile() });
     }
-    if (!reason) logAudio("pinSaved", app.name + " → " + channelBadge(c));
+    if (!reason) logAudio("pinSaved", channelForApp(app.name, channelBadge(c)));
   };
   job.write = (previous?.write || Promise.resolve()).catch(() => {}).then(run);
   try {

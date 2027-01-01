@@ -207,9 +207,6 @@
   margin-top: 5px;
   color: color-mix(in srgb, var(--brand) 80%, var(--text));
 }
-#output-menu #multiple-outputs.expand svg:last-child {
-  transform: rotate(-90deg);
-}
 #output-menu #apply-outputs {
   position: sticky;
   bottom: 0;

@@ -9,7 +9,7 @@ const paths = {
   audio:
     "M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2 M16 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6 M6 12h.2M9 12h.2",
   check: "M4 12l5 5L20 6",
-  split: "M3 12h4c5 0 4-7 9-7h5m-4-4 4 4-4 4M7 12c5 0 4 7 9 7h5m-4-4 4 4-4 4",
+  split: "M2 9h6v6H2zM16 3h6v6h-6zM16 15h6v6h-6zM8 12h4M16 6h-4v12h4",
   plus: "M12 5v14M5 12h14",
   pads: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   grip: "M8 5h.3M8 12h.3M8 19h.3M15 5h.3M15 12h.3M15 19h.3",
@@ -19,8 +19,7 @@ const paths = {
   tray: "M3 15v5h18v-5M12 3v12m-5-5 5 5 5-5",
   mixer:
     "M5 3v6m0 4v8M12 3v11m0 4v3M19 3v3m0 4v11M2 9h6v4H2zM9 14h6v4H9zM16 6h6v4h-6z",
-  route:
-    "M3 4h6v6H3zM15 14h6v6h-6zM9 7h7q2 0 2 2v5M6 14v4q0 1 1 1h4m-2-2 2 2-2 2",
+  route: "M3 4h6v6H3zM15 14h6v6h-6zM9 7h7q2 0 2 2v5M6 10v5q0 2 2 2h7",
   apps: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   keys: "M2 5h20v14H2zM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8",
   game: "M8 6h8c3 0 4 2 5 7l.5 3c.4 3-2.2 4-4.1 2L15 15H9l-2.4 3C4.7 20 2 19 2.5 16l.5-3c1-5 2-7 5-7ZM6 10.5h4M8 8.5v4m7-1h.1m2.4-2h.1",
@@ -36,7 +35,6 @@ const paths = {
   stream:
     "M8 7a7 7 0 0 0 0 10m8-10a7 7 0 0 1 0 10M5 4a11 11 0 0 0 0 16M19 4a11 11 0 0 1 0 16M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   power: "M12 2v9M6 5a9 9 0 1 0 12 0",
-  reset: "M4 9a8.5 8.5 0 1 1 0 7M4 4v5h5",
   edit: "M4 5h6M4 11h4m-4 6h2m5-3 8-8 3 3-8 8-5 2z",
   close: "m6 6 12 12M6 18 18 6",
 };

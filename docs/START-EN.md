@@ -4,7 +4,7 @@
 
 This is a soundboard preview. Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
 
-Use the gear → App → Updates to check GitHub, choose stable or preview releases and set when to install. New alpha installations track previews by default. A saved channel choice takes priority. Switching to Stable only never downgrades the installed version. The update mode and interval are preserved. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
+In Settings, open Updates under App to check GitHub, choose stable or preview releases and set when to install. New alpha installations track previews by default. A saved channel choice takes priority. Switching to Stable only never downgrades the installed version. The update mode and interval are preserved. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
 
 ## Start mixing
 
@@ -15,7 +15,7 @@ Use the gear → App → Updates to check GitHub, choose stable or preview relea
 
 ## Overlay
 
-Choose Settings → Appearance → Overlay → Show. Pick Panel, Console or Bar, a scale, a corner and background transparency. Mini keeps only the essential controls. Scroll or drag numbers vertically in the Mini bar. Drag the logo to move the window. Assign Show / hide overlay under Shortcuts. Automatic display is off by default. Choose all fullscreen apps or list executable names. Closing the overlay suppresses automatic reopening for that fullscreen session. The shortcut can still reopen it.
+Open Overlay under Appearance in Settings and select Show. Pick Panel, Console or Bar, a scale, a corner and background transparency. Mini keeps only the essential controls. Scroll or drag numbers vertically in the Mini bar. Drag the logo to move the window. Assign Show / hide overlay under Shortcuts. Automatic display is off by default. Choose all fullscreen apps or list executable names. Closing the overlay suppresses automatic reopening for that fullscreen session. The shortcut can still reopen it.
 
 Adjust a level by clicking or dragging its slider, or scroll over a channel. No game needs to be running. Levels, sends, mute and ducking can also be set while the engine is stopped. Stream monitoring requires active audio and stream mode.
 
@@ -23,15 +23,15 @@ The controls are clickable inside the window. Use a borderless window if exclusi
 
 ### Fullscreen games
 
-If the overlay is only visible after Alt+Tab, invoke its shortcut during a match. Check Settings → Appearance → Overlay for the last fullscreen application. Game properties opens the Windows properties dialog for that executable when available. Under Compatibility, check whether “Disable fullscreen optimizations” is selected. If so, try clearing it, apply and restart the game. Fadewire does not change Windows compatibility settings itself.
+If the overlay is only visible after Alt+Tab, invoke its shortcut during a match. In Appearance, check Overlay for the last fullscreen application. Game properties opens the Windows properties dialog for that executable when available. Under Compatibility, check whether “Disable fullscreen optimizations” is selected. If so, try clearing it, apply and restart the game. Fadewire does not change Windows compatibility settings itself.
 
 For League of Legends, selecting LeagueClientUx.exe for automatic display also matches the game process League of Legends.exe. Check compatibility on the actual match executable under Game. True exclusive presentation can bypass desktop windows. Use borderless mode if the game still hides the panel.
 
 ## Audio controls
 
-Settings → Audio → App assignments remembers successful moves per profile on this PC. Fadewire attempts to restore each active executable once when it appears or when switching profiles. An explicit unrelated Windows route takes precedence. Forget removes the rule without changing the current Windows output. Rules are excluded from profile exports.
+The App assignments section in Audio settings remembers successful moves per profile on this PC. Fadewire attempts to restore each active executable once when it appears or when switching profiles. An explicit unrelated Windows route takes precedence. Forget removes the rule without changing the current Windows output. Rules are excluded from profile exports.
 
-Under Audio → Auto ducking, select program channels and mixes, threshold, reduction and release. A processed mic signal over the threshold lowers the selected audio. There is a 240 ms hold before release. Global mic mute disables the trigger. Soundboard clips do not trigger it.
+Under Auto ducking in Audio settings, select program channels and mixes, threshold, reduction and release. A processed mic signal over the threshold lowers the selected audio. There is a 240 ms hold before release. Global mic mute disables the trigger. Soundboard clips do not trigger it.
 
 With Stream running, choose Monitor stream in the footer, overlay or Stream settings. Use headphones to avoid feedback. At least one channel must use the main output. The main output plays a local copy of the audience mix, including the mic and pads if sent. Other personal outputs go quiet. This does not include downstream OBS filters or sources. Click again to return to personal playback. Restarting audio resets monitoring.
 
@@ -49,21 +49,21 @@ Open the device menu on a channel or in the EQ panel. Selecting one output takes
 
 Click a channel name to edit EQ and processing. The format line below the hardware selector opens the virtual device settings. Each virtual endpoint keeps its own format across profiles. Start with 24-bit PCM at 48 kHz for a higher-resolution cable without rate conversion. The default is 16-bit at 48 kHz. DSP runs at 48 kHz float32. Some applications must reopen their device after a format change.
 
-Enable Stream, click the broadcast icon for each channel to send, then add Fadewire Stream as a single audio input in OBS. Disable duplicate desktop and microphone capture. The top fader in each compact row controls the personal mix or mic to chat. The lower fader controls the audience feed. The chain links individual movements. Solo affects programs only. Use Settings → Stream for the stream format, chat balance and optional local OBS URL. Keep the URL private.
+Enable Stream, click the broadcast icon for each channel to send, then add Fadewire Stream as a single audio input in OBS. Disable duplicate desktop and microphone capture. The top fader in each compact row controls the personal mix or mic to chat. The lower fader controls the audience feed. The chain links individual movements. Solo affects programs only. Use the Stream tab in Settings for the stream format, chat balance and optional local OBS URL. Keep the URL private.
 
 ## Soundboard
 
-In Settings → Appearance, expand Soundboard to select Side panel, Library or Bottom. Open Sounds with the mixer running. Every layout starts with local playback selected. Combine Me, Chat and Stream to choose who hears the next clip. Me uses the main output. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
+In Appearance settings, expand Soundboard to select Side panel, Library or Bottom. Open Sounds with the mixer running. Every layout starts with local playback selected. Combine Me, Chat and Stream to choose who hears the next clip. Me uses the main output. Chat uses Fadewire Mic. Stream uses Fadewire Stream and the active OBS link. Sending requires an enabled microphone with the relevant send and fader up. Use headphones to prevent acoustic pickup from speakers.
 
 Shift-click or use Shift with a number key for a private preview without changing recipients. Listen to all plays the selection locally. Right-click a sound for one-off actions. Use Folders or the Library sidebar to create a folder. Drag a clip to a folder, or use its menu. Escape cancels a drag. Deleting a folder keeps its clips.
 
-Use Add to import audio files, lists or UwUpad sounds. Each clip must be 60 seconds or less and at most 32 MiB. For a Soundpad list, choose an SPL, M3U or M3U8 file and then select the original files or their folder. Review matches before adding. To use the website button, open Add → UwUpad → Choose in Windows. Assign the soundpad protocol to Fadewire. Confirm each download. The v0 API requires a personal UwUpad key, used once. Alternatively, select a file downloaded in the browser. Import never starts playback.
+Use Add to import audio files, lists or UwUpad sounds. Each clip must be 60 seconds or less and at most 32 MiB. For a Soundpad list, choose an SPL, M3U or M3U8 file and then select the original files or their folder. Review matches before adding. To use the website button, select UwUpad from Add, then Choose in Windows. Assign the soundpad protocol to Fadewire. Confirm each download. The v0 API requires a personal UwUpad key, used once. Alternatively, select a file downloaded in the browser. Import never starts playback.
 
-Deleting an imported clip removes the local copy in Fadewire and leaves the original file alone. Use Settings → Appearance → Soundboard → Restore built-in sounds to recover the shipped collection. Number keys trigger visible pads, slash focuses search and Escape stops playback while the panel is open.
+Deleting an imported clip removes the local copy in Fadewire and leaves the original file alone. Use Restore built-in sounds in the Soundboard section of Appearance settings to recover the shipped collection. Use the page selector or Page Up and Page Down to change pages. Number keys trigger visible pads, slash focuses search and Escape stops playback while the panel is open.
 
 ## App volume
 
-In Settings → Appearance, expand App volume and select Tiles, Rows or On click. Scroll over an app in two-percentage-point steps and drag its name to move it. Use the percentage on a tile or the speaker button in a row to mute. In On click mode, open a tile for its slider and mute button. Escape dismisses the popover.
+In Appearance settings, expand App volume and select Tiles, Rows or On click. Scroll over an app in two-percentage-point steps and drag its name to move it. Use the percentage on a tile or the speaker button in a row to mute. In On click mode, open a tile for its slider and mute button. Escape dismisses the popover.
 
 This controls the app's Windows sessions on the displayed virtual endpoint before the personal and audience faders. Apps outside the mix and unidentified sessions have no volume controls. The layout preference is independent of audio profiles.
 
@@ -71,7 +71,7 @@ This controls the app's Windows sessions on the displayed virtual endpoint befor
 
 The profile menu switches mixes. The pencil opens the editor. Copy a profile before experimenting. Delete requires confirmation. You can set an automatic profile for an active app. A muted microphone stays muted across switches.
 
-Use Settings → Appearance for language, zoom, reduced motion, channel rows and palettes. The mixer follows the system language by default, using English when Russian is unavailable. Use Shortcuts to search commands, assign key combinations or configure MIDI. App controls login and updates.
+Use Appearance settings for language, zoom, reduced motion, channel rows and palettes. The mixer follows the system language by default, using English when Russian is unavailable. Use Shortcuts to search commands, assign key combinations or configure MIDI. App controls login and updates.
 
 ## Recovery
 
@@ -100,8 +100,8 @@ Only combinations explicitly rejected by the driver are hidden, per channel, enc
 
 ### Mic and Stream
 
-The microphone channel changes the virtual Fadewire Mic recording endpoint used by Discord. Settings → Stream controls the Fadewire Stream recording endpoint for OBS. Physical input settings and the optional 16-bit / 48 kHz WAV link are independent. If a client holds the old device after a change, select the recording device again.
+The microphone channel changes the virtual Fadewire Mic recording endpoint used by Discord. The Stream tab in Settings controls the Fadewire Stream recording endpoint for OBS. Physical input settings and the optional 16-bit / 48 kHz WAV link are independent. If a client holds the old device after a change, select the recording device again.
 
-In Health → Channels and outputs, compare the Microphone → Fadewire Mic row before and after a gap. Drops are frames, while short blocks and restarts are events. Late input callbacks and slow processing are separate counters. The microphone starts with 10 ms extra buffering for calls and streaming. After a drain each affected sustained source can increase its reserve in 10 ms steps, up to 30 ms above the baseline. This can add latency. The reserve returns to its starting value after a long pause. Late Fadewire Mic transfers count USB dispatches delayed by at least the duration of a transfer.
+In Health, open Channels and outputs. Compare the Microphone row for Fadewire Mic before and after a gap. Drops are frames, while short blocks and restarts are events. Late input callbacks and slow processing are separate counters. The microphone starts with 10 ms extra buffering for calls and streaming. After a drain each affected sustained source can increase its reserve in 10 ms steps, up to 30 ms above the baseline. This can add latency. The reserve returns to its starting value after a long pause. Late Fadewire Mic transfers count USB dispatches delayed by at least the duration of a transfer.
 
 When enabled, the gate stays open for 180 ms after speech falls below its threshold. The noise reducer also holds its secondary gain through short speech detection gaps. Background noise may remain audible briefly after speech. Mute is immediate. Compare a local voice test and a call if word endings still disappear. See [Discord input sensitivity](https://support.discord.com/hc/en-us/articles/211376518-Voice-Input-Modes-101-Push-to-Talk-Voice-Activated).

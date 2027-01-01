@@ -1575,6 +1575,18 @@ const { chromium } = require("playwright"),
           )
             result.push([direction, r.width, r.height]);
         }
+        for (const reset of document.querySelectorAll(".eqhead .plain")) {
+          const r = reset.getBoundingClientRect();
+          const parent = reset.parentElement.getBoundingClientRect();
+          if (
+            reset.scrollWidth > reset.clientWidth + 1 ||
+            r.right > parent.right + 1 ||
+            (reset.nextElementSibling &&
+              r.right + 4 >
+                reset.nextElementSibling.getBoundingClientRect().left)
+          )
+            result.push([reset.id, "label clearance"]);
+        }
         for (const el of document.querySelectorAll(
           "header,.workspace,.strip,.editor,.eqtop,.caption-buttons,footer",
         )) {
@@ -1850,6 +1862,18 @@ const { chromium } = require("playwright"),
     await page.waitForFunction(() => window.padBytes === 19200);
     await page.setViewportSize({ width: 1200, height: 850 });
     await snap("pads");
+    const soundPages = page.locator(".sd-pager");
+    assert.equal(await soundPages.locator("button").count(), 2);
+    assert.equal(await soundPages.locator("[aria-current]").innerText(), "2");
+    await click('.sd-pager [data-act="page-0"]');
+    assert.ok(await page.isVisible('[data-sound="-1"]'));
+    await page.keyboard.press("PageDown");
+    assert.ok(await page.isVisible('[data-sound="1"]'));
+    assert.equal(await soundPages.locator(":focus").innerText(), "2");
+    await page.keyboard.press("PageUp");
+    assert.ok(await page.isVisible('[data-sound="-1"]'));
+    await click('.sd-pager [data-act="page-1"]');
+    assert.equal(await page.evaluate(() => window.padBytes), 19200);
     for (const width of [1200, 1150]) {
       await page.setViewportSize({ width, height: 850 });
       assert.ok(

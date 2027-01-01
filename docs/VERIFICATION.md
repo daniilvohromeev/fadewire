@@ -1,4 +1,4 @@
-# Verification for 0.14.1-alpha.52
+# Verification for 0.14.2-alpha.53
 
 Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 
@@ -46,6 +46,8 @@ On physical Windows hardware, start and stop twice with an affected microphone a
 
 ## Interface
 
+The soundboard uses direct page buttons in the side panel and a page selector in the bottom layout and larger collections. The [console fixture](../tests/console.cjs) checks focus, keyboard paging, uninterrupted playback and reset label bounds. [Routing](../tests/routing.cjs) and [recovery](../tests/recovery.cjs) check the separate application, channel, output and queue fields. The [catalog check](../tests/translations.cjs) rejects hard-coded direction symbols. User-supplied names remain intact.
+
 The test bridge supplies deterministic devices, levels, sessions and faults. The console suite covers both themes and six palettes, caption hit targets, drag and drop, EQ, independent sends and master controls. The preferences suite checks 34 × 20 px switch geometry at multiple viewport widths. The layout suite uses Chromium display factors 1, 1.25, 1.5 and 2, both languages, five key viewport sizes, a ten-channel desk and a 35% text expansion. The separate exploratory sweep covered 344 viewport sizes per language, including the 1150 px and 610 px transitions. Emulated factors cannot verify native Windows scaling.
 
 ## Performance
@@ -82,15 +84,15 @@ The direct routing fixture keeps Game as the Windows default and moves Chrome fr
 On Windows, keep a continuous source playing in Chat, change Game from PCM16 at 48 kHz to PCM24 at 44.1 kHz and back, then drag Chrome directly to Game. Check for interruption on Chat, ensure the selected device is the only one being replaced and compare Windows and USB formats in Health. Reopen OBS after changing Stream if required. The physical checks are outstanding.
 
 
-The PCM16 regression switches 48 → 16 → 48 kHz twice and checks the frame count at the 48 kHz mixer boundary. A loopback USB/IP transfer sends 160 stereo frames in ten 64-byte packets at 16 kHz. Separate tests simulate stale and missing Windows endpoint formats, a disconnected port, short packets and rollback. Browser fixtures cover preserving the selected 16 kHz setting and surfacing the underlying error on a failed change. Physical Windows validation is still required.
+The PCM16 regression switches from 48 to 16 kHz and back twice and checks the frame count at the 48 kHz mixer boundary. A loopback USB/IP transfer sends 160 stereo frames in ten 64-byte packets at 16 kHz. Separate tests simulate stale and missing Windows endpoint formats, a disconnected port, short packets and rollback. Browser fixtures cover preserving the selected 16 kHz setting and surfacing the underlying error on a failed change. Physical Windows validation is still required.
 
-The alpha 31 fixtures use fresh 24-bit Game connections, stale metadata, a failed endpoint, 24-bit samples in three- and four-byte containers, saving during an unfinished Chrome move, a simulated app restart and changed endpoint IDs. A browser page reload does not reproduce a Windows reboot. On a Windows audio PC move Chrome to Game, save PCM24 / 48 kHz, reboot Windows and test Chat → Game again while playing. Repeat with the mixer launched at sign-in and with a manual launch. Check playback24 in Health and confirm the other channels remain independent.
+The alpha 31 fixtures use fresh 24-bit Game connections, stale metadata, a failed endpoint, 24-bit samples in three- and four-byte containers, saving during an unfinished Chrome move, a simulated app restart and changed endpoint IDs. A browser page reload does not reproduce a Windows reboot. On a Windows audio PC move Chrome to Game, save PCM24 / 48 kHz, reboot Windows and test moving from Chat to Game again while playing. Repeat with the mixer launched at sign-in and with a manual launch. Check playback24 in Health and confirm the other channels remain independent.
 
 The alpha 32 regression exercises idle Game, Chat, Media and Aux with 24-bit PCM at 48 kHz, both valid container sizes, stale and absent endpoint properties, the 16-bit return path, and the guard against unrelated or changed devices. UI fixtures check a successful idle switch, rollback and error code reporting. The Windows COM setter and physical audio remain unverified on a live Windows audio system.
 
 The Windows-only regression test `format_worker_from_sta_avoids_rpc_e_changed_mode` initializes the caller as STA and reproduces RPC_E_CHANGED_MODE when the old path tries to select MTA on that same thread. It then verifies two successful calls on dedicated MTA workers and an error return while preserving the original STA. This test needs Windows but does not touch any audio device. Test Game and Chat separately on Windows with the USB devices attached, switching from PCM16 to PCM24 at 48 kHz and back.
 
-The alpha 34 tests verify a 48 kHz stereo PCM32 descriptor, a signed USB/IP sample transfer, and rejection of the wrong precision or subtype when packet sizes coincide. Browser fixtures switch Game and Chat to PCM32 and back to the original 24/16-bit settings. A simulated driver rejection preserves the previous choice. On a Windows audio PC check a live 24 → 32 → 24 bit switch at 48 kHz, the Windows endpoint format, and playback after a restart. This device test is outstanding.
+The alpha 34 tests verify a 48 kHz stereo PCM32 descriptor, a signed USB/IP sample transfer, and rejection of the wrong precision or subtype when packet sizes coincide. Browser fixtures switch Game and Chat to PCM32 and back to the original 24/16-bit settings. A simulated driver rejection preserves the previous choice. On a Windows audio PC check a live switch from 24 to 32 bits and back at 48 kHz, the Windows endpoint format, and playback after a restart. This device test is outstanding.
 
 Filter tests isolate a PCM32 / 48 kHz rejection on Game from other rates, Chat and float32. They verify persistence, removal of an encoding only when every rate was rejected, retry after a transient failure, and a per-channel reset without a USB operation. A mixed unsupported/temporary result for two PCM24 layouts stays retryable.
 

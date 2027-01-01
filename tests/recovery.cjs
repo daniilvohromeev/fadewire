@@ -85,6 +85,25 @@ module.exports = async function checkRecovery({ browser, dir, theme }) {
     await click("#health-queues summary");
     const queueTable = page.locator("#queue-report table");
     assert.match(await queueTable.textContent(), /Fadewire Mic/);
+    assert.deepEqual(await queueTable.locator("thead th").allTextContents(), [
+      "Channel",
+      "Output",
+      "Drops",
+      "Short",
+      "Restarts",
+    ]);
+    assert.ok(
+      await queueTable
+        .locator("tbody tr")
+        .evaluateAll((rows) =>
+          rows.every(
+            (r) =>
+              r.cells.length === 5 &&
+              r.cells[0].textContent &&
+              r.cells[1].textContent,
+          ),
+        ),
+    );
     await queueTable.scrollIntoViewIfNeeded();
     assert.equal(
       await queueTable.evaluate(

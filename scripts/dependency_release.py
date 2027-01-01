@@ -138,7 +138,7 @@ def notes(directory, destination):
     for name in sorted(changes):
         before = ", ".join(sorted(v for n, v in previous if n == name)) or "—"
         after = ", ".join(sorted(v for n, v in updated if n == name)) or "—"
-        lines.append(f"- `{name}` {before} → {after}")
+        lines.append(f"- `{name}` from {before} to {after}")
     if not changes:
         lines.append("Повторная публикация ранее подготовленной автоматической версии.")
     lines.extend(["", "### English", "", "Scheduled compatible Cargo dependency update. "

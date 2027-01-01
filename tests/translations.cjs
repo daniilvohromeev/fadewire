@@ -18,6 +18,12 @@ for (const [key, [ru, en]] of Object.entries(messages)) {
 }
 for (const path of fs.readdirSync("ui")) {
   const text = fs.readFileSync("ui/" + path, "utf8");
+  if (/\.(?:html|css|js)$/.test(path))
+    assert.doesNotMatch(
+      text,
+      /[\u2190-\u21ff\u27f0-\u27ff\u2039\u203a]|&(?:[lr]arr|[lr]saquo);/iu,
+      path + " uses a literal direction symbol",
+    );
   for (const m of text.matchAll(/(?:tr\("|data-i18n(?:-[a-z-]+)?=")([\w]+)"/g))
     exists(m[1]);
 }

@@ -318,10 +318,7 @@ function toggleOutputMenu(anchor, i = null) {
       "menuitem",
     );
     multi.id = "multiple-outputs";
-    if (saved.length <= 1) {
-      multi.classList.add("expand");
-      multi.insertAdjacentHTML("beforeend", icon("down", 14));
-    }
+    multi.setAttribute("aria-haspopup", "menu");
   }
   menu.onkeydown = (event) => {
     const items = [...menu.querySelectorAll("button:not(:disabled)")];

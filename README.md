@@ -14,32 +14,32 @@
 
 ## Soundboard preview
 
-[Try 0.14.1-alpha.52](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.1-alpha.52) to use the new soundboard. The new soundboard opens with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift previews a clip privately.
+[Try 0.14.2-alpha.53](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.2-alpha.53) for the updated soundboard. Each session starts with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift-click to preview a single clip privately. Select a page by number or use Page Up and Page Down.
 
 ![Soundboard in the mixer with one set of destination controls](docs/pads.png)
 
-Open **Sounds → Add** to import audio, match a Soundpad list to your files or accept a UwUpad link. [Setup and compatibility](docs/SOUNDBOARD.md) covers the optional Windows association, permissions and supported formats. [Development plan](docs/ROADMAP.md) tracks the next alpha milestones.
+Select **Add** in **Sounds** to import audio, match a Soundpad list to your files or accept a UwUpad link. [Setup and compatibility](docs/SOUNDBOARD.md) covers the optional Windows association, permissions and supported formats. [Development plan](docs/ROADMAP.md) tracks the next alpha milestones.
 
 ## Mixer controls
 
-**Settings → Appearance** puts all six palettes next to the theme switch. Expand a layout to compare its previews. **Settings → Health** shows the input, virtual channel and output for each signal. [See the interface audit](docs/DESIGN-AUDIT.md).
+**Appearance** in Settings puts all six palettes next to the theme switch. Expand a layout to compare its previews. **Health** in Settings shows the input, virtual channel and output for each signal. [See the interface audit](docs/DESIGN-AUDIT.md).
 
 ![Appearance settings with the six paired palettes](docs/appearance.png)
 
 ## While playing
 
-- **Settings → Appearance → Overlay** opens a clickable panel, console or bar above a game. Select Mini, 85%, 100% or 125%, adjust transparency and choose a corner. Assign a shortcut and optionally show it for selected fullscreen executables. The panel follows the foreground game without requesting activation. If it only appears after Alt+Tab, check **Game properties → Compatibility** for the game executable. [Windows fullscreen optimizations](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/) can allow desktop overlays. True exclusive presentation may still require borderless mode.
-- **Settings → Audio** manages remembered app assignments per local profile and microphone-driven ducking by channel and mix.
+- **Overlay** in Appearance settings opens a clickable panel, console or bar above a game. Select Mini, 85%, 100% or 125%, adjust transparency and choose a corner. Assign a shortcut and optionally show it for selected fullscreen executables. The panel follows the foreground game without requesting activation. If it only appears after Alt+Tab, check **Compatibility** in the game’s properties for the game executable. [Windows fullscreen optimizations](https://devblogs.microsoft.com/directx/demystifying-full-screen-optimizations/) can allow desktop overlays. True exclusive presentation may still require borderless mode.
+- **Audio** in Settings manages remembered app assignments per local profile and microphone-driven ducking by channel and mix.
 - **Monitor stream** replaces personal playback with a local copy of the audience mix on the main output. Use headphones to avoid feedback. The broadcast is unaffected.
 
 ![Fadewire mini console with independent audience sends](docs/overlay.png)
 
-- Open **Sounds** for favorites, folders, recent clips and search. Drag clips into folders or use their menu to remove any sound, including built-ins. Pick one of three soundboard layouts in **Settings → Appearance**. Preview locally or send to chat and stream with or without monitoring.
+- Open **Sounds** for favorites, folders, recent clips and search. Drag clips into folders or use their menu to remove any sound, including built-ins. Pick one of three soundboard layouts in **Appearance** in Settings. Preview locally or send to chat and stream with or without monitoring.
 
-- Expand **Settings → Appearance → App volume** to compare Tiles, Rows and On click. Scroll over a managed app to adjust its Windows session by two percentage points. This changes both mixes before their channel faders.
+- Expand **App volume** in Appearance settings to compare Tiles, Rows and On click. Scroll over a managed app to adjust its Windows session by two percentage points. This changes both mixes before their channel faders.
 
 - Switch profiles and devices while playing. Fadewire keeps microphone mute and attempts rollback when a change fails.
-- Open **Settings → Audio** for your main output, microphone and backup. **Appearance** controls language, scale, motion, channel rows and paired palettes. Search commands under **Shortcuts**.
+- Open **Audio** in Settings for your main output, microphone and backup. **Appearance** controls language, scale, motion, channel rows and paired palettes. Search commands under **Shortcuts**.
 - Open **Health** to inspect the signal path, queue counters and CPU usage or reconnect missing virtual devices. The copied report omits device and application names.
 
 [English guide](docs/START-EN.md) &nbsp;&nbsp; [Руководство](docs/START-RU.md) &nbsp;&nbsp; [Verification and performance](docs/VERIFICATION.md)
@@ -61,7 +61,7 @@ Click a strip name to open the inspector on the right. Only the effects list scr
 
 ## Virtual channel formats
 
-Click the format below a channel’s device or open **… → Настройки канала**. Set bit depth and sample rate separately for each virtual device. For the audience output, use **Settings → Stream → Fadewire Stream format** while streaming is enabled. Changing an attached port briefly interrupts that channel. The other channels keep their streams. All profiles share that device setting.
+Click the format below a channel’s device or choose **Настройки канала** from the channel menu. Set bit depth and sample rate separately for each virtual device. For the audience output, use **Fadewire Stream format** on the Stream tab while streaming is enabled. Changing an attached port briefly interrupts that channel. The other channels keep their streams. All profiles share that device setting.
 
 The default remains 16-bit stereo at 48 kHz. Try **24-bit PCM at 48 kHz** for a higher-resolution cable without rate conversion. The USB implementation offers PCM8/16 up to 192 kHz and PCM24/32 or float32 up to 96 kHz. DSP runs at 48 kHz in float32. Actual Windows acceptance of each format still needs hardware testing. See [supported combinations and recovery](docs/START-RU.md#формат-виртуальных-каналов).
 
@@ -75,11 +75,11 @@ Below 1150 px wide or at 610 px tall and below, the bank switches to rows. The m
 
 ## Shortcut recording
 
-Go to **Settings → Shortcuts** and click **Assign**. Press a combination or a function key. Escape cancels capture, and Delete clears a binding. MIDI settings have their own apply action.
+Go to **Shortcuts** in Settings and click **Assign**. Press a combination or a function key. Escape cancels capture, and Delete clears a binding. MIDI settings have their own apply action.
 
 ## Light and dark themes
 
-Open the gear and select **Appearance → Light** for the light console or **Dark** for the default dark console. Choose Cobalt, Copper, Cherry, Graphite & Lime, Mint or Classic. The two themes share a palette by default. Turn off **Use one palette for both themes** to save a separate palette for each theme. Changes take effect during playback and persist locally across profiles and restarts. The ribbon icon follows the palette in the title bar, tray and running window. The installer, executable and static shortcuts keep the purple Classic mark.
+In Appearance settings, choose **Light** or **Dark**. Choose Cobalt, Copper, Cherry, Graphite & Lime, Mint or Classic. The two themes share a palette by default. Turn off **Use one palette for both themes** to save a separate palette for each theme. Changes take effect during playback and persist locally across profiles and restarts. The ribbon icon follows the palette in the title bar, tray and running window. The installer, executable and static shortcuts keep the purple Classic mark.
 
 <details>
 <summary>Light console and settings</summary>
@@ -103,9 +103,9 @@ New stream configurations start with sends off. Add only the channels the audien
 
 </details>
 
-### Check Game → Stream
+### Check game audio on stream
 
-Drag Chrome to **Game**. Fadewire requests the selected virtual playback endpoint directly. Check **Health** for the selected channel, actual Windows sessions and the result of the last move.
+Drag Chrome to **Game**. Fadewire requests the selected virtual playback endpoint directly. In **Health**, compare the assigned channel and the current Windows output in the application table. The last move lists each attempt separately.
 
 OBS records **Fadewire Stream** using Audio Input Capture. Open the stream indicator to check each stage, including the personal and audience faders. The capture input appears under Windows recording devices. A browser can keep its old live stream after Windows saves a new preference. The mixer checks audio sessions and offers Undo for recent changes.
 
@@ -115,7 +115,7 @@ OBS records **Fadewire Stream** using Audio Input Capture. Open the stream indic
 
 Open the profile selector in the title bar to switch mixes. The checkmark indicates the current profile. The pencil opens the profile editor. The mixer header is the title bar. Drag an empty space or the wordmark, double-click to maximize or restore, and use the app mark or Alt+Space for the Windows system menu. The mixer adapts down to 480 × 400. Minimize keeps the window on the taskbar. Close or Alt+F4 hides the window in the tray and keeps the mix running. Left-click the icon or launch Fadewire again to restore the window. Right-click and select **Exit** to exit.
 
-**App → Start with Windows** under the gear is off by default. Choose **In tray** to launch in the tray at sign-in or **In tray with audio** to also start the last mix, including the selected microphone and enabled broadcast feeds. This per-user setting stays separate from profile imports.
+**Start with Windows** on the App tab in Settings is off by default. Choose **In tray** to launch in the tray at sign-in or **In tray with audio** to also start the last mix, including the selected microphone and enabled broadcast feeds. This per-user setting stays separate from profile imports.
 
 <details>
 <summary>Side-by-side and narrow layouts</summary>
@@ -132,7 +132,7 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 > **Windows 11 x64.** The app and outer installer lack Windows Authenticode signatures. Hardware playback, latency and system trust still need verification on a Windows PC. The embedded [USB/IP for Windows v0.9.8.1](https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1) contains Microsoft-signed driver catalogs.
 
 1. Save your work, pause USB transfers and calls, and create a restore point as [recommended upstream](https://github.com/vadimgrn/usbip-win2#install-usbip). Setup installs the bundled USB/IP components with an elevation prompt if needed. USB hubs restart during installation. Reboot after first installation. WebView2 is required.
-2. Launch Fadewire. It connects the virtual channels and starts audio with the last profile, preserving microphone mute and broadcast sends. Check **Звук включён** at the bottom left and the installed version at the bottom right. To change devices, open **Settings → Audio**, select the new device and press **Apply**.
+2. Launch Fadewire. It connects the virtual channels and starts audio with the last profile, preserving microphone mute and broadcast sends. Check **Звук включён** at the bottom left and the installed version at the bottom right. To change devices, open **Audio** in Settings, select the new device and press **Apply**.
 3. Choose **Fadewire Game** in the game or set it as the Windows output for apps using the default. Apps that play directly to hardware bypass Fadewire. Windows defaults stay under your control.
 4. Add a Chat mix for Discord and choose **Fadewire Mic** as its recording device. Turn on **Stream**, enable the broadcast icon for each desired channel and select **Fadewire Stream** as an audio input in OBS. Capture the mix once.
 
@@ -145,7 +145,7 @@ Open the profile selector in the title bar to switch mixes. The checkmark indica
 
 ## Updates from GitHub Releases
 
-Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Settings → App → Updates** to change the channel, cadence and install mode. New stable installations use the stable channel, and alpha installers track previews by default. An explicit channel choice persists. Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily and installs a verified download when you explicitly choose **Exit** from the tray. To try alpha builds, select **Stable and preview**. On the first stable upgrade, opt in again if you previously used previews. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
+Versions older than **0.8.0-alpha.14** require one manual upgrade. Open **Updates** on the App tab in Settings to change the channel, cadence and install mode. New stable installations use the stable channel, and alpha installers track previews by default. An explicit channel choice persists. Fadewire checks public [GitHub Releases](https://github.com/daniilvohromeev/fadewire/releases) daily and installs a verified download when you explicitly choose **Exit** from the tray. To try alpha builds, select **Stable and preview**. On the first stable upgrade, opt in again if you previously used previews. Closing the window keeps the mixer running. You can also choose notifications only or manual checks.
 
 The client sends no audio, device list, access token or profile to GitHub. It uses standard HTTPS requests for the public release list and assets. GitHub receives the request IP and Fadewire version. A pinned Ed25519 key authenticates the installer version, size and digest. See [update verification and release signing](docs/UPDATES.md).
 
@@ -171,7 +171,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.1-alpha.52-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.2-alpha.53-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

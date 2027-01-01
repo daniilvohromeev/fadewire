@@ -308,7 +308,7 @@ function editor() {
   <button id="drawer-device" aria-haspopup="menu" aria-expanded="false" title="${tr("chooseDevice")}">${icon(channelOutputIcon(channel), 15)}<span>${esc(hardwareSummary(channel))}</span>${icon("down", 14)}</button>
   <div class="eqhead">
     <h3>${tr("equalizer")}</h3>
-    <button class="plain" id="reset" title="${tr("resetEqualizer")}" aria-label="${tr("resetEqualizer")}">${icon("reset", 15)}</button>
+    <button class="plain" id="reset" title="${tr("resetEqualizer")}" aria-label="${tr("resetEqualizer")}">${tr("resetControl")}</button>
     <input type="checkbox" class="toggle" aria-label="${tr("enableEq")}" ${s.eq ? "checked" : ""}>
   </div>
   <select id="preset" aria-label="${tr("equalizerPreset")}">${Object.keys(
@@ -338,7 +338,7 @@ function editor() {
   </div>
   <div class="eqhead">
     <button id="fx" aria-controls="effects" aria-expanded="${effectsOpen}">${tr("processing")} ${icon("down", 15)}</button>
-    <button class="plain" id="reset-fx" aria-label="${tr("resetProcessing")}" title="${tr("resetProcessing")}">${icon("reset", 15)}</button>
+    <button class="plain" id="reset-fx" aria-label="${tr("resetProcessing")}" title="${tr("resetProcessing")}">${tr("resetControl")}</button>
   </div>
   <div class="dynamic" id="effects" role="region" aria-label="${tr("audioProcessing")}" tabindex="0" ${effectsOpen ? "" : "hidden"}>
     <label class="noise-control" title="${tr("reduceBackgroundNoiseInSpeech")}">${tr("noiseSuppression")}<input class="toggle" type="checkbox" data-noise="${channel}" ${source.denoise ? "checked" : ""}></label>

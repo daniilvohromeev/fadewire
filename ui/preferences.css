@@ -616,10 +616,6 @@ select:focus-visible {
   padding: 0 7px;
   flex-shrink: 0;
 }
-#route-feedback button[data-route-action="undoOutput"] {
-  width: 26px;
-  padding: 0;
-}
 #route-feedback button:hover {
   color: var(--brand);
 }
@@ -751,29 +747,61 @@ span.empty-tile {
   }
 }
 
-#queue-report table {
+#queue-report table,
+#route-report {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-#queue-report th,
-#queue-report td {
-  padding: 8px 3px;
-  border-bottom: 1px solid var(--line);
+:is(#queue-report, #route-report) :is(th, td) {
+  padding: 8px 5px;
+  vertical-align: top;
   overflow-wrap: anywhere;
+  text-align: left;
+}
+:is(#queue-report, #route-report) tr > :first-child {
+  padding-inline-start: 0;
+}
+:is(#queue-report, #route-report) tr > :last-child {
+  padding-inline-end: 0;
+}
+:is(#queue-report, #route-report) th {
+  font-weight: 550;
+}
+:is(#queue-report, #route-report) thead th {
+  color: var(--quiet);
+  border-bottom: 1px solid var(--line);
+}
+:is(#queue-report, #route-report) tbody td {
+  color: var(--text);
+}
+#queue-report tr > :nth-child(n + 3) {
   text-align: right;
 }
-#queue-report th {
-  font-weight: 500;
-  color: var(--quiet);
+#queue-report thead th:first-child {
+  width: 19%;
 }
-#queue-report th:first-child {
-  text-align: left;
-  width: 45%;
+#queue-report thead th:nth-child(2) {
+  width: 28%;
 }
-#queue-report tbody th {
-  color: var(--text);
+#queue-report thead th:nth-child(3) {
+  width: 15%;
+}
+#queue-report thead th:nth-child(4) {
+  width: 20%;
+}
+@media (max-width: 555px) {
+  #queue-report :is(th, td) {
+    padding-inline: 3px;
+  }
+  #queue-report thead th:nth-child(2) {
+    width: 25%;
+  }
+  #queue-report thead th:nth-child(4) {
+    width: 22%;
+  }
 }
 .fx-adjust,
 .remember-rule {

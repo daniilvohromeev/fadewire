@@ -132,7 +132,7 @@ function settingsBody(keepDraft = false) {
   ${backupActive ? `<p class="hint">${tr("usingBackup")} ${esc(display(backupActive))}</p>` : ""}
   ${liveSettings()}
   <div id="advanced"></div>
-  <div class="device-tools"><button id="sound-settings">${tr("windowsSound")}</button><button id="refresh">${icon("reset", 15)}${tr("refreshDevices")}</button></div>
+  <div class="device-tools"><button id="sound-settings">${tr("windowsSound")}</button><button id="refresh">${tr("refreshDevices")}</button></div>
   </section>
   <section id="prefs-stream" role="tabpanel" aria-labelledby="tab-stream">
   ${

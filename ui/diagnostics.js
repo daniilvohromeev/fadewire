@@ -8,7 +8,7 @@ let diagnosticTimer,
   reportText = "";
 function diagnosticsMarkup() {
   return `<div class="health-actions">
-    <button id="recover" class="primary">${icon("reset", 15)}${tr("repair")}</button>
+    <button id="recover" class="primary">${tr("repair")}</button>
     <button id="copy-health">${tr("copyHealth")}</button>
   </div>
   <p class="hint">${tr("repairHint")}</p>
@@ -213,10 +213,7 @@ function showDiagnostics(d) {
             return c ? channelBadge(c) : display(id);
           })
           .join(", ") || tr("waitingPlayback");
-      return line(
-        app.name + " → " + channelBadge(target),
-        tr("activeNow") + " " + actual,
-      );
+      return `<tr><th scope="row">${esc(app.name)}</th><td>${esc(channelBadge(target))}</td><td>${esc(actual)}</td></tr>`;
     })
     .join("");
   const lastMove = lastMoveTrace?.attempts
@@ -231,9 +228,9 @@ function showDiagnostics(d) {
         idle: "waitingPlayback",
         connected: step.usbSignal ? "audioDetected" : "routeOpen",
       }[step.stage];
-      return slotLabel(step.port) + " " + tr(status);
+      return line(slotLabel(step.port), tr(status));
     })
-    .join(" → ");
+    .join("");
   const conflicts = summary.ports
     .filter(({ slot }) => formatConflict(slot))
     .map(({ slot }) =>
@@ -282,12 +279,12 @@ function showDiagnostics(d) {
               ? "OBS WAV"
               : "Fadewire Stream";
       const source = profile().channels[q.index]?.name || "—";
-      return `<tr><th scope="row">${esc(source)} → ${esc(dest)}</th><td>${q.drops ?? 0}</td><td>${q.shortages}</td><td>${q.restarts}</td></tr>`;
+      return `<tr><th scope="row">${esc(source)}</th><td>${esc(dest)}</td><td>${q.drops ?? 0}</td><td>${q.shortages}</td><td>${q.restarts}</td></tr>`;
     }),
   );
   $("#health-queues").hidden = !rows.length;
   $("#queue-report").innerHTML =
-    `<table><thead><tr>${["queueRoute", "queueDrops", "queueShort", "queueRefill"].map((key) => `<th scope="col">${tr(key)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table><p class="hint">${tr("queueLegend")}</p>`;
+    `<table><thead><tr>${["virtualDevice", "outputName", "queueDrops", "queueShort", "queueRefill"].map((key) => `<th scope="col">${tr(key)}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table><p class="hint">${tr("queueLegend")}</p>`;
   const alert =
     conflicts ||
     missingPorts().length ||
@@ -306,8 +303,13 @@ function showDiagnostics(d) {
     ${d.exact_outputs ? line(tr("nativeMixOutputs"), d.exact_outputs) : ""}
     ${!d.running || activeGraph?.monitor !== routes().monitor ? line(tr("mainOutput"), display(routes().monitor) || "—") : ""}
     ${conflicts ? `<h3>${tr("windowsFormatMismatch")}</h3>${conflicts}` : ""}
-    ${lastMove ? line(tr("lastTransfer"), lastMove) : ""}
-    ${assignments ? `<h3>${tr("applicationRoutes")}</h3>${assignments}` : ""}
+    ${lastMove ? `<h3>${tr("lastTransfer")}</h3>${lastMove}` : ""}
+    ${
+      assignments
+        ? `<h3 id="routes-heading">${tr("applicationRoutes")}</h3>
+      <table id="route-report" aria-labelledby="routes-heading"><thead><tr>${["routeApp", "routeTarget", "routeActual"].map((key) => `<th scope="col">${tr(key)}</th>`).join("")}</tr></thead><tbody>${assignments}</tbody></table>`
+        : ""
+    }
     <h3 class="signal-heading">${tr("signalPath")} <small>DSP 48 ${tr("khz")}</small></h3>${path}
     ${outside.length ? line(tr("outsideMix"), outside.map((a) => a.name).join(", ")) : ""}
     <h3>${tr("performance")}</h3>
@@ -333,8 +335,8 @@ function showDiagnostics(d) {
 // Stream is a capture endpoint. A connected device, a client reading packets
 // and actual audio are three different states. Never infer one from another.
 function streamProbe() {
-  return `<section id="stream-probe" aria-label="Fadewire Game → Fadewire Stream">
-    <strong>Fadewire Game → Stream</strong>
+  return `<section id="stream-probe" aria-labelledby="probe-title">
+    <strong id="probe-title">${tr("gameProbeTitle")}</strong>
     <div><span>Fadewire Game</span><b id="flow-game">—</b></div>
     <div><span>${tr("personalMix")}</span><b id="flow-monitor">—</b></div>
     <div><span>${tr("gameSend")}</span><button id="game-send" aria-label="${tr("gameSend")}" role="switch" aria-checked="${!mix().buses[1].muted[0]}">${tr(mix().buses[1].muted[0] ? "sendDisabled" : "sendEnabled")}</button></div>

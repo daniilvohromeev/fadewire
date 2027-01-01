@@ -476,12 +476,10 @@ const soundboard = (() => {
     star: "M12 2.8l2.86 5.79 6.4.94-4.63 4.5 1.09 6.38L12 17.4l-5.72 3 1.09-6.37-4.63-4.5 6.4-.94Z",
     folder:
       "M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm0 3h18",
-    recent: "M3 5v5h5m-5 0a9 9 0 1 1 .8 6M12 7v5l3 2",
+    recent: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM12 7v5l4 2",
     search: "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6",
-    send: "M21 3 9.4 14.6M21 3l-7.5 18-4.1-6.4L3 10.5Z",
-    both: "M3 15v-3a8 8 0 0 1 15-4M3 13h4v7H5a2 2 0 0 1-2-2ZM21 10l-3.7 11-2.1-4.8-4.8-2.1ZM15 16l6-6",
-    next: "M9 5l7 7-7 7",
-    prev: "m15 5-7 7 7 7",
+    send: "M9 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7ZM2 20v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4a3.6 3.6 0 0 1 0 7m2 3a5 5 0 0 1 4 5v1",
+    both: "M3 15v-3a9 9 0 0 1 18 0v3M3 12h4v8H5a2 2 0 0 1-2-2ZM21 12h-4v8h2a2 2 0 0 0 2-2ZM10 14h4m-2-2v4",
     stop: "M5 5h14v14H5Z",
     create:
       "M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7ZM9 13h6m-3-3v6",
@@ -664,6 +662,35 @@ const soundboard = (() => {
     )
       draw(true);
   }).observe(root);
+  function pageControl(count) {
+    const label = tr("sdPageLabel");
+    const pages = Array.from({ length: count }, (_, i) =>
+      tr("sdPage")
+        .replace("{0}", i + 1)
+        .replace("{1}", count),
+    );
+    if (view === 1 && count <= 5)
+      return `<nav class="sd-pager" aria-label="${label}">${pages
+        .map((title, i) =>
+          HTML(
+            "page-" + i,
+            i + 1,
+            "",
+            `aria-label="${label} ${title}" ${page === i ? 'aria-current="page"' : ""}`,
+          ),
+        )
+        .join("")}</nav>`;
+    return `<div class="sd-pager"><select class="picker" aria-label="${label}">${pickerOptions(options(pages, page))}</select></div>`;
+  }
+  function changePage(next) {
+    const count = Math.ceil(list().length / pageSize());
+    if (view === 2 || count < 2) return;
+    page = (next + count) % count;
+    draw();
+    q('.sd-pager :is([aria-current="page"],select)')?.focus({
+      preventScroll: true,
+    });
+  }
   function listBody() {
     const data = list(),
       per = pageSize();
@@ -671,17 +698,7 @@ const soundboard = (() => {
     const many = Math.max(1, Math.ceil(data.length / per));
     page = Math.min(page, many - 1);
     const part = view === 2 ? data : data.slice(page * per, (page + 1) * per);
-    const pager =
-      many > 1 && view !== 2
-        ? `<div class="sd-pager">${tag("prev", "prev", "tiny", tr("sdPrevious"))}${tr(
-            "sdPage",
-          )
-            .replace("{0}", page + 1)
-            .replace(
-              "{1}",
-              many,
-            )}${tag("next", "next", "tiny", tr("sdNext"))}</div>`
-        : "";
+    const pager = many > 1 && view !== 2 ? pageControl(many) : "";
     const body =
       part.map(view === 2 ? row : tile).join("") ||
       `<div class="sd-empty">${tr("sdEmpty")}${!db.length && removed.size ? HTML("restore", tr("sdRestore"), "listen") : ""}</div>`;
@@ -1222,11 +1239,7 @@ const soundboard = (() => {
       if (v === "list") return window.padImport?.list();
       if (v === "uwupad") return window.padImport?.uwupad();
     }
-    if (action === "next" || action === "prev") {
-      const count = Math.ceil(list().length / pageSize());
-      page = (page + count + (action === "next" ? 1 : -1)) % count;
-      draw();
-    }
+    if (action === "page") changePage(+v);
   });
   root.addEventListener("input", (e) => {
     const a = e.target;
@@ -1246,6 +1259,7 @@ const soundboard = (() => {
     }
   });
   root.addEventListener("change", (e) => {
+    if (e.target.matches(".sd-pager select")) changePage(+e.target.value);
     if (e.target.dataset.gain) saveBank();
   });
   // External imports share the local decoder, duration cap and data store.
@@ -1334,6 +1348,7 @@ const soundboard = (() => {
         e.repeat
       )
         return;
+      if (e.target.matches(".sd-pager select")) return;
       if (drag) {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -1354,6 +1369,11 @@ const soundboard = (() => {
         return;
       }
       if (e.target.matches("input,select,textarea") || menu) return;
+      if (q(".sd-pager") && (e.key === "PageDown" || e.key === "PageUp")) {
+        e.preventDefault();
+        changePage(page + (e.key === "PageDown" ? 1 : -1));
+        return;
+      }
       if (e.key === "/") {
         e.preventDefault();
         q(".sd-search input").focus();

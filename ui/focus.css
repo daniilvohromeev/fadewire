@@ -324,9 +324,11 @@ body {
   background: none;
   color: var(--quiet);
   padding: 0;
-  width: 29px;
   min-height: 29px;
   flex-shrink: 0;
+}
+.drawer-head button {
+  width: 29px;
 }
 #drawer-device {
   width: 100%;
@@ -352,6 +354,8 @@ body {
 }
 .eqhead .plain {
   margin-left: auto;
+  font-size: 12px;
+  padding-inline: 6px;
 }
 #fx {
   padding: 0;
@@ -364,8 +368,8 @@ body {
 #fx svg {
   transition: transform 150ms;
 }
-#fx[aria-expanded="false"] svg {
-  transform: rotate(-90deg);
+#fx[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 .editor #preset {
   width: 100%;
