@@ -395,11 +395,6 @@
   flex-direction: column;
   inset: 30px 8px auto;
   gap: 2px;
-  mask-image: repeating-linear-gradient(
-    to right,
-    #000 0 5px,
-    transparent 5px 7px
-  );
 }
 .desk.rows .channel .lane .meter b {
   width: 100%;
@@ -407,9 +402,8 @@
 }
 .rows .channel .meter i {
   height: 100%;
-  width: var(--peak, 0%);
+  width: 100%;
   left: 0;
-  transition-property: width;
 }
 .desk.rows .channel .console-body .link {
   top: 50%;

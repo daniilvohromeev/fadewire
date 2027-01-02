@@ -38,6 +38,7 @@ let state,
   signature = "",
   drag = null,
   peaks = [],
+  masters = [],
   lastIcon = "";
 const tr = (k) => messages[k][state.locale === "ru" ? 0 : 1];
 const pct = (x) => Math.max(0, Math.min(100, Math.round(x)));
@@ -196,7 +197,10 @@ function show(next) {
     signature = key;
     setup();
   }
-  if (!state.running) peaks = [];
+  if (!state.running) {
+    peaks = [];
+    masters = [];
+  }
   document.body.classList.toggle("stopped", !state.running);
   for (const a of ["me", "live", "listen", "duck", "mic"]) {
     const b = button(a);
@@ -275,7 +279,7 @@ function draw() {
     const values = peaks[side] || [];
     const x = i
       ? Math.max(values[(i - 1) * 2] || 0, values[(i - 1) * 2 + 1] || 0)
-      : Math.max(0, ...values.slice(0, -2));
+      : Math.max(0, ...(masters[side] ?? values.slice(0, -2)));
     const amount = pct(100 + (20 * Math.log10(x || 1e-6) * 100) / 48);
     if (lane.amount !== amount) {
       lane.amount = amount;
@@ -308,6 +312,7 @@ bus.onmessage = ({ data }) => {
   if (data.kind === "state") receive(data);
   if (data.kind === "peaks" && state) {
     peaks = data.peaks || [];
+    masters = data.masters || [];
     draw();
     button("duck").classList.toggle("active", !!data.ducking);
   }

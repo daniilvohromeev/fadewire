@@ -2,7 +2,7 @@
 
 ## Install or update
 
-This is a soundboard preview. Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
+This preview includes the live EQ spectrum, stereo peak meters and soundboard. Save work and finish transfers to USB devices before the first installation. The setup includes USB/IP for Windows 0.9.8.1. Installing that component requires elevation and may briefly disconnect USB devices. Reboot after the first installation. The driver catalogs carry Microsoft signatures. Fadewire and its outer setup do not yet have Windows Authenticode signatures.
 
 In Settings, open Updates under App to check GitHub, choose stable or preview releases and set when to install. New alpha installations track previews by default. A saved channel choice takes priority. Switching to Stable only never downgrades the installed version. The update mode and interval are preserved. Fadewire verifies the Ed25519 signature, version, byte count and hash. Close hides the mixer in the tray. Choose Exit in the tray to install a pending automatic update. Automatic updates leave the shared driver alone.
 
@@ -34,6 +34,14 @@ The App assignments section in Audio settings remembers successful moves per pro
 Under Auto ducking in Audio settings, select program channels and mixes, threshold, reduction and release. A processed mic signal over the threshold lowers the selected audio. There is a 240 ms hold before release. Global mic mute disables the trigger. Soundboard clips do not trigger it.
 
 With Stream running, choose Monitor stream in the footer, overlay or Stream settings. Use headphones to avoid feedback. At least one channel must use the main output. The main output plays a local copy of the audience mix, including the mic and pads if sent. Other personal outputs go quiet. This does not include downstream OBS filters or sources. Click again to return to personal playback. Restarting audio resets monitoring.
+
+## Reading the meters and EQ
+
+Choose a channel name to open its inspector. The 44 bars show frequency content after processing and before the personal and broadcast faders. The line and ten handles show the combined response of the filters. The dB labels apply to the curve. Closing the inspector or hiding the window pauses spectrum analysis.
+
+Each send shows left and right peaks after its fader. The small peak mark stays up briefly as the level falls. The two master meters show program sums before the microphone and pads are added. When a mix uses several physical destinations, each side displays the highest peak across those outputs.
+
+Choose reduced motion in Appearance to skip spatial transitions and sample the meters less often. The Windows reduced motion preference also applies.
 
 ## Master output
 

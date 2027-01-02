@@ -424,6 +424,33 @@ module.exports = async (page, options = {}) => {
             };
           if (key === "status")
             return {
+              // Static audio fixture only; production values come from Rust.
+              master_peaks: args.meters
+                ? [
+                    [0.38, 0.31],
+                    [0.18, 0.12],
+                  ]
+                : [
+                    [0, 0],
+                    [0, 0],
+                  ],
+              spectrum:
+                args.meters && args.spectrumSlot
+                  ? {
+                      slot: args.spectrumSlot,
+                      bins: Array.from(
+                        { length: 44 },
+                        (_, i) =>
+                          0.12 +
+                          0.09 * Math.sin(i * 0.65) ** 2 +
+                          0.47 *
+                            Math.exp(
+                              -((i - 12 - args.spectrumSlot * 2) ** 2) / 48,
+                            ) +
+                          0.22 * Math.exp(-((i - 29) ** 2) / 72),
+                      ),
+                    }
+                  : null,
               pad_id: window.padId || 0,
               playing: !!window.padPlaying,
               pad_progress: window.padPlaying ? 0.35 : 1,

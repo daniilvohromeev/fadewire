@@ -1,4 +1,12 @@
-# Verification for 0.14.2-alpha.53
+# Verification for 0.14.3-alpha.54
+
+## Live spectrum and metering
+
+Rust tests use stereo tones from 55 Hz to 16 kHz, a 6 dB filter change, bypass, phase-inverted and one-sided signals, silence, invalid samples and rapid microphone mute. A full analysis queue must leave every delivered audio sample unchanged. Tests also cover output summation, mirrored devices and excluding voice from the program master.
+
+Run `cargo test --locked audio::` and `node tests/signal.cjs`. The console suite includes the browser check. It checks slot changes, stereo peak holds, stale data removal, microphone mute, tray and dialog suspension, reduced motion and microphone visibility while the soundboard gives its width back to the inspector. The browser bridge supplies isolated test data.
+
+On a Windows desktop, send audio to Game and compare it with Chat in the inspector. Change the EQ while listening, check each send and master, then try global microphone mute and tray restore. Check long sessions, CPU usage, live hardware latency and WebView2 scaling on the target machine.
 
 Versions 0.9 to 0.13 are cumulative. Alpha 44 replaces the application mark with a ribbon that follows the active palette. The console tests check the title bar and favicon, native RGBA payloads across the six palettes in both themes and system menu access. Check the tray, taskbar, Start shortcut and setup icon at multiple display scales on Windows. The installed USB/IP package is unchanged.
 

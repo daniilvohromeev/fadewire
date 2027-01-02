@@ -139,6 +139,7 @@ const mini = (() => {
       bus?.postMessage({
         kind: "peaks",
         peaks: status.peaks,
+        masters: status.master_peaks,
         ducking: status.ducking,
       });
   }

@@ -275,7 +275,6 @@ function syncLayout() {
   p.mix.chat = chat > 0 ? chat : null;
   if (!p.mix.chat) for (const b of p.mix.buses) b.balance = 0;
   channel = Math.min(channel, names.length - 1);
-  fade = fill(names.length * 4, 0);
   maps = [];
   for (const side of [0, 1])
     for (const [i, n] of [...names, tr("master")].entries())

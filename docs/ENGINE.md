@@ -73,6 +73,14 @@ The frontend sends slot IDs and processing settings with each gain or filter upd
 
 Changing the spatial amount ramps the mix over 240 input frames. Adjusting the angle updates the KEMAR responses. Echo cancellation uses a preallocated reference queue and resets its adaptive state on delay changes. Unit tests compare impulse responses at different angles, measure stationary noise with processing enabled and bypassed, and check echo delay against the reference rate. Listening tests on Windows remain necessary.
 
+## Live spectrum and stereo peaks
+
+[The native analyser](../src/audio/spectrum.rs) receives 48 kHz stereo frames from the selected input after its processor, before the two sends and before injecting pads on the microphone path. Global mic mute revokes that request. Each input has one bounded, preallocated single-producer queue. The callback never waits for the UI, takes an analyser lock or computes an FFT. When full, the queue drops visual samples independently of audio delivery.
+
+The asynchronous status command consumes at most 8192 queued frames per poll. A Hann window feeds a complex FFT with left and right packed into the real and imaginary inputs. Combining powers at opposite frequency bins preserves phase-opposed stereo. The UI receives only the slot ID and 44 normalized heights on a logarithmic 20 Hz to 20 kHz axis. A slot change discards previous samples. Capture expires after 250 ms without a renewed request. The UI omits the slot when the inspector is closed, obscured or hidden.
+
+Program master meters measure each physical or virtual mix after strip gains and ducking, before microphone addition, soundboard output and final limiting. For mirrored destinations the display takes the maximum of each stereo side. The two original per-source peak arrays keep their channel ordering for the overlay.
+
 ## Window and session lifecycle
 
 Windows sign-in is opt-in. The app reads back its own per-user registration and accepts only its current executable with a fixed tray or audio flag. Closing the main window keeps Tauri, audio and virtual ports alive. The single-instance plugin sends subsequent manual launches to the existing window. The tray exit action ends the process. Uninstall removes the login entry.

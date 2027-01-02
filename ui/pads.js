@@ -766,6 +766,7 @@ const soundboard = (() => {
     if (!record(current)) current = db[0].id;
     if (!playing) return;
     const bar = q(".sd-progress");
+    mixerMotion.playing(token);
     bar.style.setProperty(
       "--pos",
       (elapsed / (record(current) || db[0]).len) * 100 + "%",

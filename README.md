@@ -7,14 +7,20 @@
     &nbsp;&nbsp;&nbsp; <a href="docs/ENGINE.md">Audio engine</a>
     &nbsp;&nbsp;&nbsp; <a href="docs/ROADMAP.md">Roadmap</a>
   </p>
-  <img src="docs/mixer.png" alt="Fadewire mixing console with application tiles, paired personal and audience faders and a ten-band parametric EQ" />
+  <img src="docs/mixer.png" alt="Fadewire mixing console with application tiles, paired stereo meters and a live spectrum behind a ten-band parametric EQ" />
   <br/>
   <sub>Actual desktop interface with simulated devices and levels. The interface supports English and Russian.</sub>
 </div>
 
-## Soundboard preview
+## Live meters and EQ preview
 
-[Try 0.14.2-alpha.53](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.2-alpha.53) for the updated soundboard. Each session starts with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift-click to preview a single clip privately. Select a page by number or use Page Up and Page Down.
+[Try 0.14.3-alpha.54 for Windows x64](https://github.com/daniilvohromeev/fadewire/releases/tag/v0.14.3-alpha.54). Choose a channel name to see its live spectrum under the ten-band EQ curve. The bars show the signal after processing and before either fader. The curve shows what the filters do. Adjust a band or switch channels to compare them.
+
+Each send and master has a stereo meter. The short mark holds a recent peak while the level falls. The existing reduced motion setting also covers channel, EQ, device menu and soundboard transitions.
+
+## Soundboard
+
+Each session starts with local playback selected. Pick who hears the next sound once, then use a pad or number key. Shift-click to preview a single clip privately. Select a page by number or use Page Up and Page Down.
 
 ![Soundboard in the mixer with one set of destination controls](docs/pads.png)
 
@@ -171,7 +177,7 @@ Use stable Rust, MSVC C++ build tools, Windows SDK, WebView2, Python 3 and NSIS 
 ./scripts/windows-release.ps1
 ```
 
-The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.2-alpha.53-Setup-x64.exe`. Build inputs stay in the staging directory.
+The script tests the mixer, downloads and verifies the pinned upstream installer, builds the Windows executable and checks the compressed setup. The installation artifact is `target/dist/Fadewire-0.14.3-alpha.54-Setup-x64.exe`. Build inputs stay in the staging directory.
 
 | Project guide | Contents |
 | --- | --- |

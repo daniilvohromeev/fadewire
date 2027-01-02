@@ -145,7 +145,7 @@ async function setChannelDevice(i, ids) {
 
 let outputAnchor = null;
 function closeOutputMenu() {
-  $("#output-menu")?.remove();
+  mixerMotion.menu($("#output-menu"), outputAnchor, false);
   outputAnchor?.setAttribute("aria-expanded", "false");
   outputAnchor = null;
 }
@@ -266,6 +266,7 @@ function toggleOutputMenu(anchor, i = null) {
 
   function reveal() {
     placeOutputMenu(menu, anchor);
+    mixerMotion.menu(menu, anchor, true);
     const first =
       menu.querySelector("[aria-checked=true]") ||
       menu.querySelector("button:not(:disabled)");

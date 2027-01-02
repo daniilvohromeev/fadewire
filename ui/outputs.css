@@ -116,7 +116,7 @@
   visibility: hidden;
 }
 
-#output-menu {
+:is(#output-menu, .retiring-output) {
   position: fixed;
   z-index: 50;
   width: min(262px, calc(100vw - 12px));
@@ -139,7 +139,7 @@
   margin-bottom: 5px;
   color: var(--quiet);
 }
-#output-menu button {
+:is(#output-menu, .retiring-output) button {
   display: flex;
   width: 100%;
   justify-content: flex-start;
@@ -155,21 +155,21 @@
   border-radius: 6px;
   outline-offset: -2px;
 }
-#output-menu button + button {
+:is(#output-menu, .retiring-output) button + button {
   margin-top: 2px;
 }
-#output-menu button:hover {
+:is(#output-menu, .retiring-output) button:hover {
   background: var(--raised);
   color: var(--text);
 }
-#output-menu button[aria-checked="true"] {
+:is(#output-menu, .retiring-output) button[aria-checked="true"] {
   background: color-mix(in srgb, var(--brand) 10%, var(--panel));
   color: color-mix(in srgb, var(--brand) 80%, var(--text));
 }
-#output-menu button svg:last-child {
+:is(#output-menu, .retiring-output) button svg:last-child {
   margin-left: auto;
 }
-#output-menu small {
+:is(#output-menu, .retiring-output) small {
   display: block;
   color: var(--quiet);
   font-size: 11.5px;
@@ -202,40 +202,40 @@
 .output-heading {
   overflow-wrap: anywhere;
 }
-#output-menu :is(#multiple-outputs, #apply-outputs) {
+:is(#output-menu, .retiring-output) :is(#multiple-outputs, #apply-outputs) {
   border-top: 1px solid var(--line);
   margin-top: 5px;
   color: color-mix(in srgb, var(--brand) 80%, var(--text));
 }
-#output-menu #apply-outputs {
+:is(#output-menu, .retiring-output) #apply-outputs {
   position: sticky;
   bottom: 0;
   justify-content: center;
   color: var(--on-primary);
   background: var(--brand);
 }
-#output-menu #apply-outputs:not(:disabled):hover {
+:is(#output-menu, .retiring-output) #apply-outputs:not(:disabled):hover {
   background: var(--primary-hover);
 }
-#output-menu:has(#apply-outputs) {
+:is(#output-menu, .retiring-output):has(#apply-outputs) {
   scroll-padding-bottom: 42px;
 }
-#output-menu.compact {
+:is(#output-menu, .retiring-output).compact {
   padding: 4px;
 }
-#output-menu.compact .output-heading {
+:is(#output-menu, .retiring-output).compact .output-heading {
   display: none;
 }
-#output-menu.compact button {
+:is(#output-menu, .retiring-output).compact button {
   min-height: 29px;
   padding: 5px 8px;
   font-size: 12px;
 }
-#output-menu.compact button small {
+:is(#output-menu, .retiring-output).compact button small {
   display: inline;
   margin-left: 6px;
   font-size: 11px;
 }
-#output-menu.compact button + button {
+:is(#output-menu, .retiring-output).compact button + button {
   margin-top: 1px;
 }

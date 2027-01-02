@@ -1,4 +1,5 @@
 mod hardware;
+mod spectrum;
 use hardware::{Callback, Hardware};
 pub mod health;
 use crate::{bridge, dsp::*, spatial::Renderer};
@@ -39,6 +40,8 @@ struct Shared {
     clip: bridge::TestClip,
 
     peaks: [Vec<AtomicU32>; 2],
+    master_peaks: [[AtomicU32; 2]; 2],
+    spectrum: spectrum::Tap,
     mic: usize,
     has_mic: bool,
     echo_reference: bool,
@@ -158,6 +161,9 @@ impl Compiled {
 pub struct Status {
     ducking: bool,
     peaks: [Vec<f32>; 2],
+    master_peaks: [Frame; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    spectrum: Option<spectrum::Reading>,
 
     playing: bool,
     pad_id: u32,
@@ -350,6 +356,19 @@ fn mixer(
 ) -> impl FnMut(&mut [f32]) + Send + 'static {
     output_mixer(channels, bus, taps, shared, reference, 0)
 }
+// Every device has its own post-fader mix. Max across sinks avoids
+// double-counting mirrored channels. Mic and pads bypass the master.
+fn program_peaks(data: &[f32], channels: usize, meters: &[AtomicU32; 2]) {
+    let mut peak = [0_f32; 2];
+    for frame in data.chunks_exact(channels) {
+        peak[0] = peak[0].max(frame[0].abs());
+        peak[1] = peak[1].max(frame[1 % channels].abs());
+    }
+    for (out, level) in meters.iter().zip(peak) {
+        out.fetch_max(level.to_bits(), Relaxed);
+    }
+}
+
 fn output_mixer(
     channels: usize,
     bus: usize,
@@ -393,8 +412,14 @@ fn output_mixer(
         peaks.fill(0.);
         data.fill(0.);
         let frames = data.len() / channels;
+        // The graph builder orders program sources first and the mic last.
+        let mut measure = bus != 2;
         for t in &mut taps {
             let n = t.index;
+            if measure && n == shared.mic {
+                program_peaks(data, channels, &shared.master_peaks[side]);
+                measure = false;
+            }
             if t.preview && !listening {
                 if t.ready || t.rx.slots() > 0 {
                     if let Ok(stale) = t.rx.read_chunk(t.rx.slots()) {
@@ -498,6 +523,9 @@ fn output_mixer(
                 t.reset();
             }
         }
+        if measure {
+            program_peaks(data, channels, &shared.master_peaks[side]);
+        }
         if monitor_rate != 0 && bus == 0 {
             shared.pads.monitor(data, channels, monitor_rate, listening);
         }
@@ -546,6 +574,7 @@ impl Sink {
 }
 struct ChannelInput {
     i: usize,
+    spectrum: spectrum::Feed,
     tx: Vec<Sink>,
     shared: Arc<Shared>,
     proc: Processor,
@@ -591,6 +620,11 @@ impl ChannelInput {
         let preview = self.shared.listening.load(Relaxed);
         let mut voice_peak = 0f32;
         let mut mic_peaks = [0.0f32; 2];
+        let mut spectrum = if is_mic && control.mic_off {
+            None
+        } else {
+            self.spectrum.writer(&self.shared.spectrum)
+        };
         let mut pad = self.shared.pads.reader();
         for frame in data.chunks_exact(channels) {
             while self.phase < 1. {
@@ -613,6 +647,11 @@ impl ChannelInput {
                     x = v.run(x);
                 }
                 let mut y = self.proc.run(x, &control.filters[self.i]);
+                // One pre-send measurement per source, after the real 48 kHz
+                // processors. Pad playback is never part of the mic spectrum.
+                if let Some(write) = &mut spectrum {
+                    write(y);
+                }
                 let mut stream_frame = y;
                 if is_mic {
                     // Detect the processed mic before the soundboard and faders.
@@ -818,6 +857,8 @@ impl Engine {
                     .any(|(bus, name, _)| *bus == 0 && name == &r.monitor),
             clip: Default::default(),
 
+            master_peaks: Default::default(),
+            spectrum: Default::default(),
             peaks: std::array::from_fn(|_| {
                 (0..(plan.mic + 1) * 2).map(|_| AtomicU32::new(0)).collect()
             }),
@@ -935,6 +976,7 @@ impl Engine {
         }
         for ((i, src, rate, count), tx) in sources.into_iter().zip(sinks) {
             let input = ChannelInput {
+                spectrum: shared.spectrum.attach(r.channels[i].slot),
                 i,
                 tx,
                 shared: shared.clone(),
@@ -988,6 +1030,9 @@ impl Engine {
             };
             s.pads.restrict(s.pad_routes(&next));
             s.mix.store(Arc::new(next));
+            if m.mic_off {
+                s.spectrum.suspend(usb::MIC);
+            }
         }
         Ok(())
     }
@@ -1060,15 +1105,26 @@ impl Engine {
         }
         Ok(shared.clip.take().unwrap_or_default())
     }
-    pub fn status(&self, meters: bool) -> Response<Status> {
-        let active = self.active.lock().map_err(err)?;
-        let Some(s) = active.as_ref() else {
+    pub fn status(&self, meters: bool, spectrum_slot: Option<u32>) -> Response<Status> {
+        // Only clone the graph handle under the control lock. The FFT runs
+        // on the async command worker, never on a sound-device callback.
+        let active = self.active.lock().map_err(err)?.clone();
+        let Some(s) = active else {
             return Ok(Status::default());
         };
         let (pad_id, pad_progress) = s.pads.status();
         Ok(Status {
             ducking: s.mix.load().duck.is_some()
                 && s.epoch.elapsed().as_millis() < s.hold_until.load(Relaxed) as u128,
+            spectrum: s.spectrum.read(spectrum_slot.filter(|&slot| {
+                meters && (slot != usb::MIC || (s.has_mic && !s.mix.load().mic_off))
+            })),
+            master_peaks: std::array::from_fn(|bus| {
+                std::array::from_fn(|k| {
+                    let peak = s.master_peaks[bus][k].swap(0, Relaxed);
+                    if meters { f32::from_bits(peak) } else { 0. }
+                })
+            }),
             peaks: std::array::from_fn(|b| {
                 if !meters {
                     for peak in &s.peaks[b] {
@@ -1103,6 +1159,8 @@ mod tests {
             mix: ArcSwap::from_pointee(Compiled::new(&crate::dsp::tests::mix())),
             clip: Default::default(),
 
+            master_peaks: Default::default(),
+            spectrum: Default::default(),
             peaks: std::array::from_fn(|_| (0..12).map(|_| AtomicU32::new(0)).collect()),
             mic: 4,
             has_mic: true,
@@ -1147,6 +1205,7 @@ mod tests {
         let (personal, mut phones) = RingBuffer::new(2048);
         let (stream, mut audience) = RingBuffer::new(2048);
         let mut input = ChannelInput {
+            spectrum: shared.spectrum.attach(1),
             i: 0,
             tx: vec![
                 Sink {
@@ -1191,7 +1250,9 @@ mod tests {
     fn resampling_before_voice() {
         for rate in [32000, 44100, 48000, 96000] {
             let (tx, rx) = RingBuffer::new(5000);
+            let shared = state();
             let mut input = ChannelInput {
+                spectrum: shared.spectrum.attach(5),
                 i: 4,
                 tx: vec![Sink {
                     stats: Default::default(),
@@ -1201,7 +1262,7 @@ mod tests {
                     preview: false,
                     broadcast: false,
                 }],
-                shared: state(),
+                shared,
                 proc: Processor::default(),
                 voice: Some(crate::voice::Voice::new()),
                 echo: None,
@@ -1220,6 +1281,7 @@ mod tests {
         let (tx, mut rx) = RingBuffer::new(16);
         let (tx2, mut rx2) = RingBuffer::new(16);
         let mut input = ChannelInput {
+            spectrum: shared.spectrum.attach(5),
             i: 4,
             tx: vec![tx, tx2]
                 .into_iter()
@@ -1297,6 +1359,7 @@ mod tests {
         let (mic, receive) = RingBuffer::new(8192);
         let (obs, broadcast) = RingBuffer::new(8192);
         let mut source = ChannelInput {
+            spectrum: shared.spectrum.attach(5),
             i: 4,
             tx: vec![mic, obs]
                 .into_iter()
@@ -1543,6 +1606,7 @@ mod tests {
                 outputs.push(mixer(2, bus, vec![tap], shared.clone(), None));
             }
             let mut source = ChannelInput {
+                spectrum: shared.spectrum.attach(5),
                 i: 4,
                 shared: shared.clone(),
                 tx: sends,
@@ -1666,6 +1730,7 @@ mod tests {
             let shared = state();
             let (queue, rx) = RingBuffer::new(QUEUE_FRAMES);
             let mut input = ChannelInput {
+                spectrum: shared.spectrum.attach(1),
                 i: 0,
                 tx: vec![Sink {
                     stats: Default::default(),
@@ -1793,6 +1858,7 @@ mod tests {
         *engine.active.lock().unwrap() = Some(shared.clone());
         let (queue, rx) = RingBuffer::new(32768);
         let source = ChannelInput {
+            spectrum: shared.spectrum.attach(i as u32 + 1),
             i,
             shared,
             proc: Processor::default(),
@@ -1817,6 +1883,153 @@ mod tests {
         };
         (engine, source, rx)
     }
+    #[test]
+    fn eq_spectrum_follows_real_filters_and_ignores_fader_level() {
+        let (engine, mut input, _rx) = live_channel(0);
+        let tone: Vec<f32> = (0..8192)
+            .flat_map(|i| {
+                let x = 0.1 * (std::f32::consts::TAU * 1000. * i as f32 / 48000.).sin();
+                [x, -x]
+            })
+            .collect();
+        let measure = |input: &mut ChannelInput| {
+            input.feed(&tone, 2);
+            let bins = engine.status(true, Some(1)).unwrap().spectrum.unwrap().bins;
+            assert_eq!(bins.len(), 44);
+            bins[24]
+        };
+        assert!(engine.status(true, Some(1)).unwrap().spectrum.is_some());
+        let flat = measure(&mut input);
+        let mut mix = crate::dsp::tests::mix();
+        mix.strips[0].bands[0].db = 6.;
+        engine.apply(mix.clone(), fx(false, 0., 30)).unwrap();
+        let boost = measure(&mut input);
+        let measured = (boost - flat) * 73.;
+        assert!((measured - 6.).abs() < 0.1, "{measured} dB");
+        engine.levels(&[(0, 0, 1, 0.), (1, 0, 1, 0.)]).unwrap();
+        assert!((measure(&mut input) - boost).abs() < 0.002);
+        mix.strips[0].eq = false;
+        engine.apply(mix, fx(false, 0., 30)).unwrap();
+        assert!((measure(&mut input) - flat).abs() < 0.002);
+        assert!(engine.status(false, Some(1)).unwrap().spectrum.is_none());
+        assert!(engine.status(true, None).unwrap().spectrum.is_none());
+    }
+
+    #[test]
+    fn globally_muted_mic_cannot_supply_inspector_data() {
+        let (engine, mut input, _rx) = live_channel(4);
+        let mut settings = crate::dsp::tests::mix();
+        assert!(
+            engine
+                .status(true, Some(usb::MIC))
+                .unwrap()
+                .spectrum
+                .is_some()
+        );
+        input.feed(&vec![0.31; 16384], 2);
+        settings.mic_off = true;
+        engine.apply(settings.clone(), fx(false, 0., 30)).unwrap();
+        assert!(
+            engine
+                .status(true, Some(usb::MIC))
+                .unwrap()
+                .spectrum
+                .is_none()
+        );
+        input.feed(&vec![0.76; 16384], 2);
+        settings.mic_off = false;
+        engine.apply(settings, fx(false, 0., 30)).unwrap();
+        let bins = engine
+            .status(true, Some(usb::MIC))
+            .unwrap()
+            .spectrum
+            .unwrap()
+            .bins;
+        assert!(bins.iter().all(|v| *v == 0.));
+    }
+
+    #[test]
+    fn muting_between_polls_cannot_leave_pre_mute_spectrum_in_the_window() {
+        let (engine, mut input, _rx) = live_channel(4);
+        let mut settings = crate::dsp::tests::mix();
+        let _ = engine.status(true, Some(usb::MIC)).unwrap();
+        input.feed(&vec![0.3; 16384], 2);
+        settings.mic_off = true;
+        engine.apply(settings.clone(), fx(false, 0., 30)).unwrap();
+        settings.mic_off = false;
+        engine.apply(settings, fx(false, 0., 30)).unwrap();
+        let bins = engine
+            .status(true, Some(usb::MIC))
+            .unwrap()
+            .spectrum
+            .unwrap()
+            .bins;
+        assert!(bins.iter().all(|v| *v == 0.));
+    }
+
+    #[test]
+    fn full_analyser_queue_cannot_change_program_audio_or_increment_output_drops() {
+        let (engine, mut active, mut a) = live_channel(0);
+        let (_baseline, mut idle, mut b) = live_channel(0);
+        let _ = engine.status(true, Some(1)).unwrap();
+        for j in 0..32 {
+            let input: Vec<_> = (0..480)
+                .flat_map(|i| {
+                    let x = ((j * 480 + i) as f32 * 0.045).sin() * 0.16;
+                    [x, x * 0.4]
+                })
+                .collect();
+            active.feed(&input, 2);
+            idle.feed(&input, 2);
+            assert_eq!(a.slots(), b.slots());
+            while let Ok(x) = a.pop() {
+                assert_eq!(x, b.pop().unwrap())
+            }
+        }
+        assert_eq!(active.shared.drops.load(Relaxed), 0);
+    }
+
+    #[test]
+    fn master_meters_report_stereo_sum_without_adding_mic_or_mirrored_sinks() {
+        let shared = state();
+        let engine = Engine::default();
+        *engine.active.lock().unwrap() = Some(shared.clone());
+        let source = |x: Frame, index| {
+            let (mut tx, rx) = RingBuffer::new(4096);
+            for _ in 0..4000 {
+                tx.push(x).unwrap();
+            }
+            Tap::new(index, rx, 1., 480)
+        };
+        let mut audio = [0.; 4096];
+        for _ in 0..2 {
+            let taps = vec![
+                source([0.1, 0.2], 0),
+                source([0.2, 0.25], 1),
+                source([0.32, 0.32], 4),
+            ];
+            mixer(2, 1, taps, shared.clone(), None)(&mut audio);
+        }
+        let status = engine.status(true, None).unwrap();
+        assert!(audio[4000] > 0.6);
+        assert!((status.master_peaks[1][0] - 0.3).abs() < 0.001);
+        assert!((status.master_peaks[1][1] - 0.45).abs() < 0.001);
+        assert_eq!(status.master_peaks[0], [0.; 2]);
+        assert_eq!(
+            engine.status(true, None).unwrap().master_peaks,
+            [[0.; 2]; 2]
+        );
+        mixer(2, 0, vec![source([0.1, 0.2], 0)], shared, None)(&mut audio);
+        assert_eq!(
+            engine.status(false, None).unwrap().master_peaks,
+            [[0.; 2]; 2]
+        );
+        assert_eq!(
+            engine.status(true, None).unwrap().master_peaks,
+            [[0.; 2]; 2]
+        );
+    }
+
     #[test]
     fn ducking_only_reduces_selected_sources_and_releases() {
         let (engine, mut mic, _) = live_channel(4);
@@ -1858,13 +2071,13 @@ mod tests {
             end
         };
         mic.feed(&block(0.001), 2);
-        assert!(!engine.status(false).unwrap().ducking);
+        assert!(!engine.status(false, None).unwrap().ducking);
         for _ in 0..8 {
             run();
         }
         let before = run();
         mic.feed(&block(0.1), 2);
-        assert!(engine.status(false).unwrap().ducking);
+        assert!(engine.status(false, None).unwrap().ducking);
         for _ in 0..3 {
             run();
         }
@@ -1881,7 +2094,7 @@ mod tests {
         m.mic_off = true;
         engine.apply(m.clone(), fx(false, 0., 30)).unwrap();
         mic.feed(&block(0.4), 2);
-        assert!(!engine.status(false).unwrap().ducking);
+        assert!(!engine.status(false, None).unwrap().ducking);
         m.duck.as_mut().unwrap().slots = vec![5];
         assert!(m.validate().is_err());
     }

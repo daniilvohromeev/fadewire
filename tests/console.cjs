@@ -1888,8 +1888,19 @@ const { chromium } = require("playwright"),
     assert.equal(await page.evaluate(() => window.padBytes), 0);
     await click("#pad-close");
     await click("#fx");
+    // Disarm input synchronously while the closing clip is still visible.
+    assert.equal(await page.getAttribute("#fx", "aria-expanded"), "false");
+    assert.ok(
+      await page.locator("#effects").evaluate((el) => el.inert || el.hidden),
+    );
+    await page.locator("#effects").waitFor({ state: "hidden", timeout: 1000 });
     assert.ok(!(await page.locator("#effects").isVisible()));
     await click("#fx");
+    assert.equal(await page.getAttribute("#fx", "aria-expanded"), "true");
+    assert.equal(
+      await page.locator("#effects").evaluate((el) => el.inert || el.hidden),
+      false,
+    );
     const beforeFx = await page.evaluate(() => window.stops);
     await page.locator("#effects [data-noise]").check();
     const spaceHandle = page.locator("#effects [data-space]");
@@ -2315,6 +2326,7 @@ const { chromium } = require("playwright"),
     await page.waitForFunction(() => data.index === 0);
     assert.deepEqual(errors, []);
     await require("./recovery.cjs")({ browser, dir, theme });
+    await require("./signal.cjs")(browser, theme);
     console.log("UI checks passed");
   } finally {
     await browser.close();

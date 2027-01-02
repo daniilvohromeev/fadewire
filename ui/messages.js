@@ -516,7 +516,10 @@ const messages = {
   enableEq: ["Включить EQ", "Enable EQ"],
   equalizerPreset: ["Пресет эквалайзера", "Equalizer preset"],
   custom: ["Свой", "Custom"],
-  frequencyResponseAt48Khz: ["АЧХ при 48 кГц", "Frequency response at 48 kHz"],
+  frequencyResponseAt48Khz: [
+    "Спектр сигнала и АЧХ эквалайзера при 48 кГц",
+    "Live spectrum and EQ response at 48 kHz",
+  ],
   band: ["Полоса", "Band"],
   filter: ["Фильтр", "Filter"],
   processing: ["Обработка", "Processing"],

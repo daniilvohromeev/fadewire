@@ -147,6 +147,12 @@ Round the outside of each panel and keep internal dividers straight. Repeat the 
 - **Channel strips** show selection with a top line and a tinted background. Mute desaturates the fader and dims its value. Solo fills the pressed button with channel color.
 - **EQ and switches** use the local accent for the active band and enabled switch. Bypassing EQ dims the graph. Reduced motion disables transitions.
 
+## Meter and spectrum motion
+
+Keep both stereo bars beside their existing fader. Use the channel accent for the measured signal and hold a short peak mark for 255 ms. Master bars use the master color. Horizontal rows carry the same signal and peak semantics. Change the painted transform without animating the lane dimensions.
+
+Use the existing graph area for the 44 frequency bars. Keep the grid, curve and all ten handles visible above them. When a preset changes, interpolate the current response and keep each handle on its curve. Pointer input and numeric fields take effect immediately. With reduced motion, keep the readings and show the final selection directly. Maintain an opaque surface during the transition between the channel inspector and the soundboard.
+
 ## Interaction and spacing
 
 - Use separate labelled columns for applications, channels and Windows outputs. Use plain language in transfer notices. Use page numbers or a page picker in the soundboard. Avoid directional characters and horizontal navigation arrows. Preserve user-entered names and keyboard navigation.

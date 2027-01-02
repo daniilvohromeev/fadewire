@@ -72,8 +72,12 @@ fn diagnostics(engine: State<'_, Engine>) -> Result<audio::health::Diagnostics, 
     engine.diagnostics()
 }
 #[tauri::command]
-fn status(engine: State<'_, Engine>, meters: bool) -> Result<audio::Status, String> {
-    engine.status(meters)
+async fn status(
+    engine: State<'_, Engine>,
+    meters: bool,
+    spectrum_slot: Option<u32>,
+) -> Result<audio::Status, String> {
+    engine.status(meters, spectrum_slot)
 }
 #[tauri::command]
 async fn apps() -> Result<Vec<sessions::Session>, String> {

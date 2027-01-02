@@ -316,7 +316,7 @@ function editor() {
   )
     .map((n) => `<option value="${n}">${presetTitles()[n]}</option>`)
     .join("")}<option value="custom" disabled>${tr("custom")}</option></select>
-  <div class="graph" aria-label="${tr("frequencyResponseAt48Khz")}"></div>
+  <div class="graph" role="group" aria-label="${tr("frequencyResponseAt48Khz")}"></div>
   <div class="params">
     <label class="band-picker">${tr("band")} <select aria-label="${tr("band")}">${options(
       s.bands.map((_, i) => String(i + 1).padStart(2, "0")),
@@ -358,7 +358,7 @@ function editor() {
   $("#fx").onclick = () => {
     effectsOpen = !effectsOpen;
     $("#fx").setAttribute("aria-expanded", effectsOpen);
-    $("#effects").hidden = !effectsOpen;
+    mixerMotion.collapse($("#effects"), effectsOpen);
   };
   $("#reset").onclick = () => {
     s.bands = bands("flat");
@@ -436,7 +436,7 @@ function graph() {
   const g = $(".graph"),
     ticks = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000],
     gain = [12, 6, 0, -6, -12];
-  g.innerHTML = `<svg viewBox="0 0 1000 240" preserveAspectRatio="none">
+  g.innerHTML = `<canvas class="spectrum-layer" aria-hidden="true"></canvas><svg viewBox="0 0 1000 240" preserveAspectRatio="none">
     <defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="var(--accent)" stop-opacity=".29"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
     ${ticks.map((h) => `<path d="M${pos(h) * 1000} 0v240" stroke="var(--grid-x)"/>`).join("")}
     ${gain.map((d) => `<path d="M0 ${120 - d * 10}h1000" stroke="${d ? "var(--grid-y)" : "var(--grid-zero)"}"/>`).join("")}
@@ -494,21 +494,7 @@ function graph() {
 function draw() {
   const s = strip(),
     amplitude = response(s.bands);
-  const path = Array.from(
-    { length: 401 },
-    (_, i) =>
-      `${i ? "L" : "M"}${i * 2.5} ${(120 - amplitude(20 * 1000 ** (i / 400)) * 10).toFixed(2)}`,
-  ).join("");
-  $("#curve").setAttribute("d", path);
-  $("#area").setAttribute("d", path + "L1000 240H0Z");
-  $(".graph").classList.toggle("off", !s.eq);
-  $$(".dot").forEach((d, i) => {
-    const b = s.bands[i];
-    d.classList.toggle("active", i === band);
-    d.style.left = pos(b.hz) * 100 + "%";
-    d.style.top = clamp(50 - (amplitude(b.hz) * 100) / 24, 0, 100) + "%";
-    d.title = b.hz + ` ${tr("hz")} ` + db(b.db) + ` ${tr("db")}`;
-  });
+  signalView.response(s, amplitude);
   $(".params select").value = band;
   $("#kind").value = s.bands[band].shape;
   $('[data-key="db"]').disabled = isCut(s.bands[band]);
@@ -635,6 +621,7 @@ async function stop() {
   await invoke("stop");
   audition = false;
   running = false;
+  signalView.stop();
   activeGraph = null;
   backupActive = false;
   drops = 0;
@@ -672,8 +659,7 @@ let trayHidden = false;
 function backgrounded() {
   return trayHidden || document.hidden;
 }
-let fade = [],
-  timer;
+let timer;
 async function poll() {
   clearTimeout(timer);
   if (!running) return;
@@ -681,7 +667,8 @@ async function poll() {
     const meters = mini.visible || (!backgrounded() && !$("dialog[open]"));
     const graph = activeGraph;
     const padGeneration = soundboard.generation;
-    const status = await invoke("status", { meters });
+    const spectrumSlot = signalView.requestedSlot();
+    const status = await invoke("status", { meters, spectrumSlot });
     if (!running || graph !== activeGraph) return;
     if (status.failed && !busy) {
       if (Date.now() - lastRecovery < 3500) {
@@ -707,7 +694,7 @@ async function poll() {
     }
     if (mini.visible) mini.meters(status);
     if (meters && !backgrounded() && !$("dialog[open]"))
-      drawMeters(status.peaks);
+      signalView.receive(status, spectrumSlot);
   } catch (e) {
     notify(e);
   }
@@ -831,6 +818,8 @@ $("#file").onchange = async (e) => {
 };
 syncLayout();
 async function boot() {
+  mixerMotion.init();
+  signalView.init();
   initLocale();
   if (!native) {
     skeleton = false;

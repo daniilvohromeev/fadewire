@@ -48,12 +48,8 @@ function lane(i, side) {
    <div class="readout"><span></span><small>%</small></div>
    <div class="fader"><div class="rail"><i></i></div>
    <input ${main ? `id="${side ? "stream-master-level" : "master-level"}"` : ""} type="range" min="0" max="100" aria-label="${name} ${tr("volume")} ${label}">
-   ${
-     main
-       ? ""
-       : `<div class="scale" aria-hidden="true">${[0, 6, 12, 24, 36, 48].map((d) => `<i style="top:${(d / 48) * 100}%">${d ? "−" + d : 0}</i>`).join("")}</div>
-   <div class="meter" title="${tr("peakLevel")} ${label}${tr("dbfs")}">${[0, 1].map((k) => `<b><i data-bus="${side}" data-peak="${i * 2 + k}"></i></b>`).join("")}</div>`
-   }</div>
+   ${main ? "" : `<div class="scale" aria-hidden="true">${[0, 6, 12, 24, 36, 48].map((d) => `<i style="top:${(d / 48) * 100}%">${d ? "−" + d : 0}</i>`).join("")}</div>`}
+   <div class="meter${main ? " sum" : ""}" title="${tr("peakLevel")} ${label}${tr("dbfs")}">${[0, 1].map((k) => `<b><i data-bus="${side}" data-peak="${main ? k : i * 2 + k}"></i><em aria-hidden="true"></em></b>`).join("")}</div></div>
    <div class="lane-actions">${control}</div>
   </div>`;
 }
@@ -96,8 +92,11 @@ function syncDrawer() {
     el.querySelector(".stripname").setAttribute("aria-expanded", selected);
   });
   $("#show-pads")?.setAttribute("aria-pressed", padsOpen);
+  mixerMotion.focus();
+  if (!channelOpen || padsOpen) signalView.detach();
 }
 function drawPanel() {
+  mixerMotion.panel();
   syncDrawer();
   const panel = $(".editor");
   panel.classList.toggle(
@@ -135,6 +134,7 @@ function selectChannel(i) {
   drawerFocus();
 }
 function closeDrawer() {
+  mixerMotion.closing();
   const wasPads = padsOpen;
   soundboard.hide();
   padsOpen = false;
@@ -309,45 +309,24 @@ function cacheMixerControls() {
       label: el.querySelector(".readout span"),
       rail: el.querySelector(".rail i"),
     };
-    const channel = el.closest(".channel");
-    if (!channel) continue;
-    visibility.observe(channel);
+    const strip = el.closest(".strip");
+    visibility.observe(strip);
     for (const meter of el.querySelectorAll(".meter i")) {
       meters.push({
         meter,
-        channel,
+        hold: meter.nextElementSibling,
+        strip,
         side,
+        master: i === master(),
         index: Number(meter.dataset.peak),
         lane: el,
-        last: -1,
+        current: 0,
+        target: 0,
+        peak: 0,
+        until: 0,
+        last: 0,
+        hot: false,
       });
-    }
-  }
-}
-function drawMeters(peaks) {
-  for (const item of meters) {
-    const { meter, channel, side, index, lane } = item;
-    if (
-      channel.hasAttribute("data-offscreen") ||
-      lane.classList.contains("silent")
-    )
-      continue;
-    const i = side * names.length * 2 + index,
-      x = peaks[side]?.[index] || 0;
-    fade[i] = Math.max(x, (fade[i] || 0) * 0.72);
-    const value =
-      fade[i] < 0.00398
-        ? 0
-        : Math.round(
-            clamp(100 + (20 * Math.log10(fade[i]) * 100) / 48, 0, 100) * 10,
-          ) / 10;
-    if (value !== item.last) {
-      meter.style.setProperty("--peak", value + "%");
-      item.last = value;
-    }
-    if (item.hot !== x >= 1) {
-      item.hot = x >= 1;
-      meter.classList.toggle("hot", item.hot);
     }
   }
 }

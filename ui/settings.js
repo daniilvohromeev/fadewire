@@ -51,6 +51,7 @@ function deviceSelection() {
 }
 function showPage(key, focus = false) {
   stopCapture();
+  const oldPage = prefPage;
   prefPage = key;
   for (const tab of $$("#preferences [data-page]")) {
     const active = tab.dataset.page === key;
@@ -59,6 +60,7 @@ function showPage(key, focus = false) {
     document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
     if (active && focus) tab.focus();
   }
+  mixerMotion.prefs(key, oldPage);
   $("#pref-scroll").scrollTop = 0;
   watchDiagnostics();
   markDeviceChanges();

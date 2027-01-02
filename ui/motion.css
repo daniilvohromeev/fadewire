@@ -1,0 +1,408 @@
+/* Measurements use the current theme and the original channel geometry.
+   Reuse the two stereo rails in both native mixer orientations. */
+.desk :is(.channel, .master) .lane .meter,
+.desk.rows .channel .lane .meter {
+  pointer-events: none;
+  gap: 2px;
+}
+.desk .lane .meter b {
+  overflow: hidden;
+  contain: layout paint;
+  border-radius: 4px;
+  width: 4px;
+}
+.desk .lane .meter b i,
+.desk.rows .channel .lane .meter b i {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--accent) 72%, transparent),
+    var(--accent) 72%,
+    var(--accent) 100%
+  );
+  transition: none;
+  transform-origin: bottom;
+  transform: scaleY(var(--peak, 0));
+}
+.desk .lane .meter b em {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  transform: translateY(
+    clamp(0px, calc(100% - var(--crest, 0%) - 2px), calc(100% - 2px))
+  );
+}
+.desk .lane .meter b em::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--accent) 88%, var(--text));
+}
+
+.desk .lane .meter b i.hot,
+.desk .lane .meter b i.hot + em::before {
+  background: var(--red);
+}
+.desk .master .lane .meter.sum {
+  inset: 8px auto 8px calc(50% + 15px);
+  gap: 1.75px;
+}
+.desk .master .lane .meter.sum b {
+  width: 3.25px;
+}
+.desk .master .meter.sum i {
+  opacity: 0.89;
+}
+.desk .master .lane .meter.sum b {
+  background: color-mix(in srgb, var(--meter) 75%, transparent);
+}
+.desk.rows .channel .lane .meter b {
+  width: 100%;
+  height: 3px;
+}
+.desk.rows .channel .lane .meter b i {
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--accent) 74%, transparent),
+    var(--accent) 76%
+  );
+  transform-origin: left;
+  transform: scaleX(var(--peak, 0));
+}
+.desk.rows .channel .lane .meter b em {
+  transform: translateX(clamp(0px, var(--crest, 0%), calc(100% - 2px)));
+}
+.desk.rows .channel .lane .meter b em::before {
+  inset: 0 auto 0 0;
+  width: 2px;
+  height: auto;
+}
+.desk .channel .lane.silent .meter b :is(i, em) {
+  opacity: 0;
+}
+.desk .graph .spectrum-layer {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--trace, var(--accent));
+  pointer-events: none;
+}
+.desk .graph svg {
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.desk .graph #curve {
+  stroke: var(--trace, var(--accent));
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.desk .graph .dot {
+  border-color: var(--trace, var(--accent));
+  touch-action: none;
+}
+.desk .graph .dot.active,
+.desk .graph .dot[data-grip] {
+  background: var(--trace, var(--accent));
+}
+#travelling-stripe {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+  height: 3px;
+}
+[data-mark-travel] .desk:not(.rows) .strip.selected:before {
+  visibility: hidden;
+}
+.desk .channel:not(.selected) {
+  background-color: var(--panel);
+}
+.desk .graph .dot,
+.desk .stripname,
+.desk .lane-actions button,
+.desk .link,
+.desk .channel .configure,
+#sd .sd-trigger,
+#fx,
+.sd-pad .sd-star,
+.sd-gains button,
+#transport button {
+  transition:
+    scale 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 145ms,
+    color 145ms,
+    box-shadow 145ms,
+    border-color 145ms;
+}
+.desk .graph .dot:active {
+  transform: translate(-50%, -50%);
+  scale: 1.19;
+  cursor: grabbing;
+}
+.desk
+  :is(
+    .lane-actions button,
+    .link,
+    .stripname,
+    #transport button,
+    #fx
+  ):enabled:active,
+#sd .sd-trigger:enabled:active {
+  transform: none;
+  scale: 0.968;
+}
+.desk .lane input::-webkit-slider-thumb {
+  transition:
+    scale 155ms cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 145ms;
+}
+.desk .lane input:active::-webkit-slider-thumb {
+  scale: 1.13 1.21;
+  box-shadow:
+    0 2px 6px var(--thumb-shadow),
+    0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.desk .fader[data-linked] input::-webkit-slider-thumb {
+  scale: 1.055 1.08;
+}
+.desk .lane .readout {
+  transition: color 145ms;
+}
+.lane:has(.fader input:active) .readout {
+  color: var(--accent);
+}
+.desk .channel .source svg:last-child,
+#drawer-device svg:last-child {
+  transition: rotate 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.desk
+  :is(.channel .source, #drawer-device)[aria-expanded="true"]
+  svg:last-child {
+  rotate: 180deg;
+}
+.desk .graph .dot[data-grip] {
+  scale: 1.15;
+}
+@media (hover: hover) and (pointer: fine) {
+  .desk .channel .stripname:hover {
+    color: var(--accent);
+  }
+  .desk .graph .dot:hover {
+    background: var(--accent);
+    scale: 1.135;
+  }
+  .desk .lane input:hover::-webkit-slider-thumb {
+    scale: 1.065;
+  }
+  .desk .lane input:active::-webkit-slider-thumb {
+    scale: 1.13 1.21;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+  .desk .lane input::-webkit-slider-thumb {
+    scale: 1 !important;
+    transition: none !important;
+  }
+  .desk .graph .dot,
+  .desk button {
+    scale: 1 !important;
+  }
+}
+.reduce-motion .desk .lane input::-webkit-slider-thumb {
+  scale: 1 !important;
+  transition: none !important;
+}
+.reduce-motion .desk button,
+.reduce-motion .desk .graph .dot {
+  scale: 1 !important;
+}
+.dialog-shade {
+  transition: opacity 150ms ease;
+}
+dialog[open] {
+  animation: none;
+}
+.retiring-output {
+  pointer-events: none !important;
+}
+#sd .sd-trigger .sd-wave {
+  transform-origin: 50% 50%;
+}
+.editor .graph {
+  transition: opacity 145ms;
+}
+.editor .params input {
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+.editor:has(.dot[data-grip]) .params input:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+@supports (appearance: base-select) {
+  :root:not(.reduce-motion) select.picker::picker(select) {
+    transform-origin: top center;
+    transition:
+      opacity 130ms ease,
+      scale 165ms cubic-bezier(0.23, 1, 0.32, 1),
+      display 145ms allow-discrete,
+      overlay 145ms allow-discrete;
+    opacity: 0;
+    scale: 0.981;
+  }
+  :root:not(.reduce-motion) select.picker:open::picker(select) {
+    opacity: 1;
+    scale: 1;
+  }
+  @starting-style {
+    :root:not(.reduce-motion) select.picker:open::picker(select) {
+      opacity: 0.12;
+      scale: 0.976;
+    }
+  }
+}
+/* In a short window the original absolutely positioned preset overlapped
+   Reset in Russian. Keep its own row and the scrollable effect list. */
+@container editor (max-height:450px) {
+  .editor #preset {
+    position: relative;
+    inset: auto;
+    min-width: 0;
+    width: 100%;
+    height: 26px;
+    min-height: 26px;
+    margin-top: 1px;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .editor .eqhead {
+    margin-block: 3px 1px;
+  }
+  .editor .graph {
+    margin-block: 9px 22px;
+  }
+  .editor .drawer-head h2 {
+    max-width: 42%;
+  }
+  .editor #drawer-device {
+    width: 37%;
+  }
+  .editor .params {
+    row-gap: 2px;
+  }
+  .editor #effects label {
+    height: 27px;
+    flex-basis: 27px;
+  }
+}
+@container editor (max-height:350px) {
+  .editor .graph {
+    height: 63px;
+  }
+}
+
+@media (max-width: 755px) {
+  .desk.rows .channel .source,
+  .desk.rows .channel-info .cable-label,
+  .desk.rows .channel .mic-path,
+  .desk.rows .row-captions > span,
+  .desk.rows #transport .chat small {
+    font-size: 11px;
+  }
+  .desk.rows .channel .mic-path {
+    gap: 3px;
+  }
+  .desk.rows .channel .mic-path svg {
+    width: 12px;
+  }
+}
+@media (min-width: 1150px) and (min-height: 611px) {
+  .desk.drawer-open .drawer-slot[data-exchange] .editor {
+    width: max(310px, calc(100% - var(--seam)));
+    min-width: 0;
+  }
+}
+
+/* Do not release the reserved widths until the outgoing side panel has
+   cleared enough room for every strip at its default minimum. */
+@media (min-width: 1150px) and (min-height: 611px) {
+  .desk:not(.rows) .bank[data-room-return] {
+    --master-width: 128px;
+    --strip-width: 184px;
+  }
+}
+.drawer-slot .editor.soundboard #sd[data-kind="1"] {
+  animation: none;
+}
+@media (max-width: 1149px), (max-height: 610px) {
+  .desk .drawer-shade,
+  .desk .drawer-shade[hidden] {
+    display: block !important;
+    opacity: 0;
+    pointer-events: none;
+    visibility: hidden;
+    transition:
+      opacity 155ms ease 54ms,
+      visibility 0s linear 215ms;
+  }
+  .desk.drawer-open .drawer-shade:not([hidden]) {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s;
+  }
+  .desk .drawer-slot .editor {
+    opacity: 1;
+    visibility: hidden;
+    transform: translateX(calc(100% + var(--pad)));
+    transition:
+      transform var(--slide) var(--ease),
+      visibility 0s var(--slide);
+  }
+  .desk.drawer-open .drawer-slot .editor {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      transform var(--slide) var(--ease),
+      visibility 0s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk .drawer-slot .editor,
+  .desk .drawer-shade,
+  .desk .drawer-shade[hidden] {
+    transition: none !important;
+  }
+}
+.reduce-motion .desk .drawer-slot .editor,
+.reduce-motion .desk .drawer-shade {
+  transition: none !important;
+}
+
+.desk .editor #effects {
+  scroll-snap-type: y proximity;
+  scroll-padding-block: 0;
+}
+.desk .editor #effects label {
+  height: var(--effect-height, 31px);
+  flex-basis: var(--effect-height, 31px);
+  scroll-snap-align: start;
+}

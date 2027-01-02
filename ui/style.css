@@ -378,11 +378,6 @@ main {
   gap: 3px;
   position: absolute;
   inset: 7px 7px 7px auto;
-  mask-image: repeating-linear-gradient(
-    to top,
-    black 0 4px,
-    transparent 4px 6px
-  );
 }
 .meter b {
   background: var(--meter);
@@ -390,12 +385,12 @@ main {
   position: relative;
 }
 .meter i {
-  height: var(--peak, 0%);
+  height: 100%;
   background: var(--accent);
   position: absolute;
   bottom: 0;
   width: 100%;
-  transition: height 0.09s linear;
+  transition: none;
 }
 .meter i.hot {
   background: var(--red);
